@@ -40,6 +40,11 @@ enum Step: Codable, Equatable {
     /// Only its marks were changed.
     case marked(String, Mark, was: Marks, now: Marks)
 
+    /// Where the item is after it.
+    var now: String? {
+        switch self { case .made(let p, _, _), .moved(_, let p, _), .marked(let p, _, _, _): return p
+        case .trashed, .removed, .partGone, .renamed: return nil }
+    }
     var place: String {
         switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p), .marked(let p, _, _, _): return p
         case .renamed(let all): return all.first?.from ?? "" }
@@ -221,12 +226,24 @@ final class Journal {
             if written > 0 { ftruncate(file, lseek(file, 0, SEEK_END) - off_t(written)) }
             throw written < 0 ? Trouble(number) : Trouble.full
         }
+        isAhead = true
         switch line {
         // Nothing of the item follows these. The next note takes them along to the disk before anything else is done, and should the power fail
         // in between, the item is found as after a crash just before them. That halves the waiting for many small items.
         case .done, .turned, .written: return
-        default: if fcntl(file, F_BARRIERFSYNC) != 0, fsync(file) != 0 { throw Trouble(errno) }
+        case .placing where isElsewhere, .removing where isElsewhere: try wait(F_FULLFSYNC)
+        default: try wait()
         }
+    }
+    /// Something in the file is not on the disk yet.
+    private var isAhead = false
+    /// What is done after a note is not on its disk before the note is. For another disk that says nothing, so there the note itself must have arrived.
+    var isElsewhere = false
+    private(set) lazy var disk = (try? Folder(folder))?.volume
+    func wait(_ how: Int32 = F_BARRIERFSYNC) throws {
+        guard isAhead, file >= 0 else { return }
+        if fcntl(file, how) != 0, fsync(file) != 0 { throw Trouble(errno) }
+        isAhead = false
     }
     func end() { if file >= 0 { close(file); file = -1 } }
     /// Takes away the notes that can't be undone or done again any more.
@@ -250,6 +267,11 @@ final class Journal {
         var open = false
         for line in lines(number) { switch line { case .begin: if open { return true }; open = true; case .renaming: open = true; case .done: open = false; default: break } }
         return open
+    }
+    /// When something was last written into it.
+    func date(_ number: Int) -> Int64? {
+        var s = stat()
+        return stat(path(number), &s) == 0 ? Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec) : nil
     }
     func forget(_ number: Int) { end(); unlink(path(number)); known[number] = nil; load() }
     private func isEnded(_ number: Int) -> Bool { if case .end? = lines(number).last { return true }; return false }

@@ -64,6 +64,8 @@ extension Worker {
                 if plan.kind == .cross, !(reached.isRemoving && isAfterCrash) { try comeBack(places) }
                 throw error
             }
+            var reached = reached
+            if isAfterCrash, reached.placing == nil { reached.placing = try unnoted(places) }
             guard let placing = reached.placing, try isPlaced(placing, places) else {
                 // The copy was whole and has been put elsewhere since. The original was going away already, so a part of it may be gone.
                 let isWhole = try !reached.isRemoving || isOriginalWhole(places, reached.placing?.print)
@@ -165,10 +167,27 @@ extension Worker {
         return try hand.fingerprint(target.folder, target.name) == placing.print
     }
 
+    /// The note of it is missing, but what it replaces waits in its hidden folder already. So the new one was whole and has got the place, if it is still the same.
+    private func unnoted(_ places: Places) throws -> (mark: Mark, print: UInt64)? {
+        guard let old = places.plan.old, let target = try places.target(), let there = try target.facts(), try old.fits(places.work()?.facts()) else { return nil }
+        if places.plan.kind == .move { return places.plan.mark.fits(there) ? (Mark(there), 0) : nil }
+        for spot in [try places.source(), try places.leaving()] {
+            guard let spot, places.plan.mark.fits(try spot.facts()) else { continue }
+            do { try hand.compare(spot.folder, spot.name, target.folder, target.name, course) } catch Trouble.stopped { throw Trouble.stopped } catch { return nil }
+            return (Mark(there), try hand.fingerprint(target.folder, target.name))
+        }
+        return nil
+    }
+
     /// Not in its place, or no longer: back with it.
     private func takeBack(_ places: Places, _ placing: (mark: Mark, print: UInt64)?) throws {
         if let work = try places.work(), let there = try work.facts() {
-            if let placing, !placing.mark.fits(there) { try show(work, at: places.target()) }
+            if placing == nil, let old = places.plan.old, old.fits(there), let target = try places.target() {
+                // The old one, and what has its name now is not known. Never remove it.
+                let name = try Names.free(target.name, in: target.folder, isFolder: there.kind == .folder, isCopy: false)
+                try hand.relocate(work.folder, work.name, to: target.folder, name)
+                beside.append(name)
+            } else if let placing, !placing.mark.fits(there) { try show(work, at: places.target()) }
             else if places.plan.kind == .move { try show(work, at: places.source()) }
             else { try hand.remove(work.name, in: work.folder, force: true) }
         }
@@ -178,9 +197,9 @@ extension Worker {
 
     /// What was replaced goes from the hidden folder to the Trash.
     private func putAwayOld(_ places: Places, _ placing: (mark: Mark, print: UInt64), _ reached: Reached) throws -> [Step] {
-        guard let old = places.plan.old, let work = try places.work() else { return [] }
+        guard let old = places.plan.old else { return [] }
         let goal = try places.targetPath()
-        guard let there = try work.facts() else { return [.trashed(goal, to: locate(old, near: try places.target()), old)] }
+        guard let work = try places.work(), let there = try work.facts() else { return [.trashed(goal, to: locate(old, near: try places.target()), old)] }
         // Newer than what the user was asked about: it must not go, unless the original is on its way already.
         let isNewer = try reached.old.map { $0 != there } ?? (!old.fits(there) && places.leaving()?.facts() == nil && !reached.isRemoving)
         if isNewer, try placing.mark.fits(places.target()?.facts()) { throw Trouble.changedMeanwhile }

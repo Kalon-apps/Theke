@@ -52,8 +52,18 @@ extension Worker {
         return outcome
     }
     /// An item that was turned around only by half gets back to where it was. If even that fails, its steps stay noted, to be turned later.
-    func turnBack(_ number: Int) throws {
-        guard let steps = journal.half(number) else { return }
+    /// After a crash it stays as it is if somebody has written into it since `date`.
+    func turnBack(_ number: Int, unlessNewerThan date: Int64? = nil) throws {
+        guard let steps = journal.half(number), !steps.isEmpty else { return }
+        if let date {
+            let newer = steps.compactMap(\.now).filter { path in
+                let (parent, name) = Worker.split(path)
+                var isNewer = false
+                if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, f in isNewer = isNewer || f.kind == .file && f.modified > date } }
+                return isNewer
+            }
+            if !newer.isEmpty { changed += newer.map(Worker.name); return }
+        }
         // It must not be stopped as well.
         let before = course
         course = Course()

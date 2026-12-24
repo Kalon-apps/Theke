@@ -23,6 +23,10 @@ extension Worker {
             public var isDeleted = false
         }
         public var rests: [Rest] = []
+        /// It had been replaced already, and is here again under this name.
+        public var beside: [String] = []
+        /// They were changed since, so an undo that was not finished left them as they are.
+        public var changed: [String] = []
         /// It can't be undone.
         public var isFinal = false
         /// Nothing was done, so there is nothing to undo.
@@ -39,17 +43,18 @@ extension Worker {
     private func recoverAll(_ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> [Interrupted] {
         (try? withLock {
             journal.unended.compactMap { number in
+                let date = journal.date(number)
                 guard (try? journal.goOn(number)) != nil else { return nil }
                 defer { journal.end() }
                 guard let note = journal.note(number) else { journal.forget(number); return nil }
                 var found = Interrupted(title: note.title)
                 found.isFinal = note.isFinal == true
                 course = Course()
-                rests = []
+                (rests, beside, changed) = ([], [], [])
                 do {
                     try sortOut(journal.lines(number))
-                    try turnBack(number)
-                    found.rests = rests
+                    try turnBack(number, unlessNewerThan: date)
+                    (found.rests, found.beside, found.changed) = (rests, beside, changed)
                     course = Course(goOn: goOn) { c in
                         tell(Progress(title: "Looking whether all copies are whole", name: c.name, part: c.total > 0 ? min(1, Double(c.done) / Double(c.total)) : nil, done: c.done, total: c.total))
                     }

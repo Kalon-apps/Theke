@@ -66,7 +66,10 @@ is switched off until you want it.
   stopped by itself.
 - What you unselect is left alone: a key acts only on what is selected.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
-  whether the last copies are whole.
+  whether the last copies are whole. An item that was on its way is then where it was or where it was going, never in
+  half, and the change can be undone. If the disk has lost more of the notes than it should, perhaps less can be undone,
+  but nothing is removed for that reason: what was replaced is in the Trash or beside the new one, and what you have
+  changed since stays as it is. What a file held that another program had not saved yet, nobody can bring back.
 - Three things delete for good, and they ask every time, with an answer of its own (`y`): `⌥⌘⌫`, `⌘⌫` in the Trash itself, and emptying the Trash.
 
 What a copy doesn't keep: special access lists (ACLs), hard links (each becomes a file of its own), and on another

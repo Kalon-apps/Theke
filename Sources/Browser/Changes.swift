@@ -120,11 +120,14 @@ private final class Gate: @unchecked Sendable {
                 window.tell("Interrupted: \(one.title)", rest.isDeleted ? "Only a part of “\(name)” could be deleted. The rest is still in “\(folder)”."
                     : "“\(name)” was being taken away from “\(folder)”, so what is there now is not whole. The whole one is the copy" + (rest.copy.map { ": “\($0)”" } ?? " that was made, wherever it is now") + ". Keep that one.")
             }
+            func names(_ all: [String]) -> String { all.map { "“\($0)”" }.joined(separator: ", ") }
+            if !one.beside.isEmpty { window.tell("Interrupted: \(one.title)", "What was to be replaced is still there, now as \(names(one.beside)). Please look which one you want to keep.") }
+            if !one.changed.isEmpty { window.tell("Interrupted: \(one.title)", "\(names(one.changed)) was changed since, so it stays as it is, and undo was not taken further there.") }
             if !one.doubtful.isEmpty {
                 window.tell("Interrupted: \(one.title)", one.doubtful.map { "“\($0)”" }.joined(separator: ", ") + " may not be whole: something in it is missing or shorter than in the original. It was changed since, so nothing was done with it. Please compare the two.")
             }
         }
-        if let last = all.last(where: { $0.damaged.isEmpty && $0.waiting == nil && $0.rests.isEmpty && $0.doubtful.isEmpty }) {
+        if let last = all.last(where: { $0.damaged.isEmpty && $0.waiting == nil && $0.rests.isEmpty && $0.doubtful.isEmpty && $0.beside.isEmpty && $0.changed.isEmpty }) {
             window.say("Interrupted: \(last.title). " + (last.isNothing ? "Nothing was done" : last.isFinal ? "It is done now" : "What was done is whole"))
         }
     }

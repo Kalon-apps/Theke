@@ -116,6 +116,8 @@ public final class Worker: @unchecked Sendable {
     var held: [String: Folder] = [:]
     /// What `settle` found gone in part after a crash.
     var rests: [Interrupted.Rest] = []
+    /// What had been replaced and got a name beside its old one, and what was changed since and therefore stays.
+    var beside: [String] = [], changed: [String] = []
     /// Those that were refused. The next undo goes on with what came before them.
     var passed: Set<Int> = []
 
@@ -442,6 +444,8 @@ public final class Worker: @unchecked Sendable {
         if let target { held[Worker.split(plan.target).folder] = target }
         hand.onHolding = { [journal] in try journal.add(.holding($0, from: $1)) }
         defer { held = [:]; hand.onHolding = nil }
+        journal.isElsewhere = (plan.kind == .cross || plan.old != nil) && (plan.sourceDisk != journal.disk || plan.targetDisk != journal.disk)
+        defer { journal.isElsewhere = false }
         try journal.add(.begin(plan))
         var trouble: Trouble?
         do { try work(&reached) } catch let t as Trouble { trouble = t }
@@ -654,6 +658,8 @@ public final class Worker: @unchecked Sendable {
                 if hidden.folder != nil, folder.facts == nil { return false }
                 // The Finder leaves its notes wherever it looks.
                 if let inside = try? Folder(hidden.name, in: folder), try inside.names() == [".DS_Store"] { try hand.remove(".DS_Store", in: inside) }
+                // Whether the folder is there tells how far the last item came.
+                try journal.wait()
                 if try folder.facts(hidden.name) != nil { try hand.removeEmpty(hidden.name, in: folder) }
             }
         } catch { return false }
