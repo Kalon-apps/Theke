@@ -14,6 +14,9 @@ if arguments.contains("--help") {
 }
 if arguments.contains("--keys") { print(Guides.keysPage(), terminator: ""); exit(0) }
 if arguments.contains("--settings") { print(Guides.settingsPage(), terminator: ""); exit(0) }
+#if MEASURING
+if arguments.contains("--measure-copy") { MeasureCopy.run(arguments) }
+#endif
 if arguments.contains("--check") { exit(Check.run(surroundings) ? 0 : 1) }
 
 MainActor.assumeIsolated {

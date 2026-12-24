@@ -87,7 +87,25 @@ trees from `scripts/make-search-tree.pl`). "Before" is one folder after the othe
 | A word in texts | 16 | 204 | 3,845 |
 | Before | 33 | 327 | |
 
+In a tree where every file is a text (20,000 of about 5 KB) a word takes 218 to 282 ms and `rg` 198 to 337 ms.
 A common name is there after 2 ms, a search ends within 1.3 ms when it is stopped, and a rare name among a million needs 10 MB more memory.
 For it the processor works about twice as much in the smaller trees, because six folders are read at once.
+
+## Many small files
+
+10,000 texts, 116 MB, on the same disk, 25 December 2026, `--measure-copy` in a build for measuring, one round each; seconds. "Before" waited for the
+disk after every line of the notes, now only after those that something else follows:
+
+| | Now | Before | `cp -R` | `cp -cR` |
+| --- | --- | --- | --- | --- |
+| Copy a folder with all of them | 0.95 | 0.96 | 2.9 | 1.1 |
+| Copy all of them, selected one by one | 7.4 | 8.9 | | |
+| Move them | 5.5 | 6.7 | | |
+| Undo the move | 9.1 | 11.5 | | |
+| To the Trash (a stand-in) | 6.4 | 10.4 | | |
+| Out of it again | 8.9 | 16.5 | | |
+| Delete for good | 8.8 | 12.3 | | |
+
+Items selected one by one are each done whole or not at all, with a note on the disk before; that is what takes the time.
 
 A new number replaces an old one only when it is not worse, or the reason is written here.
