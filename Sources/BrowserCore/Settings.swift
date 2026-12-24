@@ -141,7 +141,7 @@ public struct Settings: Equatable, Sendable {
                     mistakes.append((place, "\"\(text)\" is not a key. Examples: \"j\", \"G\", \"g g\", \"cmd+shift+t\", \"space\""))
                     continue
                 }
-                if let other = used.first(where: { ($0.0.starts(with: sequence) || sequence.starts(with: $0.0)) }) {
+                if let other = used.first(where: { $0.0.collides(with: sequence) }) {
                     mistakes.append((place, "\"\(text)\" is already used by \"\(other.1.rawValue)\""))
                     continue
                 }

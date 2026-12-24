@@ -17,6 +17,8 @@ import BrowserCore
     /// Lines that were changed stay where they are until another page is opened, also with their usual value.
     private var kept: Set<String> = []
     private var undos: [[App.Edit]] = []
+    /// The command that waits for a key.
+    var recording: Recording?
     /// Why the last change was not made.
     private var refusal: String?
 
@@ -69,6 +71,7 @@ import BrowserCore
     func open(_ page: Int) {
         guard pages.indices.contains(page) else { return }
         list.finishEditing()
+        recording = nil
         (self.page, kept, opened, refusal) = (page, [], [], nil)
         head.field.stringValue = ""
         window.makeFirstResponder(nil)
@@ -118,10 +121,12 @@ import BrowserCore
 
     // MARK: Pages
 
-    func cards(of page: Int) -> [SettingsList.Card] { pages[page].groups.compactMap { card($0, pages[page]) } }
+    func cards(of page: Int) -> [SettingsList.Card] {
+        pages[page].groups.map { card($0, pages[page]) } + (pages[page].id == "keyboard" ? commands(NameTest(words: ""), isFound: false) : [])
+    }
 
     private func isKept(_ item: SettingsPage.Item) -> Bool { !item.isRare || !item.row.isUsual(settings) || kept.contains(item.row.key) }
-    private func card(_ group: SettingsPage.Group, _ page: SettingsPage) -> SettingsList.Card? {
+    private func card(_ group: SettingsPage.Group, _ page: SettingsPage) -> SettingsList.Card {
         let id = page.id + "/" + group.title, first = group.items.filter(isKept), count = group.items.count - first.count, isOpen = opened.contains(id)
         // A button for a single one would take as much room as the setting itself.
         var lines = (isOpen || count == 1 ? group.items : first).map(line)
@@ -144,7 +149,10 @@ import BrowserCore
                 if !items.isEmpty { cards.append(.init(title: page.title + (group.title.isEmpty ? "" : "  ·  " + group.title), open: { [weak self] in self?.open(i, group) }, lines: items.map(line))) }
             }
         }
-        return cards.isEmpty ? [.init(lines: [.init(id: "nothing", title: "No setting is called that")])] : cards
+        // On the page with the keys one looks for a command first.
+        let commands = commands(test, isFound: true)
+        cards = pages[page].id == "keyboard" ? commands + cards : cards + commands
+        return cards.isEmpty ? [.init(lines: [.init(id: "nothing", title: "No setting and no command is called that")])] : cards
     }
     private func open(_ page: Int, _ group: SettingsPage.Group) {
         open(page)
@@ -155,6 +163,7 @@ import BrowserCore
     }
 
     func search(_ text: String) {
+        recording = nil
         head.field.stringValue = text
         refusal = nil
         show()
@@ -189,6 +198,7 @@ import BrowserCore
     /// true if the key was used.
     func handle(_ event: NSEvent) -> Bool {
         let chords = KeyChord.possible(event)
+        if recording != nil { record(chords); return true }
         guard let chord = chords.first else { return false }
         if !chord.modifiers.isDisjoint(with: [.command, .control]) { return handleCommand(chords) }
         if isTyping { return false }
