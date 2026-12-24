@@ -56,7 +56,7 @@ extension App {
             system("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             system("Show All", #selector(NSApplication.unhideAllApplications(_:)), ""), nil, command(.quit),
         ])
-        let changes: [NSMenuItem?] = settings.fileChanges ? [nil, command(.new_folder), command(.new_file), command(.rename), command(.duplicate), command(.move_here), command(.trash), command(.delete_for_good)] : []
+        let changes: [NSMenuItem?] = settings.fileChanges ? [nil, command(.new_folder), command(.new_file), command(.rename), command(.duplicate), command(.folder_with_selection), command(.move_here), command(.trash), command(.delete_for_good)] : []
         let file = NSMenu.make("File", [command(.new_window), command(.new_tab), command(.reopen_tab), nil, command(.open), command(.open_in_tab), command(.open_in_window), command(.open_with),
                                         command(.look_inside), command(.quick_preview), nil, command(.copy_path), command(.copy_name), command(.show_in_finder), command(.open_terminal), command(.pin_folder)]
                                         + changes + [nil, command(.close_tab), command(.close_window)])
@@ -92,7 +92,7 @@ extension BrowserController {
         var items: [NSMenuItem?] = [line(.open)]
         if isFolder { items += [line(.open_in_tab), line(.open_in_window)] } else { items.append(NSMenu.line("Open With", openWithMenu())) }
         if isPackage { items.append(line(.look_inside, "Look Inside")) }
-        items += [nil, line(.quick_preview), nil, line(.copy_files)] + (look.settings.fileChanges ? [line(.cut_files, "Cut"), line(.duplicate), line(.rename), line(.trash)] : []) + [nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
+        items += [nil, line(.quick_preview), nil, line(.copy_files)] + (look.settings.fileChanges ? [line(.cut_files, "Cut"), line(.duplicate), line(.rename), line(.folder_with_selection), line(.trash)] : []) + [nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
         if pane.found != nil, rows.count == 1, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its Folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         if isFolder { items += [nil, line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] }
         return .make("", items)

@@ -393,7 +393,7 @@ public final class Worker: @unchecked Sendable {
     // MARK: One item
 
     /// Does one item. If it fails on the way, the same code that helps after a crash finishes it or takes it back.
-    @discardableResult private func item(_ plan: Plan, _ source: Folder, _ target: Folder? = nil, _ work: (inout Reached) throws -> Void) throws -> [Step] {
+    @discardableResult func item(_ plan: Plan, _ source: Folder, _ target: Folder? = nil, _ work: (inout Reached) throws -> Void) throws -> [Step] {
         var reached = Reached()
         held[Worker.split(plan.source).folder] = source
         if let target { held[Worker.split(plan.target).folder] = target }
