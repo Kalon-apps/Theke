@@ -26,7 +26,7 @@ import Testing
         #expect(FileManager.default.contents(atPath: s.home.path + "/Empty/" + made)?.starts(with: [0x89, 0x50, 0x4e, 0x47]) == true)
         s.outside.content = .tiff(Data("no picture".utf8))
         await s.press("cmd+v")
-        #expect(s.status == "The picture on the clipboard can't be read" && s.rows.count == 1)
+        #expect(s.status == "The picture can't be read" && s.rows.count == 1)
     }
     @Test func filesComeFirstAndNothingIsSaid() async {
         let s = await Stage.changing(at: "Empty", vim: false)

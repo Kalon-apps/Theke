@@ -27,7 +27,7 @@ import BrowserCore
 
     override init(_ look: Look) {
         super.init(look)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(BrowserController.taken)
     }
     required init?(coder: NSCoder) { nil }
 

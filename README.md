@@ -60,6 +60,7 @@ is switched off until you want it.
   before the original goes. If the disk is pulled out on the way, the original is still there.
   Only what a program writes into a file at the very moment it is removed can't be saved.
 - `⌘V` with a picture or a text on the clipboard makes a file of it, named after the day and the time.
+- Things that are not files yet can be dropped as well: an attachment out of a mail, a photo, a picture out of a browser, a piece of text.
 - A new file can begin as a template: put files into `~/.config/theke/templates/`, and “New empty file” offers them.
 - Folders open when something is held over them (Space: at once), and you are back where you were if you drop elsewhere.
 - A long copy says how fast it goes and how long it will take, can be paused (`⌥⌘.`) and stopped (`⌘.`), and those that wait can each be

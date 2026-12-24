@@ -36,14 +36,16 @@ extension BrowserController {
     /// Paste without files on the clipboard.
     func pasteContent() {
         guard let content = app.outside.pastedContent() else { return say("There is nothing to paste") }
-        let folder = pane.folder
+        write(content, in: pane.folder)
+    }
+    func write(_ content: Clip, in folder: String) {
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
             let file = content.file(at: Date())
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     Work.end()
-                    guard let file else { self?.say("The picture on the clipboard can't be read"); return }
+                    guard let file else { self?.say("The picture can't be read"); return }
                     self?.start(.write(file.data, in: folder, name: file.name))
                 }
             }

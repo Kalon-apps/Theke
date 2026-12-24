@@ -50,7 +50,7 @@ import BrowserCore
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.delegate = self
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(BrowserController.taken)
     }
     required init?(coder: NSCoder) { nil }
 

@@ -27,7 +27,7 @@ import BrowserCore
     }
 
     private func mayOpen(_ target: Target, _ paths: [String], _ side: Pane) -> Bool {
-        guard window.look.settings.fileChanges, !paths.isEmpty else { return false }
+        guard window.look.settings.fileChanges else { return false }
         switch target {
         case .tab(let i): return i != window.front && window.panes.indices.contains(i)
         case .folder(let folder):
@@ -120,10 +120,10 @@ extension BrowserController {
     func dragOver(_ folder: String?, _ info: NSDraggingInfo, as target: Spring.Target? = nil) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard)
         spring.over(target ?? folder.map(Spring.Target.folder), dragging: paths)
-        return drop(paths, on: folder, info.draggingSourceOperationMask)
+        return offer(info, on: folder)
     }
     func dragLeft() { spring.over(nil, dragging: []) }
     func dropped(on folder: String, _ info: NSDraggingInfo) -> Bool {
-        dropped(app.outside.files(on: info.draggingPasteboard), on: folder, info.draggingSourceOperationMask)
+        take(info, on: folder)
     }
 }

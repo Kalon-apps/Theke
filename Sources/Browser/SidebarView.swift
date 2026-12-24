@@ -43,7 +43,7 @@ import BrowserCore
     override init(_ look: Look) {
         super.init(look)
         scroll.documentView = self
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(BrowserController.taken)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay

@@ -61,6 +61,16 @@ import UniformTypeIdentifiers
         known = (board.name, board.changeCount, paths)
         return paths
     }
+    /// Files that another program would write when it is asked.
+    func promises(on board: NSPasteboard) -> [NSFilePromiseReceiver] { board.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? [] }
+    /// Where they wait until they are copied. Tests give their own.
+    var landingPlace = ""
+    /// Asks for the files, and tells when the last one is there. The other program writes them. macOS lets that happen only in a real drag, so tests write them here.
+    func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) {
+        let files = handOver(folder)
+        DispatchQueue.main.async { MainActor.assumeIsolated { done(files, files.count == promises.count) } }
+    }
+    var handOver: (_ folder: String) -> [String] = { _ in [] }
     private var known: (name: NSPasteboard.Name, change: Int, paths: [String])?
     func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) { notes.append("drag " + paths.joined(separator: " ")) }
     func quit() { notes.append("quit") }
@@ -76,6 +86,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         trash = MacTrash()
         programFolders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
         patience = 0.5
+        landingPlace = NSTemporaryDirectory()
         (readingTime, typingTime) = (5, 1)
         mayTouch = { Worker.belongsToUser($0) }
     }
@@ -122,6 +133,9 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         NSPasteboard.general.setString(text, forType: .string)
     }
     /// Other programs can paste the files, or their paths where only text fits.
+    override func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) {
+        Tray.fill(promises, folder, done)
+    }
     override func copyFiles(_ paths: [String]) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects(paths.map { NSURL(fileURLWithPath: $0, isDirectory: false) })

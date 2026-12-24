@@ -408,12 +408,12 @@ extension BrowserController {
         // Only a folder in a row can open, not the one that is shown.
         // One that is open in the list shows already what is in it.
         spring.over(row == nil || isUnfolded(view, row!) ? nil : folder.map(Spring.Target.folder), dragging: paths, in: side(of: view).pane)
-        return drop(paths, on: folder, info.draggingSourceOperationMask)
+        return offer(info, on: folder)
     }
     func rowsDragLeft() { dragLeft() }
     func rows(_ view: RowsView, dropAt row: Int?, _ info: NSDraggingInfo) -> Bool {
         guard let folder = folder(in: view, at: row) else { return false }
-        return dropped(app.outside.files(on: info.draggingPasteboard), on: folder, info.draggingSourceOperationMask)
+        return take(info, on: folder)
     }
     /// The Trash in the Dock leaves the work to the program that the files come from.
     func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges, !paths.contains(where: isInTrash) { trash(paths) } }

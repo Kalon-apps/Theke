@@ -109,7 +109,7 @@ import BrowserCore
         scroll.horizontalScrollElasticity = .none
         NotificationCenter.default.addObserver(self, selector: #selector(scrollerChanged), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(BrowserController.taken)
         connect(dots)
         connect(asked)
     }
