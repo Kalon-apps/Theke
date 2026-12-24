@@ -3,34 +3,32 @@
 import AppKit
 import BrowserCore
 
-/// `--trial FOLDER OUT [PARTS]`: the program uses its own window like a person and writes down every frame. It never takes the keyboard,
+/// `--trial FOLDER [PARTS]`: the program uses its own window like a person and writes down every frame. It never takes the keyboard,
 /// can't change files, and ends itself. Strokes of a real trackpad can't be made here; try them by hand. scripts/measure-window.sh makes the folders and starts it.
 @MainActor final class Trial: NSObject {
     private let app: App, root: String
-    private var out: FileHandle
     private var window: BrowserController!
     private var link: CADisplayLink?
     private var stamps: [Double] = [], busy: [Double] = [], draws: [(ms: Double, points: Double)] = []
     private var busyNow = 0.0, awake = DispatchTime.now(), step: (() -> Void)?, wasHidden = false
 
     static func run(_ arguments: [String], _ app: App) {
-        guard let i = arguments.firstIndex(of: "--trial"), arguments.count > i + 2 else { print("--trial FOLDER OUT"); exit(2) }
+        guard let i = arguments.firstIndex(of: "--trial"), arguments.count > i + 1 else { print("--trial FOLDER [PARTS]"); exit(2) }
         // Whatever happens, the window goes away.
         DispatchQueue.global().asyncAfter(deadline: .now() + 100) { print("the trial took too long"); exit(3) }
-        FileManager.default.createFile(atPath: arguments[i + 2], contents: nil)
-        guard let out = FileHandle(forWritingAtPath: arguments[i + 2]) else { exit(2) }
-        let trial = Trial(app, arguments[i + 1], out)
+        setlinebuf(stdout)
+        let trial = Trial(app, arguments[i + 1])
         // Without the usual start: it would open a window of its own and come to the front, away from what the person is typing in.
         NSApp.delegate = nil
         NSApp.setActivationPolicy(.accessory)
-        let only = arguments.count > i + 3 ? Set(arguments[(i + 3)...]) : []
+        let only = Set(arguments[(i + 2)...])
         DispatchQueue.main.async { Task { @MainActor in await trial.all(only); exit(0) } }
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "measuring")
         withExtendedLifetime((trial, activity)) { NSApp.run() }
     }
-    private init(_ app: App, _ root: String, _ out: FileHandle) { (self.app, self.root, self.out) = (app, root, out) }
+    private init(_ app: App, _ root: String) { (self.app, self.root) = (app, root) }
 
-    private func say(_ text: String) { print(text); out.write(Data((text + "\n").utf8)) }
+    private func say(_ text: String) { print(text) }
 
     // MARK: Watching
 

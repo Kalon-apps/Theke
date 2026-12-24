@@ -29,4 +29,4 @@ i=0; while [ $i -lt 400 ]; do
   d="$B/programs/Program $$ $i.app/Contents"; mkdir -p "$d/Resources"; cp assets/AppIcon.icns "$d/Resources/icon.icns"
   printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIconFile</key><string>icon</string><key>CFBundleIdentifier</key><string>test.made.up.n%s.n%s</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' $$ $i > "$d/Info.plist"
   i=$((i + 1)); done
-HOME="$B/trial-home" perl -e 'alarm 110; exec @ARGV' "$PROGRAM" --trial "$B" "$OUT" "$@"
+HOME="$B/trial-home" perl -e 'alarm 110; exec @ARGV' "$PROGRAM" --trial "$B" "$@" | tee "$OUT"
