@@ -65,7 +65,7 @@ public enum TreeSearch {
         return result
     }
 
-    private static func open(_ start: String, _ place: String, isStart: Bool) -> Int32? {
+    static func open(_ start: String, _ place: String, isStart: Bool) -> Int32? {
         if isStart { Fence.check(start) }
         // The start may itself be a link; below it no link is followed.
         let folder = Darwin.open(place.isEmpty ? start : start + "/" + place, O_RDONLY | O_DIRECTORY | O_CLOEXEC | (isStart ? 0 : O_NOFOLLOW))
@@ -74,7 +74,7 @@ public enum TreeSearch {
 
     /// Other disks and copies of the same folders, and the private data of other programs, for which
     /// macOS would ask the user one question after another.
-    private static func isLeftOut(_ start: String, _ place: String) -> Bool {
+    static func isLeftOut(_ start: String, _ place: String) -> Bool {
         let path = start == "/" ? "/" + place : start + "/" + place
         if ["/Volumes", "/System/Volumes", "/dev", "/net", "/home"].contains(path) { return true }
         return path.hasSuffix("/Library/Containers") || path.hasSuffix("/Library/Group Containers") || path.hasSuffix("/.Trash")

@@ -18,7 +18,7 @@ public enum Command: String, CaseIterable, Sendable {
 
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
-        .compress_as, .extract_to, .show_info, .edit_tags, .folder_sizes, .two_panes, .copy_to_other, .move_to_other,
+        .compress_as, .extract_to, .show_info, .folder_sizes, .two_panes, .copy_to_other, .move_to_other,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -189,6 +189,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .edit_path: return ["Go to"]
         case .pin_folder: return ["Bookmark", "Favourite"]
         case .full_screen: return ["Maximize"]
+        case .edit_tags: return ["Colour", "Color", "Label", "Red", "Green", "Blue"]
         case .share: return ["Send", "AirDrop", "Mail"]
         case .connect_server: return ["Network", "smb"]
         case .eject: return ["Unmount", "Disconnect"]

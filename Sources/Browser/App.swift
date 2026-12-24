@@ -369,6 +369,12 @@ import BrowserCore
         set { remembered.servers = newValue.isEmpty ? nil : newValue; saveSoon() }
     }
 
+    /// The user's own tags that were given here, the last one first.
+    var ownTags: [Tag] {
+        get { (remembered.tags ?? []).map(Tag.init(written:)) }
+        set { remembered.tags = newValue.isEmpty ? nil : newValue.prefix(50).map(\.written); saveSoon() }
+    }
+
     // MARK: Disks
 
     @objc private func disksChanged() {

@@ -38,13 +38,13 @@ public struct PutBack: Equatable, Sendable {
     public init(_ path: String, to: String, makesFolder: Bool) { (self.path, self.to, self.makesFolder) = (path, to, makesFolder) }
 }
 public enum ArchiveKind: String, CaseIterable, Sendable { case zip, tarGz = "tar.gz", tarXz = "tar.xz", tar }
-/// What of a file is changed besides its content and name. nil stays as it is.
-public struct Attributes: Equatable, Sendable {
-    /// The nine bits rwxrwxrwx.
-    public var mode: UInt16?
-    public var tags: [String]?
-    public var isLocked: Bool?
-    public init(mode: UInt16? = nil, tags: [String]? = nil, isLocked: Bool? = nil) { (self.mode, self.tags, self.isLocked) = (mode, tags, isLocked) }
+/// What is changed about files besides content and name, one thing at a time. All else about them stays, so many can be changed at once.
+public enum Attributes: Equatable, Sendable {
+    /// Of the nine bits rwxrwxrwx: those that are set and those that are taken away.
+    case permissions(allow: UInt16 = 0, deny: UInt16 = 0)
+    /// `add`: as macOS writes them, the name, a new line and the number of the colour. `remove`: only the names.
+    case tags(add: [String] = [], remove: [String] = [])
+    case lock(Bool)
 }
 
 /// The name is taken at the goal.
@@ -256,12 +256,14 @@ public final class Worker: @unchecked Sendable {
         case .emptyTrash: return "Empty the Trash"
         case .compress(let paths, let goal, _): return "Compress \(what(paths)) into “\(name(goal))”"
         case .extract(let archives, let folder, let only, _): return "Extract \(only.map(what).map { $0 + " from " } ?? "")\(what(archives)) to “\(name(folder))”"
-        case .attributes(let paths, let a): return "Change the \(a.tags != nil ? "tags" : a.mode != nil ? "permissions" : "lock") of \(what(paths))"
+        case .attributes(let paths, .permissions): return "Change the permissions of \(what(paths))"
+        case .attributes(let paths, .tags): return "Change the tags of \(what(paths))"
+        case .attributes(let paths, .lock(let isLocked)): return "\(isLocked ? "Lock" : "Unlock") \(what(paths))"
         }
     }
     /// The same once it is done: "Copy" becomes "Copied".
     public static func doneTitle(_ title: String) -> String {
-        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
+        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed "), ("Lock ", "Locked "), ("Unlock ", "Unlocked ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
         return title
     }
     /// Without what goes along anyway, because the folder it is in is there too.

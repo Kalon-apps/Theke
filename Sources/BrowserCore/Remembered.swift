@@ -24,6 +24,8 @@ public struct Remembered: Codable, Equatable, Sendable {
     public var recent: [String]?
     /// Addresses, the last one first.
     public var servers: [String]?
+    /// The user's own tags, as macOS writes them, the last one first.
+    public var tags: [String]?
 
     private var sidebar: Kept<Bool>?
     private var preview: Kept<Bool>?

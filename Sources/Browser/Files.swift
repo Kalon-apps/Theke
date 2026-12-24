@@ -108,7 +108,9 @@ extension BrowserController {
             guard let self else { return }
             var hint = ""
             if case .trash = change, outcome.problems.contains(where: { $0.trouble == .noTrash }), let key = app.keyMap.keys(for: .delete_for_good).first { hint = "\(key.map(\.symbols).joined(separator: " ")) deletes at once" }
-            finished(outcome, "", isAlone: acts == self.acts, since: began, hint: hint)
+            // With other marks a file stays where it is, and so does the selection.
+            let isMoved = if case .attributes = change { false } else { true }
+            finished(outcome, "", isAlone: isMoved && acts == self.acts, since: began, hint: hint)
             if let note, outcome.problems.isEmpty, !outcome.isStopped, outcome.count > 0 { say(Worker.doneTitle(outcome.title) + ". " + note) }
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
             // Made, but not to be seen.
@@ -176,6 +178,7 @@ extension BrowserController {
         question?.removeFromSuperview()
         question = nil
         window.makeFirstResponder(nil)
+        palette?.takeKeys()
     }
     func askNext() {
         guard question == nil, renaming == nil, !waiting.isEmpty else { return }

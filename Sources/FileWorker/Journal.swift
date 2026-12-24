@@ -32,9 +32,11 @@ enum Step: Codable, Equatable {
     case partGone(String)
     /// Many names changed as one: all of them, or none.
     case renamed([Moved])
+    /// Only its marks were changed.
+    case marked(String, Mark, was: Marks, now: Marks)
 
     var place: String {
-        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p): return p
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p), .marked(let p, _, _, _): return p
         case .renamed(let all): return all.first?.from ?? "" }
     }
 }
@@ -42,7 +44,7 @@ enum Step: Codable, Equatable {
 /// One item on its way. It is written down before the first change.
 struct Plan: Codable, Equatable {
     /// `make`: something new, as a folder, a link, an archive or what was in one. It is made in the hidden folder at `work`.
-    enum Kind: String, Codable { case copy, move, cross, trash, remove, make }
+    enum Kind: String, Codable { case copy, move, cross, trash, remove, make, mark }
     let kind: Kind
     let source: String
     var target = ""
@@ -57,6 +59,8 @@ struct Plan: Codable, Equatable {
     var sourceDisk = "", targetDisk = ""
     /// The numbers of the folders they are in, which can be renamed on the way.
     var sourceFolder: UInt64 = 0, targetFolder: UInt64 = 0
+    /// Only where the marks are changed.
+    var was: Marks?, now: Marks?
 }
 
 enum Line: Codable {

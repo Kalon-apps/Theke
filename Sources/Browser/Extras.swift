@@ -10,6 +10,7 @@ extension BrowserController {
         case .share:
             guard let view = active, !pane.chosenPaths.isEmpty else { return say("Nothing is selected") }
             app.outside.share(pane.chosenPaths, at: pane.shown.cursor.map(view.rect) ?? view.visibleRect, in: view)
+        case .edit_tags: chosen().map { editTags(of: $0) }
         case .go_applications: go(app.outside.programFolders[0])
         case .connect_server: show(servers())
         case .eject:
