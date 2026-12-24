@@ -154,12 +154,17 @@ public final class FolderModel {
     public func invert() { mark { !isSelected($0) } }
     public func select(_ test: NameTest) { mark { test.accepts(name($0)) } }
     /// Selects exactly these rows, for example those under a dragged area.
-    public func select(rows wanted: IndexRange) {
-        select(wanted)
-        cursor = min(wanted.upperBound, rows.count - 1)
-        anchor = max(0, wanted.lowerBound)
+    public func select(rows wanted: some Sequence<Int>) {
+        deselect()
+        var first: Int?, last: Int?
+        for row in wanted where rows.indices.contains(row) {
+            mark(row, true)
+            first = first ?? row
+            last = row
+        }
+        cursor = last
+        anchor = first
     }
-    public typealias IndexRange = ClosedRange<Int>
 
     /// Nothing is selected; the cursor stays where it is.
     public func deselect() {

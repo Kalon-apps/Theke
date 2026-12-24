@@ -44,6 +44,8 @@ public struct Remembered: Codable, Equatable, Sendable {
         s.sidebarWidth = now(numbers["sidebar"], s.sidebarWidth)
         s.previewWidth = now(numbers["preview"], s.previewWidth)
         s.millerWidth = now(numbers["columns"], s.millerWidth)
+        s.gridSize = now(numbers["grid"], s.gridSize)
+        s.fontSize = now(numbers["font"], s.fontSize)
         for (column, width) in s.widths { s.widths[column] = now(numbers[column.rawValue], width) }
         return s
     }
@@ -60,6 +62,8 @@ public struct Remembered: Codable, Equatable, Sendable {
         numbers["sidebar"] = kept(shown.sidebarWidth, file.sidebarWidth)
         numbers["preview"] = kept(shown.previewWidth, file.previewWidth)
         numbers["columns"] = kept(shown.millerWidth, file.millerWidth)
+        numbers["grid"] = kept(shown.gridSize, file.gridSize)
+        numbers["font"] = kept(shown.fontSize, file.fontSize)
         for (column, width) in shown.widths { numbers[column.rawValue] = kept(width, file.widths[column] ?? width) }
     }
 

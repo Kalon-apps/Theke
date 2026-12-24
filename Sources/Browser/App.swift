@@ -6,7 +6,7 @@ import BrowserCore
     let surroundings: Surroundings
     private let own: OwnFiles
     /// As config.toml says.
-    private var file = Settings()
+    private(set) var file = Settings()
     /// false while config.toml could never be read, so nothing can be compared with it.
     private var isFileKnown = false
     /// With everything on top that was changed by hand.
@@ -211,6 +211,15 @@ import BrowserCore
         look.settings = settings
         windows.forEach { $0.applyWidths() }
         saveSoon()
+    }
+
+    /// The size of the text was changed by hand: all windows are drawn again with it.
+    func changeText(_ change: (inout Settings) -> Void) {
+        let before = settings
+        change(&settings)
+        look = makeLook()
+        saveSoon()
+        windows.forEach { $0.apply(before) }
     }
 
     /// A choice in one window that new windows begin with.

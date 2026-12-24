@@ -4,5 +4,99 @@ import FileWorker
 
 /// Grid, groups, two folders side by side and recent places.
 extension BrowserController {
-    func arrange(_ command: Command) {}
+    func arrange(_ command: Command) {
+        switch command {
+        case .view_grid: set(Settings.View.grid)
+        case .bigger: resize(1)
+        case .smaller: resize(-1)
+        case .usual_zoom: resize(0)
+        default: break
+        }
+    }
+
+    // MARK: List and grid
+
+    /// The view of the tab in front, unless it shows columns.
+    var flat: RowsView? {
+        switch pane.view {
+        case .list: return list
+        case .grid: return grid ?? makeGrid()
+        case .columns: return nil
+        }
+    }
+
+    private func makeGrid() -> GridView {
+        let view = GridView(look, pane.shown)
+        view.owner = self
+        view.iconFromMac = { [weak self, weak view] row in
+            guard let self, let view else { return nil }
+            return look.symbols.icon(path: pane.path(row), size: view.side) { [weak view] in view?.needsDisplay = true }
+        }
+        message.superview?.addSubview(view.scroll, positioned: .below, relativeTo: message)
+        view.showPictures { [weak self] in self?.pane.path($0) ?? "" }
+        grid = view
+        return view
+    }
+
+    func showGrid() {
+        guard let view = flat as? GridView else { return }
+        if view.model !== pane.shown { view.model = pane.shown } else { view.relayout() }
+        view.spokenName = "Items in \(pane.title)"
+    }
+
+    func placeGrid(_ frame: CGRect) {
+        guard pane.view == .grid, let view = flat else {
+            grid?.hidePictures()
+            grid?.scroll.removeFromSuperview()
+            grid = nil
+            return
+        }
+        view.scroll.frame = frame
+        view.relayout()
+    }
+
+    // MARK: Moving
+
+    /// Up and down go to the same column of another line; past a heading as well.
+    func moveLines(_ lines: Int, extending: Bool = false) {
+        guard let view = active, view.model === pane.shown, let cursor = pane.shown.cursor else { return move(lines, extending: extending) }
+        moveTo(view.flow.step(from: cursor, lines: lines), extending: extending)
+    }
+
+    static func sideways(_ chords: [KeyChord]) -> Int {
+        guard let chord = chords.first, chord.modifiers.isSubset(of: .shift) else { return 0 }
+        return ["left", "h", "H"].contains(chord.key) ? -1 : ["right", "l"].contains(chord.key) ? 1 : 0
+    }
+
+    /// In the grid left and right go to the item beside; true if that is what the key meant.
+    func stepSideways(_ step: Int) -> Bool {
+        guard sideways == step, pane.view == .grid, !isInSidebar else { return false }
+        move(step)
+        return true
+    }
+
+    /// Shift with left or right makes the selection longer. Nil for every other key.
+    func gridKey(_ chords: [KeyChord]) -> Bool? {
+        guard sideways != 0, pane.view == .grid, !isInSidebar, chords.first?.modifiers == .shift, app.keyMap.command(for: [chords[0]]) == nil else { return nil }
+        move(sideways, extending: true)
+        return true
+    }
+
+    // MARK: Size
+
+    /// In the grid the pictures, elsewhere the text. 0 goes back to what the settings file says.
+    private func resize(_ step: Int) {
+        keepScroll()
+        if pane.view == .grid {
+            let sizes: [Double] = [32, 48, 64, 72, 96, 128, 160, 192, 256], now = app.settings.gridSize
+            let next = step == 0 ? app.file.gridSize : step > 0 ? sizes.first { $0 > now } ?? now : sizes.last { $0 < now } ?? now
+            guard next != now else { return }
+            app.change { $0.gridSize = next }
+        } else {
+            let now = app.settings.fontSize, next = step == 0 ? app.file.fontSize : min(24, max(9, now + Double(step)))
+            guard next != now else { return }
+            app.changeText { $0.fontSize = next }
+        }
+        if let cursor = pane.shown.cursor { active?.reveal(cursor) }
+    }
 }
