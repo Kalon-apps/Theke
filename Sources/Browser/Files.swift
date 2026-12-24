@@ -106,7 +106,7 @@ extension BrowserController {
 
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
     private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime) {
-        app.windows.forEach { $0.pane.refresh() }
+        app.windows.forEach { $0.pane.refresh(); $0.pane.beside?.refresh() }
         if isAlone {
             let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
             // What was just made is always seen, also when it doesn't fit what is being looked for.
@@ -290,9 +290,10 @@ extension BrowserController {
 
     /// The folder that a drop on this row goes to: the folder in the row, or the one that is shown.
     func folder(in view: RowsView, at row: Int?) -> String? {
-        let shown = columns.folder(of: view) ?? pane.folder
-        if let row, view.model.entry(row).opensAsFolder { return view === active ? pane.path(row) : Paths.join(shown, view.model.name(row)) }
-        return view === active && pane.found != nil ? nil : shown
+        let (pane, area) = side(of: view), isItsOwn = view === area.active(pane)
+        let shown = area.columns.folder(of: view) ?? pane.folder
+        if let row, view.model.entry(row).opensAsFolder { return isItsOwn ? pane.path(row) : Paths.join(shown, view.model.name(row)) }
+        return isItsOwn && pane.found != nil ? nil : shown
     }
 
     func rows(_ view: RowsView, drag row: Int, _ event: NSEvent) {
@@ -316,7 +317,8 @@ extension BrowserController {
     var dragsMove: Bool { look.settings.fileChanges }
     func isCut(_ view: RowsView, _ row: Int) -> Bool {
         guard let cut = changes.cut, cut.clipboard == app.outside.clipboardState else { return false }
-        return cut.paths.contains(view === active ? pane.path(row) : Paths.join(columns.folder(of: view) ?? "", view.model.name(row)))
+        let (pane, area) = side(of: view)
+        return cut.paths.contains(view === area.active(pane) ? pane.path(row) : Paths.join(area.columns.folder(of: view) ?? "", view.model.name(row)))
     }
 }
 

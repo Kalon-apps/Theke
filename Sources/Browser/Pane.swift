@@ -16,6 +16,9 @@ import Foundation
     enum Finding { case filter, search }
 
     weak var owner: PaneOwner?
+    /// The other folder of the tab while two are side by side; only the one in use knows of the other.
+    var beside: Pane?
+    var onRight = false
     /// A tab from the last time is read when it first comes to the front.
     var isUnread: Bool { state == .reading && reading == nil }
     private(set) var history: History
@@ -280,6 +283,8 @@ import Foundation
 
     /// The tab is gone: everything under way stops.
     func close() {
+        beside?.close()
+        beside = nil
         owner = nil
         reading?.raise()
         reading = nil
