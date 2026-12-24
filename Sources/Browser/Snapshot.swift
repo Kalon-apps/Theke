@@ -48,7 +48,7 @@ import BrowserCore
     private static let codes: [String: (UInt16, String)] = [
         "return": (36, "\r"), "tab": (48, "\t"), "space": (49, " "), "backspace": (51, "\u{7f}"), "escape": (53, "\u{1b}"), "left": (123, "\u{f702}"), "right": (124, "\u{f703}"),
         "down": (125, "\u{f701}"), "up": (126, "\u{f700}"), "home": (115, "\u{f729}"), "end": (119, "\u{f72b}"), "pageup": (116, "\u{f72c}"), "pagedown": (121, "\u{f72d}"),
-        "f1": (122, "\u{f704}"), "f2": (120, "\u{f705}"), "f5": (96, "\u{f708}"), "f8": (100, "\u{f70b}"), "f9": (101, "\u{f70c}"),
+        "f1": (122, "\u{f704}"), "f2": (120, "\u{f705}"), "f3": (99, "\u{f706}"), "f6": (97, "\u{f709}"), "f5": (96, "\u{f708}"), "f8": (100, "\u{f70b}"), "f9": (101, "\u{f70c}"),
     ]
 
     static func event(_ chord: KeyChord, in window: NSWindow, isHeld: Bool = false) -> NSEvent? {
