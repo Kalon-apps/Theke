@@ -110,7 +110,7 @@ extension BrowserController {
             self?.closeOverlays()
             if let all { self?.start(.renameMany(all)) }
         }
-        root.addSubview(view)
+        putOver(view)
         renameSheet = view
         view.frame = root.bounds
         view.takeKeys()

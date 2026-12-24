@@ -42,6 +42,7 @@ How it looks.
 | `tabs_always` | `true` | true or false | show the row of tabs even with one tab |
 | `status_line` | `true` | true or false | show the line at the bottom |
 | `path_in_full` | `false` | true or false | show the whole path from the disk on, not from Home |
+| `motion` | `true` | true or false | questions and lists fade in, for an eighth of a second; never when macOS is set to reduce motion |
 
 ## [list]
 

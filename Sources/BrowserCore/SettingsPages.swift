@@ -58,6 +58,7 @@ public struct SettingsPage: Sendable {
                 item("look.tabs_always", "Row of tabs", "Also when there is only one tab.", words: "tab bar"),
                 item("look.status_line", "Line at the bottom", "How many files there are, and how much room is left.", words: "status bar"),
                 item("look.path_in_full", "Whole path at the top", "From the disk on, not from Home.", words: "breadcrumbs"),
+                item("look.motion", "Soft appearance", "Questions and lists fade in for a moment.", words: "animation reduce motion"),
             ]),
         ])
     }

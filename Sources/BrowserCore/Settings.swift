@@ -57,6 +57,7 @@ public struct Settings: Equatable, Sendable {
     public var tabsAlways = true
     public var statusLine = true
     public var pathInFull = false
+    public var motion = true
 
     public var view = View.list
     public var rowHeight = 32.0

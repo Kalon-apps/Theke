@@ -186,6 +186,16 @@ import Quartz
             say("    busy frames: " + busy.enumerated().filter { $0.element > 4 }.map { String(format: "%d: %.1f ms", $0.offset, $0.element) }.joined(separator: ", "))
             window.run(.clear); window.run(.clear)
         }
+        if wants("over") {
+            await frames("the list of commands comes and goes", 2) { n in
+                if n % 40 == 1 { self.window.run(.command_palette); self.window.palette.map { Motion.appear($0, self.window.look, isSeen: true) } }
+                if n == 3 { let layer = self.window.palette?.layer; self.say("it fades in: \(layer?.animation(forKey: "appear") != nil), so far \(layer?.presentation()?.opacity ?? -1), macOS wants no motion: \(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)") }
+                if n % 40 == 30 { self.window.closeOverlays() }
+                return true
+            }
+            window.closeOverlays()
+            for wait in [0.5, 2, 5, 10] { await pause(wait); say(String(format: "memory %.1f s later %.1f MB", wait, Trial.footprint())) }
+        }
         if wants("columns") {
             await time("to columns", { window.run(.view_columns) }, until: { true })
             if let rows = window.active?.scroll { await scroll("columns, 10,000 names", rows, 1.5, speed: 45) }

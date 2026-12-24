@@ -246,7 +246,7 @@ extension BrowserController {
         closeOverlays()
         top.stopEditing()
         view.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(view)
+        putOver(view)
         info = view
         view.frame = root.bounds
     }
@@ -256,7 +256,7 @@ extension BrowserController {
         top.stopEditing()
         let view = AboutView(look, app.outside)
         view.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(view)
+        putOver(view)
         about = view
         view.frame = root.bounds
     }
@@ -266,7 +266,7 @@ extension BrowserController {
         closeOverlays()
         top.stopEditing()
         list.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(list)
+        putOver(list)
         palette = list
         list.frame = root.bounds
         list.takeKeys()

@@ -60,6 +60,7 @@ public struct SettingRow: Sendable {
         flag("look", "tabs_always", \.tabsAlways, "show the row of tabs even with one tab"),
         flag("look", "status_line", \.statusLine, "show the line at the bottom"),
         flag("look", "path_in_full", \.pathInFull, "show the whole path from the disk on, not from Home"),
+        flag("look", "motion", \.motion, "questions and lists fade in, for an eighth of a second; never when macOS is set to reduce motion"),
 
         choice("list", "view", \.view, "how a new window shows folders"),
         number("list", "row_height", \.rowHeight, 18...80, "in points"),

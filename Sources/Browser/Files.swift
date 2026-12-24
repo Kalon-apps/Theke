@@ -221,7 +221,7 @@ extension BrowserController {
             top.isInterrupted = true
         }
         view.frame = root.bounds
-        root.addSubview(view)
+        putOver(view)
         question = view
         view.takeKeys()
         if !isAsked { ignoreLetters() }

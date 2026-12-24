@@ -9,7 +9,7 @@ import Testing
     /// Those that can't be seen in a window that stands still, with the tests that show what they do.
     static let felt: Set<String> = [
         "general.start_in", "general.keys", "general.typing", "general.single_click", "general.double_click", "general.return_key", "general.file_changes", "general.ask_before_trash",
-        "general.recent_places", "general.new_tab_in_front", "general.terminal", "general.terminal_command", "look.appearance", "sidebar.disks", "sidebar.disk_images", "list.remember_per_folder", "list.hidden_last", "search.limit",
+        "general.recent_places", "general.new_tab_in_front", "general.terminal", "general.terminal_command", "look.appearance", "look.motion", "sidebar.disks", "sidebar.disk_images", "list.remember_per_folder", "list.hidden_last", "search.limit",
     ]
     /// What must be so for a setting to have something to show.
     static let needs = ["list.reverse": "", "look.mono_font": "", "list.kind_width": "", "grid.size": "[list]\nview = \"grid\"\n", "columns.width": "[list]\nview = \"columns\"\n", "columns.row_height": "[list]\nview = \"columns\"\n",

@@ -191,7 +191,7 @@ extension BrowserController {
         closeOverlays()
         let view = KeysView(look, app.keyMap, app.ownCommands)
         view.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(view)
+        putOver(view)
         keysView = view
         view.frame = root.bounds
     }
