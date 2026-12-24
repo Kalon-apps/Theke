@@ -3,8 +3,8 @@ import BrowserCore
 
 extension NSTextField {
     /// A field without a frame of its own, in our colours.
-    @MainActor static func plain(_ look: Look, _ text: String, hint: String) -> NSTextField {
-        let field = NSTextField(string: text)
+    @MainActor static func plain(_ look: Look, _ text: String, hint: String, isSecret: Bool = false) -> NSTextField {
+        let field = isSecret ? NSSecureTextField(string: text) : NSTextField(string: text)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none

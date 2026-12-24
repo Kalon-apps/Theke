@@ -245,7 +245,7 @@ public final class Worker: @unchecked Sendable {
         case .link(let paths, _): return "Make a link to \(what(paths))"
         case .putBack(let paths): return "Put \(what(paths)) back"
         case .emptyTrash: return "Empty the Trash"
-        case .compress(let paths, let goal, _): return "Compress \(what(paths)) to “\(name(goal))”"
+        case .compress(let paths, let goal, _): return "Compress \(what(paths)) into “\(name(goal))”"
         case .extract(let archives, let folder, let only, _): return "Extract \(only.map(what).map { $0 + " from " } ?? "")\(what(archives)) to “\(name(folder))”"
         case .attributes(let paths, let a): return "Change the \(a.tags != nil ? "tags" : a.mode != nil ? "permissions" : "lock") of \(what(paths))"
         }
