@@ -90,7 +90,7 @@ extension BrowserController {
         let paths = all.paths, disks = Set(paths.compactMap(Paths.parent)).count
         ask(.init(title: "Empty the Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")"), ("", "This can't be undone.")], answers: [
             .init(title: "Cancel", key: "escape") { _ in },
-            .init(title: "Empty", key: "e") { [weak self] _ in self?.start(.emptyTrash(paths)) },
+            .init(title: "Empty", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths)) },
         ]))
     }
 

@@ -139,6 +139,8 @@ extension BrowserController {
                 if [.quit, .close_window, .stop_change, .pause_change].contains(command) { run(command); return true }
                 return question.content.field != nil && command.yieldsToText ? leaveToText(event, command) : true
             }
+            // A key that is held down was meant for what came before.
+            if isKeyHeld, question.content.field == nil { return true }
             return chords.contains(where: question.press)
         }
         if let sheet = renameSheet {

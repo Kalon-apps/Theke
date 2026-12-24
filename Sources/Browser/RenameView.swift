@@ -190,11 +190,13 @@ struct RenameItems: Sendable {
 
     private var line: CGFloat { look.settings.fontSize + 13 }
     private var box: CGRect {
-        let wide = min(bounds.width - 32, 760), y = TopBar.height + 8
+        let wide = min(bounds.width - 32, 760), y = head
         let high = min(bounds.height - y - 16, listTop - y + CGFloat(max(3, renaming.items.count)) * line + 70)
         return CGRect(x: ((bounds.width - wide) / 2).rounded(), y: y, width: wide, height: high)
     }
-    private var listTop: CGFloat { TopBar.height + 8 + 172 }
+    /// Over the bar at the top where a small window has no room for the names.
+    private var head: CGFloat { let below: CGFloat = TopBar.height + 8; return bounds.height - below - 16 - 172 - 62 < line * 3 ? min(below, TopBar.tight) : below }
+    private var listTop: CGFloat { head + 172 }
     private var list: CGRect { CGRect(x: box.minX + 12, y: listTop, width: box.width - 24, height: max(0, box.maxY - 62 - listTop)) }
     /// As many lines as there is room for.
     private var count: Int { max(1, Int(list.height / line)) }

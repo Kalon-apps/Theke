@@ -4,6 +4,8 @@ import BrowserCore
 /// Back and forward, the path, the filter or search, and the kind of view.
 @MainActor final class TopBar: ZonedView, NSTextFieldDelegate {
     static let height: CGFloat = 54
+    /// Below the buttons of the window.
+    static let tight: CGFloat = 40
     private static let views: [Settings.View: (name: String, symbol: String, command: Command)] = [
         .list: ("List", "list.bullet", .view_list), .columns: ("Columns", "rectangle.split.3x1", .view_columns), .grid: ("Grid", "square.grid.2x2", .view_grid),
     ]

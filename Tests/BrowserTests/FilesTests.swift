@@ -64,7 +64,7 @@ import Testing
         #expect(s.question == nil && s.has("Downloads/one.jpg"))
         await s.press("d D escape")
         #expect(s.question == nil && s.has("Downloads/one.jpg"))
-        await s.press("d D d")
+        await s.press("d D y")
         #expect(s.question == nil && !s.has("Downloads/one.jpg") && !s.has(".Trash/one.jpg"))
     }
     @Test func newFolderIsSelected() async {
@@ -390,8 +390,7 @@ import Testing
         let t = TestFolder.ordinary()
         t.file("Empty/Notes/a.md", "mine")
         let s = await Stage.changing(t, config: "[look]\nfont_size = \(size.font)\n", at: "Documents", size: NSSize(width: size.width, height: 640))
-        await s.press("g g y"); s.window.go(t.path + "/Empty"); await s.settle()
-        await s.press("p")
+        s.window.start(.copy([t.path + "/Documents/Notes", t.path + "/Documents/plan.txt"], to: t.path + "/Empty")); await s.settle()
         let view = s.window.question!, zones = view.makeZones()
         #expect(zones.count == 6)
         for (i, zone) in zones.enumerated() {
@@ -429,7 +428,7 @@ import Testing
         func protect(_ on: Bool) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/chmod"); p.arguments = on ? ["+a", "everyone deny delete", keep] : ["-N", keep]; try! p.run(); p.waitUntilExit() }
         protect(true); defer { protect(false) }
         s.pane.refresh(); await s.settle()
-        await s.press("g g d D d")
+        await s.press("g g d D y")
         #expect(s.status == "“dir”: only a part of it could be deleted. The rest is still there", "\(s.status) \(s.question ?? [])")
     }
     @Test func aCopyThatWasNotWholeIsSaid() async {

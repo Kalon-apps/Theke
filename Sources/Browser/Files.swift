@@ -73,7 +73,7 @@ extension BrowserController {
             guard let paths = chosen() else { return }
             ask(.init(title: "Delete \(what(paths)) for good?", lines: [("", "This can't be undone.")], answers: [
                 .init(title: "Cancel", key: "escape") { _ in },
-                .init(title: "Delete", key: "d") { [weak self] _ in self?.start(.deleteForGood(paths)) },
+                .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
             ]))
         case .rename:
             guard chosen() != nil, let first = pane.shown.selectedRows.first else { return }
@@ -263,7 +263,7 @@ extension BrowserController {
         ask(.init(title: "“\(Paths.name(conflict.target))” is already in “\(folder)”", lines: [
             ("New", about(conflict.sourceFacts) + (isSame ? "" : isNewer ? " (newer)" : " (older)")), ("Here", about(conflict.targetFacts)),
             ("", conflict.canReplace ? "What is replaced goes to the Trash." : "It can't be replaced safely, so only these are offered."),
-        ], answers: answers, forAll: true, isOfChange: true), isAsked: false)
+        ], answers: answers, forAll: conflict.canBeFollowed, isOfChange: true), isAsked: false)
     }
 
     // MARK: Renaming in its place

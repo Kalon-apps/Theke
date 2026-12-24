@@ -119,7 +119,9 @@ import FileWorker
         let room = max(1, Int((bounds.height - top - 12 - rest) / step))
         return all.count <= room ? all : all.prefix(room - 1) + [("", "…")]
     }
-    private var top: CGFloat { TopBar.height + 8 }
+    /// Below the bar at the top, or over it where a small window has no room for all lines.
+    var shownLines: [String] { lines.map(\.text) }
+    private var top: CGFloat { let below: CGFloat = TopBar.height + 8; return bounds.height - below - 12 - rest < step * 4 ? min(below, TopBar.tight) : below }
     /// The height of everything but the lines.
     private var rest: CGFloat {
         var height = 24 + 26 + 20 + 32 + 20 + rowsAbove

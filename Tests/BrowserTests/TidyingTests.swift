@@ -213,7 +213,7 @@ import Testing
             #expect(s.question == nil && s.has(".Trash/one.jpg"))
             await s.press("d E")
             s.home.file(".Trash/came later", "l")
-            await s.press("e")
+            await s.press("y")
             #expect(!s.has(".Trash/one.jpg") && !s.has(".Trash/three.jpg") && s.has(".Trash/came later"), "\(s.status)")
             #expect(s.status == "Emptied the Trash", "\(s.status)")
         }
@@ -225,7 +225,7 @@ import Testing
         defer { chflags(s.home.path + "/.Trash/one.jpg", 0) }
         await s.press("d E")
         s.picture("trash-ask-narrow-light")
-        await s.press("e")
+        await s.press("y")
         #expect(s.has(".Trash/one.jpg") && !s.has(".Trash/three.jpg"), "\(s.question ?? []) \(s.status)")
         #expect((s.status + (s.question ?? []).joined()).contains("one.jpg"), "\(s.question ?? []) \(s.status)")
     }
@@ -236,14 +236,18 @@ import Testing
         s.app.show([Disk(name: "Stick", path: disk, free: 1, total: 2, canEject: true)])
         await s.press("d E")
         #expect(s.question?.dropFirst().first == "2 items, 4 bytes, on 2 disks", "\(s.question ?? [])")
-        await s.press("e")
+        await s.press("y")
         #expect(!s.has("Stick/.Trashes/\(getuid())/old.txt") && !s.has(".Trash/one.jpg"), "\(s.status)")
     }
     @Test func inTheTrashThrowingAwayIsForGood() async {
         let s = await thrown()
         await s.press("d d")
         #expect(s.question?.first == "Delete “one.jpg” for good?", "\(s.question ?? []) \(s.status)")
-        await s.press("d")
+        // Pressed once too often, or held a little too long, it deletes nothing.
+        await s.press("d d")
+        Press.event(KeyChord("y")!, in: s.window.window, isHeld: true).map(s.window.window.sendEvent); await s.settle()
+        #expect(s.question != nil && s.has(".Trash/one.jpg"))
+        await s.press("y")
         #expect(!s.has(".Trash/one.jpg"), "\(s.status)")
     }
     @Test func pictures() async {
