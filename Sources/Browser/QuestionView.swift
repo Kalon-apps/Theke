@@ -83,29 +83,49 @@ import BrowserCore
     // MARK: Drawing
 
     private var step: CGFloat { look.settings.fontSize + 9 }
-    private var box: CGRect {
-        let width = min(bounds.width - 32, 460)
-        var height = 24 + 26 + CGFloat(content.lines.count) * step + 20 + 32 + 20
+    private var width: CGFloat { min(bounds.width - 32, max(460, content.answers.reduce(40) { $0 + answerWidth($1) + 8 })) }
+    /// The lines as they are drawn: long ones without a name go on in the next one.
+    private var lines: [(name: String, text: String)] {
+        content.lines.flatMap { line in line.name.isEmpty ? wrapped(line.text).map { ("", $0) } : [line] }
+    }
+    private func wrapped(_ text: String) -> [String] {
+        var all: [String] = [], here = ""
+        for word in text.split(separator: " ", omittingEmptySubsequences: false) {
+            let longer = here.isEmpty ? String(word) : here + " " + word
+            if !here.isEmpty, look.lines.line(longer, .init(font: .normal, role: .muted)).width > width - 48 { all.append(here); here = String(word) } else { here = longer }
+        }
+        return all + [here]
+    }
+    /// The answers from the right, the first one at the outer end; what has no room there goes into a row above.
+    private var places: [(right: CGFloat, row: Int)] {
+        var at: CGFloat = 0, row = 0
+        return content.answers.map { a in
+            let wide = answerWidth(a)
+            if at > 0, at + wide > width - 48 { (at, row) = (0, row + 1) }
+            defer { at += wide + 8 }
+            return (at, row)
+        }
+    }
+    private var rowsAbove: CGFloat { CGFloat(places.last?.row ?? 0) * 40 }
+    var box: CGRect {
+        var height = 24 + 26 + CGFloat(lines.count) * step + 20 + 32 + 20 + rowsAbove
         if content.field != nil { height += 44 }
         if content.forAll { height += 32 }
         if complaint != nil { height += step }
         return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(TopBar.height + 8, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
     }
-    private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(content.lines.count) * step, width: box.width - 48, height: 32) }
+    private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
     private func answerWidth(_ a: Answer) -> CGFloat { look.lines.line(a.title, .init(font: .strong, role: .text)).width + 28 + keyWidth(a) }
     private func keyWidth(_ a: Answer) -> CGFloat { sign(a).isEmpty ? 0 : look.lines.line(sign(a), .init(font: .small, role: .text)).width + 8 }
     private func sign(_ a: Answer) -> String { KeyChord(a.key)?.symbols ?? "" }
-    /// From the right, the first answer at the outer end.
     private var answers: [CGRect] {
-        var x = box.maxX - 24
-        return content.answers.map { a in
+        let box = box
+        return zip(content.answers, places).map { a, place in
             let width = answerWidth(a)
-            x -= width
-            defer { x -= 8 }
-            return CGRect(x: x, y: box.maxY - 52, width: width, height: 32)
+            return CGRect(x: box.maxX - 24 - place.right - width, y: box.maxY - 52 - CGFloat(place.row) * 40, width: width, height: 32)
         }
     }
-    private var forAll: CGRect { CGRect(x: box.minX + 20, y: box.maxY - 86, width: box.width - 40, height: 26) }
+    private var forAll: CGRect { CGRect(x: box.minX + 20, y: box.maxY - 86 - rowsAbove, width: box.width - 40, height: 26) }
 
     override func makeZones() -> [Zone] {
         field.frame = fieldBox.insetBy(dx: 10, dy: 0)
@@ -120,11 +140,11 @@ import BrowserCore
         p.fill(bounds, .window, opacity: 0.6)
         p.fill(box, .panel, radius: look.radius * 1.2)
         p.frame(box, .line, radius: look.radius * 1.2)
-        let left = box.minX + 24, width = box.width - 48
+        let box = box, left = box.minX + 24, width = box.width - 48
         p.text(content.title, .strong, .text, x: left, middle: box.minY + 32, width: width, cutMiddle: true)
         var y = box.minY + 58
         let names = content.lines.map { look.lines.line($0.name, .init(font: .normal, role: .muted)).width }.max() ?? 0
-        for line in content.lines {
+        for line in lines {
             p.text(line.name, .normal, .muted, x: left, middle: y)
             let x = line.name.isEmpty ? left : left + names + 14
             p.text(line.text, .normal, line.name.isEmpty ? .muted : .text, x: x, middle: y, width: box.maxX - 24 - x, cutMiddle: true)

@@ -23,6 +23,12 @@ import BrowserCore
     var onStop: () -> Void = {}
     private var stop: CGRect { CGRect(x: bounds.width - 46, y: 3, width: 28, height: bounds.height - 10) }
 
+    /// Whether a sentence can be read to its end here.
+    func fits(_ text: String) -> Bool {
+        let right = content.right.isEmpty ? 0 : look.lines.line(content.right, .init(font: .normal, role: .muted)).width + 20
+        return look.lines.line(text, .init(font: .normal, role: .muted)).width <= bounds.width - 40 - right
+    }
+
     override func makeZones() -> [Zone] {
         if content.progress != nil { return [Zone(rect: stop, name: "Stop", action: { [weak self] in self?.onStop() })] }
         guard content.isWarning, let onWarning else { return [] }

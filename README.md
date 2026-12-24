@@ -28,7 +28,7 @@ is switched off until you want it.
 - **`u` undoes, `U` does it again,** also after the program was closed. If a file has changed since, undo leaves it alone
   and says so; the next `u` goes on with what came before. To take something back out of the Trash, macOS wants the
   program to have Full Disk Access (System Settings, Privacy & Security). Without it, undo can't bring back what was
-  trashed or replaced, and the Finder can.
+  trashed or replaced; you can drag it out of the Trash in the Finder.
 - **Nothing is ever written over.** If a name is taken, it asks. What is replaced goes to the Trash.
 - A copy has its name only when it is whole. If another program saves a file while it is being replaced, its version
   stays and the copy is taken back. A move to another disk compares the copy with the original, byte by byte,
@@ -37,7 +37,8 @@ is switched off until you want it.
   whether the last copies are whole.
 - Only `dD` deletes for good, and it asks every time.
 
-What it doesn't keep: special access lists (ACLs) of a file.
+What it doesn't keep: special access lists (ACLs) and an icon you gave to a file yourself, when it goes to another disk;
+and on disks for Windows and cameras (exFAT, FAT) who may read or open a file, since those have no place for it.
 
 ## Install
 

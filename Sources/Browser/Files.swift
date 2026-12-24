@@ -51,16 +51,16 @@ extension BrowserController {
         case .new_file: askName("New file in “\(pane.title)”") { .newFile(in: $0, name: $1) }
         case .undo, .redo:
             guard mayChange() else { return }
-            let acts = acts
+            let acts = acts, began = DispatchTime.now()
             changes.turn(command == .redo, in: self) { [weak self] outcome in
                 guard let self else { return }
                 guard let outcome else { return say(command == .redo ? "There is nothing to do again" : "There is nothing to undo") }
                 // One that can't be undone doesn't stand in the way of those before it.
                 if outcome.count == 0, !outcome.isStopped, let problem = outcome.problems.first {
                     let key = app.keyMap.keys(for: command).first.map { ". \($0.map(\.symbols).joined(separator: " ")) again goes on with the one \(command == .redo ? "after" : "before") it" } ?? ""
-                    return say("\(outcome.title): " + (problem.name.isEmpty ? "" : "“\(problem.name)”: ") + problem.trouble.reason + key)
+                    return report(command == .redo ? "Not done again: \(outcome.title)" : "Not undone: \(outcome.title)", (problem.name.isEmpty ? "" : "“\(problem.name)”: ") + problem.trouble.reason + key, before: outcome.title + ": ", since: began)
                 }
-                finished(outcome, command == .redo ? "Done again: " : "Undone: ", isAlone: acts == self.acts)
+                finished(outcome, command == .redo ? "Done again: " : "Undone: ", isAlone: acts == self.acts, since: began)
             }
         case .stop_change: if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
         default: break
@@ -70,11 +70,11 @@ extension BrowserController {
     private func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
     func start(_ change: Change, then: @escaping (Outcome) -> Void = { _ in }) {
-        let acts = acts
+        let acts = acts, began = DispatchTime.now()
         changes.start(change, in: self) { [weak self] outcome in
             then(outcome)
             guard let self else { return }
-            finished(outcome, "", isAlone: acts == self.acts)
+            finished(outcome, "", isAlone: acts == self.acts, since: began)
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
             // Made, but not to be seen.
             let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n): n; default: nil }
@@ -82,8 +82,14 @@ extension BrowserController {
         }
     }
 
+    /// Something the user must read: in the line at the bottom if it fits there and somebody is likely to look, else in a box that stays.
+    private func report(_ title: String, _ text: String, before: String = "", since began: DispatchTime) {
+        if seconds(since: began) < app.outside.isLong, status.fits(before + text) { say(before + text) } else { tell(title, text) }
+    }
+    func tell(_ title: String, _ text: String) { ask(.init(title: title, lines: [("", text)], answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false) }
+
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
-    private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool) {
+    private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime) {
         app.windows.forEach { $0.pane.refresh() }
         if isAlone { pane.refresh(selecting: outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name)) }
         showStatus()
@@ -96,8 +102,8 @@ extension BrowserController {
         }
         if let problem = outcome.problems.first {
             let what = problem.name.isEmpty ? problem.trouble.reason : "“\(problem.name)”: \(problem.trouble.reason)"
-            if problem.trouble == .restStays || problem.trouble == .originalStays { return say(what) }
-            return say((outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)"))
+            if [.restStays, .originalStays, .partDeleted].contains(problem.trouble), done.isEmpty { return report(outcome.title, what, since: began) }
+            return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)"), since: began)
         }
         if outcome.isStopped { return say("Stopped. " + (done.isEmpty ? "Everything is as it was" : "\(done), the others are as they were")) }
         if outcome.count == 0 { return say("Nothing was changed") }
@@ -187,7 +193,7 @@ extension BrowserController {
             guard let self else { return }
             endRenaming()
             guard let new, new != name else { return }
-            if let trouble = Names.check(new) { return say("Not renamed: " + trouble.reason) }
+            if let trouble = Names.check(new, was: name) { return say("Not renamed: " + trouble.reason) }
             start(.rename(path, to: new))
         }
         renaming = (field, pane.shown.name(row), path)

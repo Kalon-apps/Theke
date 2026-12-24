@@ -41,11 +41,18 @@ import FileWorker
             let all = worker.recover()
             DispatchQueue.main.async {
                 Work.end()
-                guard let last = all.last else { return }
-                let damaged = all.flatMap(\.damaged)
-                app.frontWindow?.say("“\(last.title)” was interrupted last time. " + (damaged.isEmpty ? "What was done is whole and can be undone" : "\(damaged.count == 1 ? "“\(damaged[0])” was" : "\(damaged.count) copies were") not whole and went away again; the original is there"))
+                app.changes.tell(all)
             }
         }
+    }
+    /// What was found in the notes of changes that never came to their end.
+    func tell(_ all: [Worker.Interrupted]) {
+        guard let window = app.frontWindow else { return }
+        for one in all where !one.damaged.isEmpty {
+            let what = one.damaged.count == 1 ? "“\(one.damaged[0])” was not whole. The copy is in the Trash; the original is where it was." : "\(one.damaged.count) copies were not whole. They are in the Trash; the originals are where they were."
+            window.tell("“\(one.title)” was interrupted", what)
+        }
+        if let last = all.last(where: \.damaged.isEmpty) { window.say("“\(last.title)” was interrupted. What was done is whole and can be undone") }
     }
 
     func start(_ change: Change, in window: BrowserController, done: @escaping (Outcome) -> Void) {

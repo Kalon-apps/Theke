@@ -260,7 +260,11 @@ import BrowserCore
 
     // MARK: Disks
 
-    @objc private func disksChanged() { readDisks() }
+    @objc private func disksChanged() {
+        readDisks()
+        // One that is back may still have something half done on it.
+        changes.recover()
+    }
     func readDisks() {
         Work.begin()
         DispatchQueue.global(qos: .utility).async {

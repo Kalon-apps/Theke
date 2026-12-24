@@ -378,6 +378,64 @@ import Testing
         #expect(s.status == "Copy “plan.txt” to “Documents”: “plan copy.txt”: it has changed since. u again goes on with the one before it", "\(s.status)")
     }
 
+    // MARK: What is said stays to be read
+
+    /// With "Merge" there are five answers. All of them are inside of the box, at any size.
+    @Test(arguments: [(1000, 13), (560, 13), (1000, 20), (560, 20)]) func allAnswersFit(_ size: (width: Int, font: Int)) async {
+        let t = TestFolder.ordinary()
+        t.file("Empty/Notes/a.md", "mine")
+        let s = await Stage.changing(t, config: "[look]\nfont_size = \(size.font)\n", at: "Documents", size: NSSize(width: size.width, height: 640))
+        await s.press("g g y"); s.window.go(t.path + "/Empty"); await s.settle()
+        await s.press("p")
+        let view = s.window.question!, zones = view.makeZones()
+        #expect(zones.count == 6)
+        for (i, zone) in zones.enumerated() {
+            #expect(view.box.insetBy(dx: 16, dy: 8).contains(zone.rect), "\(zone.name)")
+            for other in zones[(i + 1)...] { #expect(!zone.rect.intersects(other.rect), "\(zone.name), \(other.name)") }
+        }
+        s.picture("merge-\(size.width)-\(size.font)")
+        await s.press("escape")
+    }
+    @Test(arguments: [1000, 740]) func aLongReasonIsShownWhole(width: Int) async {
+        let s = await Stage.changing(at: "Documents", size: NSSize(width: width, height: 640))
+        await s.press("G d d")
+        s.home.mode(".Trash", 0o300)
+        defer { s.home.mode(".Trash", 0o700) }
+        await s.press("u")
+        #expect(s.question?.last?.contains("The Finder can put it back") == true && s.question?.last?.hasSuffix("goes on with the one before it") == true, "\(s.question ?? []) \(s.status)")
+        s.picture("trashclosed-\(width)")
+        await s.press("escape")
+        #expect(s.question == nil)
+    }
+    /// Someone may have gone away while it took long.
+    @Test func aProblemAfterALongTimeStays() async {
+        let s = await Stage.changing(at: "Downloads")
+        s.outside.isLong = 0
+        await s.press("G y")
+        s.home.remove("Downloads/two.zip")
+        s.window.go(s.home.path + "/Empty"); await s.settle()
+        await s.press("p")
+        #expect(s.question?.last?.contains("no longer there") == true, "\(s.question ?? []) \(s.status)")
+    }
+    @Test func aPartlyDeletedFolderIsSaid() async {
+        let s = await Stage.changing(at: "Empty")
+        for n in 1...30 { s.home.file("Empty/dir/f\(n)", "x") }
+        let keep = s.home.file("Empty/dir/keep", "keep")
+        func protect(_ on: Bool) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/chmod"); p.arguments = on ? ["+a", "everyone deny delete", keep] : ["-N", keep]; try! p.run(); p.waitUntilExit() }
+        protect(true); defer { protect(false) }
+        s.pane.refresh(); await s.settle()
+        await s.press("g g d D d")
+        #expect(s.status == "“dir”: only a part of it could be deleted. The rest is still there", "\(s.status) \(s.question ?? [])")
+    }
+    @Test func aCopyThatWasNotWholeIsSaid() async {
+        let s = await Stage.changing(at: "Documents")
+        s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", damaged: ["one.jpg"])])
+        #expect(s.question?.first == "“Copy 3 items to “Empty”” was interrupted" && s.question?.last?.contains("“one.jpg” was not whole") == true, "\(s.question ?? [])")
+        await s.press("escape")
+        s.app.changes.tell([.init(title: "Copy 3 items to “Empty”")])
+        #expect(s.question == nil && s.status.contains("was interrupted"))
+    }
+
     // MARK: Crashes
 
     @Test func anInterruptedChangeIsSortedOutAtTheStart() async {

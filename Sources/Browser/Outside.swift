@@ -16,6 +16,8 @@ import FileWorker
     func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { notes.append("menu " + menu.items.map(\.title).joined(separator: ",")) }
     /// How long, in seconds, letters are dropped after a question has come up by itself. Tests press at once.
     var patience = 0.0
+    /// After so many seconds the user may have gone away, so that what went wrong stays until it was read.
+    var isLong = 5.0
     /// Tests give their own; without one nothing can be changed.
     var trash: TrashCan = NoTrash()
     var mayTouch: @Sendable (String) -> Bool = { _ in false }
