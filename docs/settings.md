@@ -12,9 +12,12 @@ How the program behaves.
 | --- | --- | --- | --- |
 | `start_in` | `"home"` | "home", "last" or a folder | where a new window begins; "last" opens the tabs of the last window again |
 | `keys` | `"normal"` | "normal" or "vim" | normal: letters type a name, everything else is done with arrows and Cmd; vim: letters are keys as well, as in Vim |
-| `typing` | `"filter"` | "filter" or "search" | with normal keys, what typing a name does: filter this folder, or search below it |
+| `typing` | `"filter"` | "filter" or "search" or "jump" | with normal keys, what typing a name does: filter this folder, search below it, or jump to the first name that begins so |
 | `single_click` | `false` | true or false | open with one click instead of two |
+| `double_click` | `"here"` | "here" or "tab" | where a double click opens a folder: here or in a new tab |
+| `return_key` | `"open"` | "open" or "rename" | what Return does with a file: open it, or change its name as in the Finder; that needs file_changes |
 | `file_changes` | `false` | true or false | let the program change files: copy, move, rename, Trash, undo; when off it can only show them |
+| `ask_before_trash` | `false` | true or false | ask before something goes to the Trash |
 | `new_tab_in_front` | `true` | true or false | go to a folder that is opened in a new tab |
 | `terminal` | `"Terminal"` | the name of a program | the terminal for "Terminal here", by its name |
 | `terminal_command` | `[]` | a list of words | for terminals that need a command, such as ["/opt/homebrew/bin/kitty", "--directory", "{folder}"]; wins over terminal |
@@ -26,11 +29,15 @@ How it looks.
 | Name | Usual value | It can be | What it does |
 | --- | --- | --- | --- |
 | `appearance` | `"auto"` | "auto" or "light" or "dark" | auto follows macOS |
+| `palette` | `"auto"` | "auto", "theke" or the name of a palette | auto: the colours of Kalon if it is there, or else Theke's own; or "ayu", "catppuccin", "dracula", "eldritch", "gruvbox", "kanagawa", "noctalia", "nord", "rose-pine", "tokyo-night"; or the name of a file in palettes beside config.toml, without .json |
+| `accent` | `""` | a colour such as "#8fb8a8" | another accent for any palette, also for folders and what is selected; empty means its own |
 | `font` | `""` | the name of a font | empty means the font of macOS |
 | `font_size` | `13` | a number from 9 to 24 | in points |
 | `mono_font` | `""` | the name of a font | for the preview of texts; empty means the one of macOS |
 | `icons` | `"simple"` | "simple" or "system" | simple icons in your colours, or the icons of macOS |
 | `corner_radius` | `10` | a number from 0 to 24 | how round the panels are; 0 is square |
+| `spacing` | `8` | a number from 0 to 24 | the space around the panel with the files, in points |
+| `transparency` | `0` | a number from 0 to 60 | how much of what is behind shines through the window around the files, in percent |
 | `tabs_always` | `true` | true or false | show the row of tabs even with one tab |
 | `status_line` | `true` | true or false | show the line at the bottom |
 | `path_in_full` | `false` | true or false | show the whole path from the disk on, not from Home |
@@ -94,12 +101,13 @@ Places at the left.
 
 ## [preview]
 
-The preview at the right.
+The preview beside the files.
 
 | Name | Usual value | It can be | What it does |
 | --- | --- | --- | --- |
 | `show` | `true` | true or false | show the preview when there is room |
 | `width` | `290` | a number from 200 to 800 | in points |
+| `side` | `"right"` | "right" or "left" | of the files on which it stands |
 | `text` | `true` | true or false | show the beginning of texts |
 | `pictures` | `true` | true or false | show small pictures of files |
 

@@ -12,7 +12,7 @@ import FileWorker
     var look: Look { app.look }
 
     let root: PlainView
-    private let card: PlainView
+    let card: PlainView
     let top: TopBar
     let sidebar: SidebarView
     let tabs: TabsView
@@ -21,6 +21,8 @@ import FileWorker
     let columns: ColumnsView
     /// Made when it is first shown, and let go with its pictures when another view is.
     var grid: GridView?
+    /// Only while the window is transparent.
+    private var glass: GlassView?
     let status: StatusView
     let preview: PreviewView
     let message: MessageView
@@ -84,8 +86,7 @@ import FileWorker
         window.controller = self
         window.delegate = self
         window.contentView = root
-        window.appearance = look.appearance
-        window.backgroundColor = look.palette[.window].nsColor
+        showGround()
         [top, sidebar.scroll, card, grip].forEach(root.addSubview)
         [tabs, header, list.scroll, columns, message, status, preview].forEach(card.addSubview)
         root.addSubview(suggestions)
@@ -143,7 +144,7 @@ import FileWorker
     private var room: (sidebar: Bool, preview: Bool) {
         let width = root.bounds.width, s = look.settings, least: CGFloat = 380
         var sidebar = showsSidebar, preview = showsPreview
-        func rest() -> CGFloat { width - (sidebar ? s.sidebarWidth : 8) - 8 - (preview ? s.previewWidth : 0) }
+        func rest() -> CGFloat { width - (sidebar ? s.sidebarWidth : s.spacing) - s.spacing - (preview ? s.previewWidth : 0) }
         if rest() < least { preview = false }
         if rest() < least { sidebar = false }
         return (sidebar, preview)
@@ -153,7 +154,7 @@ import FileWorker
         let size = root.bounds.size, s = look.settings, room = room
         guard size.width > 0, size.height > 0 else { return }
         window.placeButtons()
-        let left: CGFloat = room.sidebar ? s.sidebarWidth : 8
+        let left: CGFloat = room.sidebar ? s.sidebarWidth : s.spacing
         top.frame = CGRect(x: 0, y: 0, width: size.width, height: TopBar.height)
         top.content.left = room.sidebar ? max(90, left) : 90
         sidebar.scroll.isHidden = !room.sidebar
@@ -161,26 +162,27 @@ import FileWorker
         sidebar.relayout()
         grip.isHidden = !room.sidebar
         grip.frame = CGRect(x: left - 3, y: TopBar.height, width: 6, height: size.height - TopBar.height)
-        card.frame = CGRect(x: left, y: TopBar.height, width: size.width - left - 8, height: size.height - TopBar.height - 8)
+        card.frame = CGRect(x: left, y: TopBar.height, width: size.width - left - s.spacing, height: size.height - TopBar.height - s.spacing)
+        glass?.frame = root.bounds
 
         let inner = card.bounds, showsTabs = s.tabsAlways || panes.count > 1
         let above = showsTabs ? TabsView.height : 6, below = s.statusLine || app.warning != nil ? StatusView.height : 6
-        let filesWidth = inner.width - (room.preview ? s.previewWidth : 0)
+        let filesWidth = inner.width - (room.preview ? s.previewWidth : 0), isLeft = room.preview && s.previewSide == .left, x = isLeft ? s.previewWidth : 0
         tabs.isHidden = !showsTabs
-        tabs.frame = CGRect(x: 0, y: 0, width: filesWidth, height: TabsView.height)
+        tabs.frame = CGRect(x: x, y: 0, width: filesWidth, height: TabsView.height)
         status.isHidden = below < StatusView.height
         status.frame = CGRect(x: 0, y: inner.height - StatusView.height, width: inner.width, height: StatusView.height)
         preview.isHidden = !room.preview
-        preview.frame = CGRect(x: filesWidth, y: 0, width: s.previewWidth, height: inner.height - below)
+        preview.frame = CGRect(x: isLeft ? 0 : filesWidth, y: 0, width: s.previewWidth, height: inner.height - below)
 
-        let isList = pane.view == .list, flat = flat, files = CGRect(x: 0, y: above, width: filesWidth, height: max(0, inner.height - above - below))
+        let isList = pane.view == .list, flat = flat, files = CGRect(x: x, y: above, width: filesWidth, height: max(0, inner.height - above - below))
         header.isHidden = !isList || message.content != nil && pane.shown.listing.count == 0 && pane.state != .ready
         list.scroll.isHidden = !isList
         columns.isHidden = pane.view != .columns
         placeGrid(files)
-        list.scroll.frame = CGRect(x: 0, y: files.minY + HeaderView.height, width: files.width, height: max(0, files.height - HeaderView.height))
+        list.scroll.frame = CGRect(x: files.minX, y: files.minY + HeaderView.height, width: files.width, height: max(0, files.height - HeaderView.height))
         list.relayout()
-        header.frame = CGRect(x: 0, y: files.minY, width: files.width, height: HeaderView.height)
+        header.frame = CGRect(x: files.minX, y: files.minY, width: files.width, height: HeaderView.height)
         header.rebuild()
         columns.frame = files
         message.frame = isList ? list.scroll.frame : files
@@ -192,6 +194,20 @@ import FileWorker
         renameSheet?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
+    }
+
+    /// What the window stands on: its colour, or that colour over what is behind the window.
+    private func showGround() {
+        let share = 1 - look.settings.transparency / 100, isSolid = share == 1
+        window.appearance = look.appearance
+        window.isOpaque = isSolid
+        window.backgroundColor = isSolid ? look.palette[.window].nsColor : .clear
+        root.color = isSolid ? look.color(.window) : .clear
+        if isSolid { glass?.removeFromSuperview(); glass = nil; return }
+        let glass = glass ?? GlassView()
+        glass.tint.color = look.color(.window).copy(alpha: share)!
+        root.addSubview(glass, positioned: .below, relativeTo: nil)
+        self.glass = glass
     }
 
     /// After a change of the settings or the colours.
@@ -209,11 +225,9 @@ import FileWorker
         }
         if now.sort != before.sort { columns.setSort(now.sort) }
         if now.showHidden != before.showHidden { columns.setShowHidden(now.showHidden) }
-        root.color = look.color(.window)
+        showGround()
         card.color = look.color(.panel)
         card.radius = look.radius
-        window.appearance = look.appearance
-        window.backgroundColor = look.palette[.window].nsColor
         keepScroll()
         for view in [top, sidebar, tabs, header, status, message, suggestions] as [ZonedView] { view.look = look }
         list.look = look
@@ -710,10 +724,12 @@ import FileWorker
 
     private func filesKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool {
         unsay()
+        if let jumped, DispatchTime.now() < jumped.until, chords.contains(KeyChord("space")!) { jump(" "); return true }
         switch reader.press(chords, app.keyMap) {
         case .command(let command):
             showStatus()
-            run(command)
+            // There it opens, also where it changes the name of a file.
+            run(isInSidebar && chords.contains { $0.key == "return" } ? .open : command)
             return true
         case .waiting, .dropped:
             showStatus()
@@ -733,10 +749,19 @@ import FileWorker
     private func typeName(_ event: NSEvent, _ chords: [KeyChord]) {
         let written = event.characters ?? "", text = pane.finding?.text ?? "", isBack = chords == [KeyChord("backspace")!]
         guard isBack ? !text.isEmpty : written.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }) else { return }
+        if look.settings.typing == .jump, pane.finding == nil { return jump(written) }
         beginFinding(pane.finding?.kind ?? (look.settings.typing == .search ? .search : .filter))
         isTypingName = true
         top.edit(.find, text, selectAll: false)
         (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
+    }
+
+    /// What was typed to jump to a name, and until when more letters belong to it.
+    var jumped: (text: String, until: DispatchTime)?
+    private func jump(_ written: String) {
+        let text = (jumped.flatMap { DispatchTime.now() < $0.until ? $0.text : nil } ?? "") + written
+        jumped = (text, .now() + 1)
+        if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("Nothing here begins with “\(text)”") }
     }
 
     func closeOverlays() {
@@ -1038,12 +1063,14 @@ import FileWorker
         leaveOtherAreas()
         if let folder = other(view) {
             let entry = view.model.entry(row), path = Paths.join(folder, view.model.name(row))
-            if entry.opensAsFolder { go(path) } else { openFile(path, entry) }
+            if entry.opensAsFolder { opensTab ? openTab(path) : go(path) } else { openFile(path, entry) }
             return
         }
         pane.shown.setCursor(row)
+        if opensTab, pane.shown.entry(row).opensAsFolder { moved(); return openTab(pane.path(row)) }
         openChosen()
     }
+    private var opensTab: Bool { look.settings.doubleClick == .tab }
     func rows(_ view: RowsView, middleClicked row: Int) {
         let path = other(view).map { Paths.join($0, view.model.name(row)) } ?? pane.path(row)
         if view.model.entry(row).opensAsFolder { openTab(path) }

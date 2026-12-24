@@ -22,6 +22,14 @@ extension BrowserController {
         return paths.isEmpty ? nil : paths
     }
 
+    private func trash(_ paths: [String]) {
+        guard look.settings.askBeforeTrash else { return start(.trash(paths)) }
+        ask(.init(title: "Move \(what(paths)) to the Trash?", lines: [], answers: [
+            .init(title: "Move", key: "return") { [weak self] _ in self?.start(.trash(paths)) },
+            .init(title: "Cancel", key: "escape") { _ in },
+        ]))
+    }
+
     func change(_ command: Command) {
         // First the answer, then something new.
         guard question == nil || command == .stop_change else { return }
@@ -49,7 +57,7 @@ extension BrowserController {
             guard let paths = chosen(), let folder = Paths.parent(paths[0]) else { return }
             guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("These are in different folders") }
             start(.copy(paths, to: folder))
-        case .trash: chosen().map { start(.trash($0)) }
+        case .trash: chosen().map(trash)
         case .delete_for_good:
             guard let paths = chosen() else { return }
             ask(.init(title: "Delete \(what(paths)) for good?", lines: [("", "This can't be undone.")], answers: [
@@ -272,7 +280,7 @@ extension BrowserController {
     func dropped(_ paths: [String], on folder: String, _ offered: NSDragOperation) -> Bool {
         let operation = drop(paths, on: folder, offered)
         guard operation != [] else { return false }
-        if folder == app.surroundings.home + "/.Trash" { start(.trash(paths)) }
+        if folder == app.surroundings.home + "/.Trash" { trash(paths) }
         else if operation == .copy { start(.copy(paths, to: folder)) }
         else if !offered.contains(.copy) { start(.move(paths, to: folder)) }
         else {
@@ -313,7 +321,7 @@ extension BrowserController {
         return dropped(app.outside.files(on: info.draggingPasteboard), on: folder, info.draggingSourceOperationMask)
     }
     /// The Trash in the Dock leaves the work to the program that the files come from.
-    func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges { start(.trash(paths)) } }
+    func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges { trash(paths) } }
     var dragsMove: Bool { look.settings.fileChanges }
     func isCut(_ view: RowsView, _ row: Int) -> Bool {
         guard let cut = changes.cut, cut.clipboard == app.outside.clipboardState else { return false }

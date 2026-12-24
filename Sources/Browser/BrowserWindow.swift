@@ -77,6 +77,23 @@ import QuickLookUI
     }
 }
 
+/// What is behind the window, blurred, with a colour over it. macOS makes it solid where the person wants less transparency.
+@MainActor final class GlassView: NSVisualEffectView {
+    let tint = PlainView(.clear)
+    init() {
+        super.init(frame: .zero)
+        material = .underWindowBackground
+        blendingMode = .behindWindow
+        state = .active
+        addSubview(tint)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        tint.frame = bounds
+    }
+}
+
 /// A narrow strip between two parts of the window that can be dragged.
 @MainActor final class GripView: NSView {
     var onDrag: (CGFloat) -> Void = { _ in }
