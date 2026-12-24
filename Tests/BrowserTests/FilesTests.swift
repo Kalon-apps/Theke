@@ -338,12 +338,12 @@ import Testing
     }
     @Test func aQuestionDoesNotTakeLettersMeantForSomethingElse() async {
         let s = await clash()
-        s.outside.patience = 1
+        s.outside.patience = 3
         await s.press("p")
         #expect(s.question != nil)
         await s.press("r")
         #expect(s.question != nil && s.home.text("Empty/one.jpg") == "mine")
-        try? await Task.sleep(for: .milliseconds(1100))
+        try? await Task.sleep(for: .milliseconds(3100))
         await s.press("r")
         #expect(await s.until { s.home.text("Empty/one.jpg") == "1" })
         await s.press("escape")
