@@ -82,3 +82,8 @@ extension TestFolder {
         return t
     }
 }
+
+extension ChoiceView {
+    /// The commands in the list, if it is the one of all commands.
+    var shown: [Command] { found.compactMap { Command(rawValue: $0.id) } }
+}

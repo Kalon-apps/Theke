@@ -23,7 +23,8 @@ public enum Command: String, CaseIterable, Sendable {
         .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
         .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places,
     ]
-    public static let all = allCases.filter { !unfinished.contains($0) }
+    public var isBuilt: Bool { !Command.unfinished.contains(self) }
+    public static let all = allCases.filter(\.isBuilt)
 
     public enum Group: String, CaseIterable, Sendable {
         case moving = "Moving", going = "Going places", finding = "Finding", selecting = "Selecting", looking = "Looking", sorting = "Sorting"

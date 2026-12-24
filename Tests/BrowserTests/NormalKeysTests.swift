@@ -116,7 +116,7 @@ import TestFolders
         await s.press("cmd+shift+p")
         let palette = s.window.palette!
         #expect(Set(palette.shown) == Set(Command.all.filter { $0 != .command_palette && !$0.isOnlyAKey }))
-        #expect(palette.keys(.rename) == (vim ? "r   ⌘R" : "⌘R   F2"))
+        #expect(palette.found.first { $0.id == "rename" }?.detail == (vim ? "r   ⌘R" : "⌘R   F2"))
         await s.press("escape")
         #expect(s.window.palette == nil && s.folder == "/Downloads")
     }
