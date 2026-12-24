@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
 
     /// A command with its key beside it. The key itself is caught earlier, by the window.
     convenience init(_ command: Command, _ app: App, title: String? = nil, isOn: Bool = false, isEnabled: Bool = true, run: (() -> Void)? = nil) {
-        self.init(title ?? command.title, isOn: isOn, isEnabled: isEnabled) { [weak app] in if let run { run() } else { app?.run(command) } }
+        self.init(title ?? command.title, isOn: isOn, isEnabled: isEnabled && !app.settings.isOff(command)) { [weak app] in if let run { run() } else { app?.run(command) } }
         if let key = app.keyMap.keys(for: command).first(where: { $0.count == 1 && $0[0].modifiers.contains(.command) })?[0].menuKey {
             keyEquivalent = key.key
             keyEquivalentModifierMask = key.modifiers
@@ -40,6 +40,9 @@ extension NSMenu {
 }
 
 extension App {
+    /// Stands above the commands that can't be used yet.
+    var whyOff: [NSMenuItem?] { settings.fileChanges ? [] : [NSMenuItem.sectionHeader(title: Settings.whyOff)] }
+
     /// The menu at the top of the screen, made from the list of commands.
     func makeMainMenu() -> NSMenu {
         func command(_ c: Command) -> NSMenuItem { MenuLine(c, self) }
@@ -56,7 +59,7 @@ extension App {
             system("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             system("Show All", #selector(NSApplication.unhideAllApplications(_:)), ""), nil, command(.quit),
         ])
-        let changes: [NSMenuItem?] = settings.fileChanges ? [nil, command(.new_folder), command(.new_file), command(.rename), command(.duplicate), command(.move_here), command(.trash), command(.delete_for_good)] : []
+        let changes: [NSMenuItem?] = [nil] + whyOff + [command(.new_folder), command(.new_file), command(.rename), command(.duplicate), command(.move_here), command(.trash), command(.delete_for_good)]
         let file = NSMenu.make("File", [command(.new_window), command(.new_tab), command(.reopen_tab), nil, command(.open), command(.open_in_tab), command(.open_in_window), command(.open_with),
                                         command(.look_inside), command(.quick_preview), nil, command(.copy_path), command(.copy_name), command(.show_in_finder), command(.open_terminal), command(.pin_folder)]
                                         + changes + [nil, command(.close_tab), command(.close_window)])
@@ -92,7 +95,7 @@ extension BrowserController {
         var items: [NSMenuItem?] = [line(.open)]
         if isFolder { items += [line(.open_in_tab), line(.open_in_window)] } else { items.append(NSMenu.line("Open With", openWithMenu())) }
         if isPackage { items.append(line(.look_inside, "Look Inside")) }
-        items += [nil, line(.quick_preview), nil, line(.copy_files)] + (look.settings.fileChanges ? [line(.cut_files, "Cut"), line(.duplicate), line(.rename), line(.trash)] : []) + [nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
+        items += [nil, line(.quick_preview), nil, line(.copy_files)] + app.whyOff + [line(.cut_files, "Cut"), line(.duplicate), line(.rename), line(.trash), line(.delete_for_good), nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
         if pane.found != nil, rows.count == 1, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its Folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         if isFolder { items += [nil, line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] }
         return .make("", items)
@@ -105,7 +108,7 @@ extension BrowserController {
         let orders = NSMenu.make("", [order(.sort_name, .name), order(.sort_kind, .kind), order(.sort_size, .size), order(.sort_changed, .changed), order(.sort_created, .created),
                                       order(.sort_added, .added), nil, MenuLine(.reverse_sort, app, isOn: sort.reversed)])
         return .make("", [MenuLine(.view_list, app, isOn: pane.view == .list), MenuLine(.view_columns, app, isOn: pane.view == .columns), NSMenu.line("Sort", orders),
-                          MenuLine(.toggle_hidden, app, isOn: pane.model.showHidden), nil] + (look.settings.fileChanges ? [MenuLine(.new_folder, app), MenuLine(.paste, app), nil] : []) + [MenuLine(.select_all, app), MenuLine(.refresh, app), nil, MenuLine(.open_terminal, app),
+                          MenuLine(.toggle_hidden, app, isOn: pane.model.showHidden), nil] + app.whyOff + [MenuLine(.new_folder, app), MenuLine(.new_file, app), MenuLine(.paste, app), nil, MenuLine(.select_all, app), MenuLine(.refresh, app), nil, MenuLine(.open_terminal, app),
                           MenuLine("Copy the Path of this Folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
                           MenuLine(isPinned(pane.folder) ? "Unpin this Folder" : "Pin this Folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } }])
     }

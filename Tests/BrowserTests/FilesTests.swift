@@ -11,7 +11,7 @@ import Testing
         let s = await Stage(.ordinary(), at: "Documents")
         for keys in ["d d", "cmd+backspace", "x", "p", "a", "r", "c c", "d D", "u"] {
             await s.press(keys)
-            #expect(s.status.contains("switched off"), "\(keys): \(s.status)")
+            #expect(s.status.contains(Settings.whyOff), "\(keys): \(s.status)")
             #expect(s.window.question == nil && s.window.renaming == nil)
         }
         #expect(s.rows == ["Notes", "plan.txt"])

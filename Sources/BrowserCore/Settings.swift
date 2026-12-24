@@ -61,6 +61,9 @@ public struct Settings: Equatable, Sendable {
     public var previewWidth = 290.0
     /// Off until the owner of the files wants it.
     public var fileChanges = false
+    /// For those commands, where they are shown.
+    public static let whyOff = "Changing files waits for its safety check"
+    public func isOff(_ command: Command) -> Bool { command.changesFiles && !fileChanges }
     public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
     public var diskImages = DiskImages.folded
     public var previewText = true

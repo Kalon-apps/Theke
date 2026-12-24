@@ -109,7 +109,7 @@ import TestFolders
     @Test func thePageOfKeysShowsWhatIsSwitchedOff() async {
         let s = await Stage(home(), at: "Fruit", vim: false)
         let group = KeysView.groups(s.app.keyMap, false).first { $0.title.hasPrefix("Changing files") }!
-        #expect(group.title.contains("switched off") && group.rows.contains { $0.title == "Rename" && $0.isOff } && group.rows.contains { $0.title == "Copy" && !$0.isOff })
+        #expect(group.title.contains("(waiting)") && group.rows.contains { $0.title == "Rename" && $0.isOff } && group.rows.contains { $0.title == "Copy" && !$0.isOff })
         await s.press("cmd+/"); s.picture("keys-off")
     }
 

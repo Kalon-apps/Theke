@@ -9,7 +9,7 @@ extension BrowserController {
     /// Says why, if the switch in the settings is off.
     private func mayChange() -> Bool {
         if look.settings.fileChanges { return true }
-        let title = "Changing files is switched off", how = "“file_changes = true” in the settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? "") switches it on"
+        let title = Settings.whyOff, how = "“file_changes = true” in the settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? "") switches it on already now"
         if status.fits(title + ". " + how) { say(title + ". " + how) } else { tell(title, how) }
         return false
     }

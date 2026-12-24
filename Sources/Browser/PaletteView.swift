@@ -51,7 +51,6 @@ extension NSTextField {
     func takeKeys() { field.takeKeys(look) }
 
     func keys(_ command: Command) -> String { map.keys(for: command).prefix(2).map(\.symbols).joined(separator: "   ") }
-    func isOff(_ command: Command) -> Bool { command.changesFiles && !look.settings.fileChanges }
 
     private static let order: [Command.Group] = [.changing, .tabs, .files, .finding, .going, .looking, .selecting, .sorting, .moving]
     private func find(_ text: String) {
@@ -61,7 +60,7 @@ extension NSTextField {
         func place(_ c: Command) -> Int {
             if c.isOnlyAKey { return 30 }
             if !words.acceptsAll, ([c.title] + c.otherWords).contains(where: start.accepts) { return 0 }
-            return (isOff(c) ? 12 : 1) + (PaletteView.order.firstIndex(of: c.info.group) ?? 9)
+            return 1 + (PaletteView.order.firstIndex(of: c.info.group) ?? 9)
         }
         shown = all.enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element)
         (chosen, top) = (0, 0)
@@ -129,7 +128,9 @@ extension NSTextField {
             let command = shown[i], r = row(i), isChosen = i == chosen
             if isChosen { p.fill(r, .selection, radius: look.radius * 0.7) } else if hovered == i - top { p.fill(r, .field, radius: look.radius * 0.7) }
             let keys = p.text(keys(command), .small, isChosen ? .on_selection : .muted, x: r.maxX - 14, middle: r.midY, fromRight: true)
-            p.text(command.title, .normal, isOff(command) ? .muted : isChosen ? .on_selection : .text, x: r.minX + 14, middle: r.midY, width: r.width - 42 - keys)
+            let isOff = look.settings.isOff(command)
+            let title = p.text(command.title, .normal, isOff ? .muted : isChosen ? .on_selection : .text, x: r.minX + 14, middle: r.midY, width: r.width - 42 - keys)
+            if isOff, isChosen { p.text(Settings.whyOff, .small, .on_selection, x: r.minX + 26 + title, middle: r.midY, width: r.width - 54 - keys - title) }
         }
     }
     override func accessibilityLabel() -> String? { "All commands" }
