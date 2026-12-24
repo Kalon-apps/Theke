@@ -167,7 +167,7 @@ extension Stage {
     @Test func theKeyboardReachesEverything() async {
         let s = await Stage(.ordinary(), config: mine, vim: false)
         s.openSettings("files")
-        s.pressSettings("down down down down space")
+        s.pressSettings("down down down down down space")
         #expect(s.settings.list.focus?.line == "list.show_hidden" && s.app.settings.showHidden)
         s.pressSettings("left")
         #expect(!s.app.settings.showHidden)
