@@ -20,6 +20,9 @@ import BrowserCore
             Press.send(String(key), to: controller)
             Work.settle()
         }
+        // Small pictures and the dots of tags are only asked for when they are drawn.
+        _ = picture(of: controller.window)
+        Work.settle()
         guard let picture = picture(of: controller.window), let data = picture.representation(using: .png, properties: [:]) else { exit(1) }
         do { try data.write(to: URL(fileURLWithPath: arguments[i + 1]), options: .withoutOverwriting) } catch { print("\(error)"); exit(1) }
         exit(0)

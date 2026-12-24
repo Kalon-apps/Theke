@@ -18,7 +18,7 @@ public enum Command: String, CaseIterable, Sendable {
 
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
-        .show_info, .folder_sizes,
+        .folder_sizes,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -179,7 +179,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .filter, .search: return ["Find"]
         case .open_settings: return ["Preferences", "Options", "Colours", "Theme"]
         case .open_settings_file: return ["config.toml", "Edit"]
-        case .toggle_preview: return ["Info", "Inspector"]
+        case .toggle_preview: return ["Pane"]
+        case .show_info: return ["Get Info", "Inspector", "Permissions", "Properties", "Checksum", "Lock"]
         case .new_folder: return ["Directory", "Create"]
         case .new_file: return ["Create"]
         case .refresh: return ["Reload", "Update"]

@@ -68,6 +68,7 @@ import BrowserCore
         self.pane = pane
         let view = GridView(owner.look, pane.shown)
         view.owner = owner
+        view.dots.folder = pane.folder
         view.iconFromMac = { [weak self, weak view] row in self?.icon(row, view) }
         card.addSubview(view.scroll, positioned: .below, relativeTo: message)
         view.showPictures { [weak self] in self?.pane?.path($0) ?? "" }
@@ -86,6 +87,7 @@ import BrowserCore
     /// Puts the tab's rows into the views.
     func show(_ pane: Pane, _ said: MessageView.Content?) {
         self.pane = pane
+        for view in [list, grid].compactMap({ $0 }) { view.dots.folder = pane.folder }
         if list.model !== pane.shown { list.model = pane.shown } else { list.relayout() }
         list.showsPlaces = pane.found != nil
         list.spokenName = "Items in \(pane.title)"
@@ -137,6 +139,9 @@ import BrowserCore
         grid?.needsDisplay = true
         columns.redraw()
     }
+
+    /// Somebody may have changed them.
+    func lookAtTagsAgain() { ([list, grid].compactMap { $0 } + columns.shownRows).forEach { $0.dots.lookAgain() } }
 
     func apply(_ look: Look) {
         for view in [header, message, name] as [ZonedView] { view.look = look }

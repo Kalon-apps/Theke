@@ -34,6 +34,7 @@ import FileWorker
     private(set) var keysView: KeysView?
     private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
+    private(set) var info: InfoView?
     var renameSheet: RenameView?
     var isLookingIntoTrash = false
     let quickLook = QuickLook()
@@ -181,6 +182,7 @@ import FileWorker
         keysView?.frame = root.bounds
         palette?.frame = root.bounds
         about?.frame = root.bounds
+        info?.frame = root.bounds
         renameSheet?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
@@ -242,11 +244,15 @@ import FileWorker
     // MARK: Showing the tab in front
 
     func pane(_ pane: Pane, changed what: Pane.Change) {
-        if pane === self.pane.beside { return showBeside(moved: what == .folder) }
+        if pane === self.pane.beside {
+            if what != .nothing { showBeside(moved: what == .folder) }
+            return lookAtTagsAgain()
+        }
         guard pane === self.pane else { if what == .folder { updateTabs() }; return }
         switch what {
         case .folder: showPane()
-        case .rows: showRows()
+        case .rows: showRows(); lookAtTagsAgain()
+        case .nothing: lookAtTagsAgain()
         case .selection: showSelection()
         }
     }
@@ -289,6 +295,11 @@ import FileWorker
     func redrawRows() {
         area.redraw()
         otherArea?.redraw()
+    }
+
+    func lookAtTagsAgain() {
+        area.lookAtTagsAgain()
+        otherArea?.lookAtTagsAgain()
     }
 
     func showRows() {
@@ -690,8 +701,12 @@ import FileWorker
             if [.quit, .close_window].contains(command) { run(command); return true }
             return command.yieldsToText ? leaveToText(event, command) : true
         }
-        guard keysView != nil || about != nil || palette != nil else { return nil }
+        guard keysView != nil || about != nil || palette != nil || info != nil else { return nil }
         let command = command(chords)
+        if let info {
+            guard let command else { chords.first.map(info.press); return true }
+            if [.undo, .redo, .stop_change].contains(command) { run(command); return true }
+        }
         if let palette {
             guard let command else { return false }
             if command.yieldsToText { return leaveToText(event, command) }
@@ -700,7 +715,7 @@ import FileWorker
             keysKey(keysView, chord)
             return true
         }
-        let isAgain = command != nil && command == palette?.opener
+        let isAgain = command != nil && command == palette?.opener || command == .show_info && info != nil
         closeOverlays()
         if let command, !isAgain { run(command) }
         return true
@@ -776,8 +791,18 @@ import FileWorker
         about?.removeFromSuperview()
         palette?.removeFromSuperview()
         renameSheet?.removeFromSuperview()
+        info?.stop()
+        info?.removeFromSuperview()
         if palette != nil || renameSheet != nil { window.makeFirstResponder(nil) }
-        (keysView, about, palette, renameSheet) = (nil, nil, nil, nil)
+        (keysView, about, palette, renameSheet, info) = (nil, nil, nil, nil, nil)
+    }
+    func show(_ view: InfoView) {
+        closeOverlays()
+        top.stopEditing()
+        view.onClose = { [weak self] in self?.closeOverlays() }
+        root.addSubview(view)
+        info = view
+        view.frame = root.bounds
     }
 
     private func showAbout() {

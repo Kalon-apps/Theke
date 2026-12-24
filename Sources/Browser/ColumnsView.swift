@@ -108,6 +108,7 @@ import BrowserCore
             guard let model else { read(path); continue }
             let part: RowsView.Part = path == pane.folder ? .column : i < trail.count ? .trail : .peek
             let rows = columns.first { $0.path == path }?.rows ?? RowsView(look, part, model)
+            rows.dots.folder = path
             if rows.model !== model { rows.model = model }
             rows.part = part
             rows.isActive = isActive && part == .column
@@ -177,6 +178,7 @@ import BrowserCore
     private func readAgain() {
         for column in columns where column.path != pane?.folder {
             Reading.start(column.path, column.rows.model.sort) { [weak self] result in
+                column.rows.dots.lookAgain()
                 guard let self, self.columns.contains(where: { $0.rows === column.rows }), case .success(let new) = result, new.listing != column.rows.model.listing else { return }
                 column.rows.model.replace(new.listing, order: new.order)
                 column.rows.relayout()
