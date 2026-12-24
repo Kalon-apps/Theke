@@ -5,7 +5,7 @@ public enum Command: String, CaseIterable, Sendable {
     case back, forward, go_home, go_desktop, go_documents, go_downloads, go_applications, go_trash, go_root, recent_places, edit_path, connect_server, eject, refresh
     case filter, search
     case select_down, select_up, toggle_selection, select_range, select_all, invert_selection, select_pattern, clear
-    case quick_preview, show_info, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, view_grid, two_panes, folder_sizes, full_screen
+    case quick_preview, show_info, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, view_grid, two_panes, folder_sizes, full_screen, bigger, smaller, usual_zoom
     case sort_name, sort_kind, sort_size, sort_changed, sort_created, sort_added, reverse_sort
     case group_none, group_kind, group_changed, group_size
     case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
@@ -19,10 +19,9 @@ public enum Command: String, CaseIterable, Sendable {
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
         .compress, .compress_as, .extract, .extract_to,
-        .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash,
+        .rename_many, .put_back, .empty_trash, .go_trash,
         .show_info, .edit_tags, .folder_sizes,
-        .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places,
-        .open_settings_file,
+        .two_panes, .copy_to_other, .move_to_other, .recent_places,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -86,6 +85,9 @@ public enum Command: String, CaseIterable, Sendable {
         case .folder_sizes: return ("Measure the folders", .looking, [], ["z s"])
 
         case .full_screen: return ("Full screen", .looking, ["cmd+ctrl+f"], [])
+        case .bigger: return ("Bigger", .looking, ["cmd++", "cmd+="], [])
+        case .smaller: return ("Smaller", .looking, ["cmd+-"], [])
+        case .usual_zoom: return ("Usual zoom", .looking, ["cmd+0"], [])
 
         case .sort_name: return ("Sort by name", .sorting, [], [", n"])
         case .sort_kind: return ("Sort by kind", .sorting, [], [", k"])
@@ -159,8 +161,8 @@ public enum Command: String, CaseIterable, Sendable {
 
         case .command_palette: return ("All commands", .program, ["cmd+shift+p"], [])
         case .show_keys: return ("All keys", .program, ["cmd+/", "f1"], ["?"])
-        case .open_settings: return ("Settings file", .program, ["cmd+,"], [])
-        case .open_settings_file: return ("Settings file in the editor", .program, ["cmd+alt+,"], [])
+        case .open_settings: return ("Settings", .program, ["cmd+,"], [])
+        case .open_settings_file: return ("Settings file", .program, ["cmd+alt+,"], [])
         case .about: return ("About \(Product.name)", .program, [], [])
         case .quit: return ("Quit", .program, ["cmd+q"], [])
         }
@@ -178,7 +180,8 @@ public enum Command: String, CaseIterable, Sendable {
         switch self {
         case .trash: return ["Delete", "Remove", "Bin"]
         case .filter, .search: return ["Find"]
-        case .open_settings: return ["Preferences", "Options"]
+        case .open_settings: return ["Preferences", "Options", "Colours", "Theme"]
+        case .open_settings_file: return ["config.toml", "Edit"]
         case .toggle_preview: return ["Info", "Inspector"]
         case .new_folder: return ["Directory", "Create"]
         case .new_file: return ["Create"]
@@ -193,6 +196,10 @@ public enum Command: String, CaseIterable, Sendable {
         case .connect_server: return ["Network", "smb"]
         case .eject: return ["Unmount", "Disconnect"]
         case .go_applications: return ["Programs", "Apps"]
+        case .bigger: return ["Zoom in", "Larger text", "Larger pictures"]
+        case .smaller: return ["Zoom out", "Smaller text", "Smaller pictures"]
+        case .usual_zoom: return ["Actual", "Reset"]
+        case .view_grid: return ["Icons", "Thumbnails"]
         default: return []
         }
     }

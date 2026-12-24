@@ -28,13 +28,13 @@ extension BrowserController {
 
     /// The ending that all selected files have, if it is one that macOS knows.
     var chosenKind: (ending: String, type: UTType)? {
-        let shown = pane.shown, endings = Set(pane.chosenRows.prefix(2000).map { shown.listing.fileExtension(Int(shown.rows[$0])) })
+        let shown = pane.shown, endings = Set(shown.selectedRows.prefix(2000).map { shown.listing.fileExtension(Int(shown.rows[$0])) })
         guard endings.count == 1, let ending = endings.first, let type = UTType(filenameExtension: ending), !type.isDynamic else { return nil }
         return (ending, type)
     }
     /// Those that can open all selected files, the usual one first. Asked by the ending, so that a disk that doesn't answer can't hold up the menu.
     func fittingPrograms() -> (all: [URL], usual: URL?) {
-        let shown = pane.shown, types = Array(Set(pane.chosenRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
+        let shown = pane.shown, types = Array(Set(shown.selectedRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
         guard let first = types.first else { return ([], nil) }
         let usual = types.count == 1 ? NSWorkspace.shared.urlForApplication(toOpen: first) : nil
         var all = NSWorkspace.shared.urlsForApplications(toOpen: first)

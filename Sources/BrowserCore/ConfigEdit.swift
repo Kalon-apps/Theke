@@ -9,7 +9,7 @@ public enum ConfigEdit {
     /// Throws Mistakes if the text can't be read.
     public static func set(_ text: String, _ section: String, _ name: String, to value: String?) throws -> String {
         let hasMark = text.hasPrefix("\u{FEFF}"), isWindows = text.contains("\r\n")
-        var chars = Array((hasMark ? String(text.dropFirst()) : text).replacingOccurrences(of: "\r\n", with: "\n"))
+        var chars = characters(text)
         let key = section + "." + name, before: (values: [String: TOMLValue], places: TOMLParser.Places)
         do { before = try TOMLParser.places(chars) } catch let error as TOMLError { throw Mistakes(error) }
 
@@ -61,6 +61,17 @@ public enum ConfigEdit {
         else { throw refusal }
         let new = String(chars)
         return (hasMark ? "\u{FEFF}" : "") + (isWindows ? new.replacingOccurrences(of: "\n", with: "\r\n") : new)
+    }
+
+    /// The value as it is written there, for taking a change back; nil if it isn't.
+    public static func value(_ text: String, _ section: String, _ name: String) -> String? {
+        let chars = characters(text)
+        return (try? TOMLParser.places(chars))?.places.keys[section + "." + name].map { String(chars[$0.value]) }
+    }
+
+    /// Without the mark that some editors put at the beginning, and with the same line ends everywhere.
+    private static func characters(_ text: String) -> [Character] {
+        Array((text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text).replacingOccurrences(of: "\r\n", with: "\n"))
     }
 
     private static func changed(_ table: [String: TOMLValue], _ path: [String], _ value: String?) -> [String: TOMLValue]? {

@@ -8,9 +8,11 @@ extension Worker {
         do {
             found = try withLock {
                 let all = role == .undo ? journal.undo : journal.redo
+                // One whose disk was pulled out in the middle may have nothing to undo. It doesn't stand in the way.
+                func last() -> Int? { all.last { !passed.contains($0) && !journal.left($0).isEmpty } }
                 // After the first one the last is tried again: perhaps it is possible now.
-                if all.allSatisfy(passed.contains) { passed = [] }
-                guard let number = all.last(where: { !passed.contains($0) }), let note = journal.note(number) else { return nil }
+                if last() == nil { passed = [] }
+                guard let number = last(), let note = journal.note(number) else { return nil }
                 return (number, note, journal.left(number))
             }
         } catch { return Outcome(problems: [.init(name: "", trouble: (error as? Trouble) ?? .busy)]) }

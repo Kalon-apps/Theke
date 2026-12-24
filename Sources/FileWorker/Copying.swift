@@ -245,10 +245,12 @@ extension Hand {
     }
 
     /// A number that changes when anything in the item does: names, sizes and dates of all files. Finder's own notes don't count.
-    func fingerprint(_ folder: Folder, _ name: String) throws -> UInt64 {
+    /// `look` is shown everything on the way.
+    func fingerprint(_ folder: Folder, _ name: String, _ look: (String, Facts) -> Void = { _, _ in }) throws -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func add(_ byte: UInt8) { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
         try walk(folder, name) { path, facts in
+            look(path, facts)
             guard !path.hasSuffix("/.DS_Store") else { return }
             path.utf8.forEach(add)
             add(0)

@@ -62,7 +62,31 @@ public struct KeyChord: Hashable, Sendable {
     }
 
     /// Would write a character if a text field had it.
-    var isText: Bool { modifiers.isDisjoint(with: [.command, .control, .option]) && key.count == 1 }
+    public var isText: Bool { modifiers.isDisjoint(with: [.command, .control, .option]) && key.count == 1 }
+
+    /// As written in the settings: "cmd+shift+t", "G", "?".
+    public var written: String {
+        let isLetter = key.count == 1 && key.lowercased() != key.uppercased()
+        if isLetter, modifiers == .shift { return key.uppercased() }
+        let names: [(Modifiers, String)] = [(.command, "cmd+"), (.control, "ctrl+"), (.option, "alt+"), (.shift, "shift+")]
+        return names.filter { modifiers.contains($0.0) }.map(\.1).joined() + (key == " " ? "space" : key)
+    }
+
+    /// Who has this key already, if a program never gets it or should leave it alone.
+    public var takenBy: String? {
+        if modifiers.contains(.option), modifiers.isDisjoint(with: [.command, .control]) { return "Option with a key belongs to window managers, and writes special signs" }
+        return KeyChord.ofMacOS.contains(self) ? "\(symbols) belongs to macOS" : nil
+    }
+    private static let ofMacOS = Set([
+        "cmd+tab", "cmd+shift+tab", "cmd+space", "cmd+alt+space", "cmd+ctrl+space", "cmd+`", "cmd+h", "cmd+alt+h", "cmd+m", "cmd+shift+3", "cmd+shift+4", "cmd+shift+5", "cmd+shift+6",
+        "cmd+ctrl+q", "cmd+shift+q", "cmd+alt+escape", "cmd+alt+d", "ctrl+up", "ctrl+down", "ctrl+left", "ctrl+right",
+    ].map { KeyChord($0)! })
+
+    /// What a press is called when it is chosen as a key: with Cmd or Ctrl by the key itself ("cmd+shift+1"), alone by what it writes ("?").
+    public static func chosen(_ possible: [KeyChord]) -> KeyChord? {
+        guard let first = possible.first else { return nil }
+        return first.modifiers.isDisjoint(with: [.command, .control, .option]) || possible.count == 1 ? first : possible[1]
+    }
 
     /// As shown in menus: "⇧⌘T", "G", "?".
     public var symbols: String {
@@ -87,6 +111,9 @@ extension KeySequence {
         self = chords.compactMap { $0 }
     }
     public var symbols: String { map(\.symbols).joined(separator: " ") }
+    public var written: String { map(\.written).joined(separator: " ") }
+    /// One would never get to the other.
+    public func collides(with other: KeySequence) -> Bool { starts(with: other) || other.starts(with: self) }
 }
 
 /// Which key does what.
@@ -98,11 +125,9 @@ public struct KeyMap: Sendable {
     /// `own` are the user's keys. They win over the usual ones; a command they name keeps none of its usual keys.
     /// Usually letters type a name; with `vim` they are keys as well.
     public init(own: [Command: [KeySequence]] = [:], vim: Bool = false) {
-        func collides(_ a: KeySequence, _ b: KeySequence) -> Bool { a.starts(with: b) || b.starts(with: a) }
         let taken = own.values.flatMap { $0 }
         for command in Command.all {
-            let usual = ((vim ? command.info.vim : []) + command.info.keys).map { KeySequence(keys: $0)! }
-            let keys = own[command] ?? usual.filter { key in !taken.contains { collides($0, key) } }
+            let keys = own[command] ?? KeyMap.usual(command, vim: vim).filter { key in !taken.contains { $0.collides(with: key) } }
             sequences[command] = keys
             for key in keys {
                 commands[key] = command
@@ -111,7 +136,12 @@ public struct KeyMap: Sendable {
         }
     }
 
+    /// The keys a command has without any settings.
+    public static func usual(_ command: Command, vim: Bool) -> [KeySequence] { ((vim ? command.info.vim : []) + command.info.keys).map { KeySequence(keys: $0)! } }
+
     public func command(for keys: KeySequence) -> Command? { commands[keys] }
+    /// Commands that would lose a key if this one went to another.
+    public func commands(collidingWith keys: KeySequence) -> [Command] { Command.all.filter { self.keys(for: $0).contains { $0.collides(with: keys) } } }
     public func isBeginning(_ keys: KeySequence) -> Bool { beginnings.contains(keys) }
     public func keys(for command: Command) -> [KeySequence] { sequences[command] ?? [] }
 

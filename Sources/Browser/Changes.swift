@@ -34,6 +34,7 @@ import FileWorker
     init(_ app: App) {
         self.app = app
         worker = Worker(journal: app.surroundings.stateFolder + "/changes", trash: app.outside.trash, name: Product.command, mayTouch: app.outside.mayTouch)
+        worker.home = app.surroundings.home
     }
 
     var isBusy: Bool { !jobs.isEmpty }

@@ -137,7 +137,7 @@ import TestFolders
     @Test func aMessageThatDoesNotFitIsAskedToBeRead() async {
         let s = await Stage(home(), at: "Fruit", size: NSSize(width: 460, height: 320), vim: false)
         await s.press("ban"); await s.press("cmd+r")
-        #expect(s.question?.joined().contains("file_changes = true") == true)
+        #expect(s.question?.joined().contains("under Behaviour") == true)
         s.picture("off-small")
     }
 

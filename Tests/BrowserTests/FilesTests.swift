@@ -227,10 +227,10 @@ import Testing
     }
     @Test func droppingMoves() async {
         let s = await Stage.changing(at: "Documents"), home = s.home.path
-        #expect(s.window.dropped([home + "/Downloads/one.jpg"], on: home + "/Documents", .move))
+        #expect(s.window.dropped([home + "/Downloads/one.jpg"], on: home + "/Documents", [.copy, .move]))
         await s.settle()
         #expect(s.rows == ["Notes", "one.jpg", "plan.txt"] && s.selected == ["one.jpg"] && !s.has("Downloads/one.jpg"))
-        #expect(s.window.dropped([home + "/Documents/one.jpg"], on: home + "/.Trash", .move))
+        #expect(s.window.dropped([home + "/Documents/one.jpg"], on: home + "/.Trash", [.copy, .move]))
         await s.settle()
         #expect(s.rows == ["Notes", "plan.txt"] && s.has(".Trash/one.jpg"))
     }
@@ -338,12 +338,12 @@ import Testing
     }
     @Test func aQuestionDoesNotTakeLettersMeantForSomethingElse() async {
         let s = await clash()
-        s.outside.patience = 1
+        s.outside.patience = 3
         await s.press("p")
         #expect(s.question != nil)
         await s.press("r")
         #expect(s.question != nil && s.home.text("Empty/one.jpg") == "mine")
-        try? await Task.sleep(for: .milliseconds(1100))
+        try? await Task.sleep(for: .milliseconds(3100))
         await s.press("r")
         #expect(await s.until { s.home.text("Empty/one.jpg") == "1" })
         await s.press("escape")

@@ -81,7 +81,7 @@ extension App: NSMenuDelegate {
                                 + all(.invert_selection, .select_pattern, nil, .filter, .search))
         edit.autoenablesItems = true
         let view = NSMenu.make("View", all(.view_list, .view_columns, .view_grid, nil) + [sortMenu(), groupMenu()]
-                                + all(nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .folder_sizes, .refresh, nil, .full_screen))
+                                + all(nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .folder_sizes, .refresh, nil, .bigger, .smaller, .usual_zoom, nil, .full_screen))
         for menu in [view] + view.items.compactMap(\.submenu) { menu.delegate = self }
         let go = NSMenu.make("Go", all(.back, .forward, .parent_folder, nil, .go_home, .go_desktop, .go_documents, .go_downloads, .go_applications, .go_root, .go_trash, nil,
                                        .recent_places, .edit_path, nil, .connect_server, .eject))
@@ -108,6 +108,7 @@ extension BrowserController {
         switch command {
         case .view_list: return pane.view == .list
         case .view_columns: return pane.view == .columns
+        case .view_grid: return pane.view == .grid
         case .sort_name: return sort.key == .name
         case .sort_kind: return sort.key == .kind
         case .sort_size: return sort.key == .size
@@ -115,6 +116,10 @@ extension BrowserController {
         case .sort_created: return sort.key == .created
         case .sort_added: return sort.key == .added
         case .reverse_sort: return sort.reversed
+        case .group_none: return pane.grouping == .none
+        case .group_kind: return pane.grouping == .kind
+        case .group_changed: return pane.grouping == .changed
+        case .group_size: return pane.grouping == .size
         case .toggle_hidden: return pane.model.showHidden
         case .toggle_sidebar: return showsSidebar
         case .toggle_preview: return showsPreview
@@ -125,7 +130,7 @@ extension BrowserController {
 
     /// For the selected items.
     func menuForRows() -> NSMenu {
-        let paths = pane.chosenPaths, shown = pane.shown, rows = pane.chosenRows
+        let paths = pane.chosenPaths, shown = pane.shown, rows = shown.selectedRows
         guard !paths.isEmpty else { return menuForFolder() }
         /// It belongs to the items it was opened for, also when the folder changes while it is open.
         func line(_ c: Command, _ title: String? = nil) -> NSMenuItem {
@@ -159,7 +164,7 @@ extension BrowserController {
 
     /// The programs that can open the selected files, the usual one first.
     func openWithMenu() -> NSMenu {
-        guard !pane.chosenRows.isEmpty else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
+        guard pane.shown.selectedCount > 0 else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
         let (programs, usual) = fittingPrograms(), paths = pane.chosenPaths
         func lines(isMarked: Bool, _ run: @escaping (URL) -> Void) -> [NSMenuItem?] {
             guard !programs.isEmpty else { return [MenuLine("No program for this", isEnabled: false) {}] }

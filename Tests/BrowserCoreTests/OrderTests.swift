@@ -132,13 +132,13 @@ func listing(_ names: [String], _ change: (Int, inout Entry) -> Void = { _, _ in
         m.move(2, extending: true)
         // It went by itself: nobody has chosen the next one.
         m.replace(listing(["a", "e"]))
-        #expect(selected(m) == [] && m.cursor == 1 && m.isAdrift && m.chosenRows.isEmpty)
+        #expect(selected(m) == [] && m.cursor == 1)
         m.setCursor(1)
-        #expect(!m.isAdrift && m.chosenRows == [1])
+        #expect(selected(m) == ["e"])
         // A change of our own took it away.
         m.leaving = ["e"]
         m.replace(listing(["a"]))
-        #expect(selected(m) == ["a"] && !m.isAdrift)
+        #expect(selected(m) == ["a"])
         m.replace(listing([]))
         #expect(m.cursor == nil && m.selectedCount == 0)
     }
