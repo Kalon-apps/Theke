@@ -244,7 +244,10 @@ final class Journal {
         guard isAhead, file >= 0 else { return }
         if fcntl(file, how) != 0, fsync(file) != 0 { throw Trouble(errno) }
         isAhead = false
+        onWait?(how == F_FULLFSYNC)
     }
+    /// For tests: whether the notes have now arrived for sure, or are only in order.
+    var onWait: ((_ isSure: Bool) -> Void)?
     func end() { if file >= 0 { close(file); file = -1 } }
     /// Takes away the notes that can't be undone or done again any more.
     func tidy() {

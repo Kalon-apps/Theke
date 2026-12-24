@@ -444,7 +444,7 @@ public final class Worker: @unchecked Sendable {
         if let target { held[Worker.split(plan.target).folder] = target }
         hand.onHolding = { [journal] in try journal.add(.holding($0, from: $1)) }
         defer { held = [:]; hand.onHolding = nil }
-        journal.isElsewhere = (plan.kind == .cross || plan.old != nil) && (plan.sourceDisk != journal.disk || plan.targetDisk != journal.disk)
+        journal.isElsewhere = (plan.kind == .cross || plan.kind == .copy || plan.old != nil) && (plan.sourceDisk != journal.disk || plan.targetDisk != journal.disk)
         defer { journal.isElsewhere = false }
         try journal.add(.begin(plan))
         var trouble: Trouble?

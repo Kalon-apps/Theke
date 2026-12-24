@@ -41,6 +41,31 @@ import Testing
         }
     }
 
+    /// A plain copy to another disk: before it gets its name, the notes have arrived for sure, so the next start looks at it and takes a broken one away.
+    @Test(.enabled(if: SmallDisk.areWanted)) func aBrokenCopyOnAnotherDiskIsFound() throws {
+        PowerTests.onDisk { disk in
+            let b = disk.bench
+            b.folder.file("in/a.txt", String(repeating: "content ", count: 5000)); b.folder.folder("disk/out"); b.folder.folder("out")
+            var arrived: [Int] = [], sure = 0
+            func lines() -> [Data] {
+                let notes = b.p("notes"), last = (try? FileManager.default.contentsOfDirectory(atPath: notes))?.compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.max() ?? 0
+                return (FileManager.default.contents(atPath: notes + "/\(last).jsonl") ?? Data()).split(separator: 10)
+            }
+            b.worker.journal.onWait = { isSure in if isSure { sure += 1; arrived.append(lines().count) } }
+            #expect(b.worker.perform(.copy([b.p("in/a.txt")], to: b.p("out"))).problems == [] && sure == 0, "on the same disk the order is enough")
+            #expect(b.worker.perform(.copy([b.p("in/a.txt")], to: b.p("disk/out"))).problems == [] && sure > 0)
+            // The notes as they were when they arrived, and the bytes did not.
+            let left = arrived.max() ?? 0, path = b.p("disk/out/a.txt"), newest = (try! FileManager.default.contentsOfDirectory(atPath: b.p("notes"))).compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.max()!
+            try! (Data(lines().prefix(left).joined(separator: [10])) + [10]).write(to: URL(fileURLWithPath: b.p("notes/\(newest).jsonl")))
+            var s = stat(); stat(path, &s)
+            let f = open(path, O_WRONLY); _ = [UInt8](repeating: 0, count: Int(s.st_size)).withUnsafeBytes { write(f, $0.baseAddress!, $0.count) }
+            let times = [s.st_atimespec, s.st_mtimespec]; futimens(f, times); close(f)
+            let found = Bench.worker(b.p("notes"), b.trash, b.path).recover()
+            #expect(access(path, F_OK) != 0 && found.first?.damaged == ["a.txt"], "\(found)")
+            #expect(access(b.p("in/a.txt"), F_OK) == 0)
+        }
+    }
+
     // MARK: How
 
     private static func onDisk(_ work: ((bench: Bench, path: String)) -> Void) {

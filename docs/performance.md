@@ -160,5 +160,6 @@ To another disk, here an APFS disk image on the same SSD, three rounds each:
 | The folder with 10,000 texts | 2.2 to 3.6 | 1.8 to 4.3 |
 
 Items selected one by one are each done whole or not at all, with a note on the disk before; that is what takes the time.
+On another disk each of them also waits until its note has really arrived, so that a power cut leaves no broken copy unnoticed: 500 small files take 2.6 s there (0.4 s without). A folder counts as one item.
 
 A new number replaces an old one only when it is not worse, or the reason is written here.
