@@ -32,6 +32,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Desktop | `cmd+shift+d` | `g e` | `go_desktop` |
 | Documents | `cmd+shift+o` | `g o` | `go_documents` |
 | Downloads | `cmd+alt+l` | `g d` | `go_downloads` |
+| The Trash |  | `g x` | `go_trash` |
 | The whole disk | `cmd+shift+c` | `g /` | `go_root` |
 | Type a path | `cmd+l` `cmd+shift+g` | `:` | `edit_path` |
 | Read the folder again | `f5` | `R` | `refresh` |
@@ -143,6 +144,8 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
+| Put back |  | `d p` | `put_back` |
+| Empty the Trash | `cmd+shift+backspace` | `d E` | `empty_trash` |
 | Delete for good | `cmd+alt+backspace` | `d D` | `delete_for_good` |
 | Undo | `cmd+z` | `u` | `undo` |
 | Do it again | `cmd+shift+z` | `U` `ctrl+r` | `redo` |

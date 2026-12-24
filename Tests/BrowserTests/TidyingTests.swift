@@ -128,3 +128,128 @@ import Testing
         #expect(s.has("Photos/IMG_2041.jpg") && s.status.contains("notes.txt"), "\(s.status)")
     }
 }
+
+@MainActor @Suite struct TrashWindowTests {
+    /// The keys of Vim: "d d" throws away, "g x" goes to the Trash, "d p" puts back, "d E" empties.
+    private func thrown(_ keys: String = "d d", dark: Bool = true, size: NSSize = NSSize(width: 1000, height: 640)) async -> Stage {
+        let s = await Stage.changing(at: "Downloads", size: size, dark: dark)
+        await s.press(keys)
+        await s.press("g x")
+        return s
+    }
+    private func finderOnly(_ s: Stage, _ name: String) async {
+        s.home.file(".Trash/" + name, "x")
+        s.window.run(.refresh); await s.settle(); await s.settle()
+    }
+
+    @Test func theTrashIsSeenAlsoWhenThereIsNoneYet() async {
+        let s = await Stage.changing(at: "Downloads")
+        try? FileManager.default.removeItem(atPath: s.home.path + "/.Trash")
+        await s.press("g x")
+        #expect(s.folder == "/.Trash" && s.window.message.content?.title == "The Trash is empty" && s.window.message.content?.button == nil, "\(s.folder) \(String(describing: s.window.message.content))")
+        s.home.file(".Trash/.DS_Store", "notes")
+        s.window.run(.refresh); await s.settle(); await s.settle()
+        #expect(s.window.message.content?.title == "The Trash is empty" && s.window.message.content?.button == nil, "\(String(describing: s.window.message.content))")
+        #expect(s.pane.title == "Trash" && Paths.crumbs(s.pane.folder, home: s.home.path).map(\.title) == ["Home", "Trash"])
+        s.picture("trash-empty-dark")
+        await s.press("d E")
+        #expect(s.question == nil && s.status == "The Trash is empty", "\(s.status)")
+    }
+    @Test func putBack() async {
+        let s = await thrown("shift+down d d")
+        #expect(s.rows == ["one.jpg", "three.jpg"] && !s.has("Downloads/one.jpg"), "\(s.rows)")
+        await s.press("shift+down d p")
+        #expect(s.has("Downloads/one.jpg") && s.has("Downloads/three.jpg") && s.rows == [], "\(s.rows) \(s.status)")
+        #expect(s.status == "Put 2 items back", "\(s.status)")
+        await s.press("u")
+        #expect(s.has(".Trash/one.jpg") && !s.has("Downloads/one.jpg"), "\(s.status)")
+    }
+    @Test func onlyOutOfTheTrash() async {
+        let s = await Stage.changing(at: "Downloads")
+        await s.press("d p")
+        #expect(s.status == "Only what lies in the Trash itself can be put back" && s.has("Downloads/one.jpg"), "\(s.status)")
+    }
+    @Test func theFolderItWasInIsGone() async {
+        let s = await Stage.changing(at: "Documents/Notes")
+        await s.press("d d")
+        try? FileManager.default.removeItem(atPath: s.home.path + "/Documents/Notes")
+        await s.press("g x d p")
+        #expect(s.question == ["The folder “Notes” is gone", "“a.md” was in it."], "\(s.question ?? [])")
+        s.picture("trash-folder-gone-dark")
+        await s.press("escape")
+        #expect(s.has(".Trash/a.md") && !s.has("Documents/Notes"))
+        await s.press("d p return")
+        #expect(s.has("Documents/Notes/a.md") && !s.has(".Trash/a.md"), "\(s.status)")
+    }
+    @Test func orItIsTakenSomewhereElse() async {
+        let s = await Stage.changing(at: "Documents/Notes")
+        await s.press("d d")
+        try? FileManager.default.removeItem(atPath: s.home.path + "/Documents/Notes")
+        await s.press("g x d p m")
+        #expect(s.status == "Open the folder it should go to and paste" && s.outside.pastedFiles() == [s.home.path + "/.Trash/a.md"], "\(s.status)")
+        await s.press("g d cmd+v")
+        #expect(s.has("Downloads/a.md") && !s.has(".Trash/a.md"), "\(s.folder) \(s.status)")
+    }
+    @Test func onlyTheFinderKnows() async {
+        let s = await thrown()
+        await finderOnly(s, "from elsewhere.txt")
+        await s.press("shift+up")
+        #expect(s.selected.count == 2, "\(s.selected) \(s.rows)")
+        await s.press("d p")
+        #expect(s.has("Downloads/one.jpg") && s.has(".Trash/from elsewhere.txt"))
+        #expect(s.status == "Put “one.jpg” back. Only the Finder knows where “from elsewhere.txt” was", "\(s.status)")
+        await s.press("d p")
+        #expect(s.question == ["Where it was isn't known", "Only the Finder knows where “from elsewhere.txt” was. Choose “Put Back” there, or cut it here and paste it where you want it."], "\(s.question ?? [])")
+        s.picture("trash-unknown-dark")
+    }
+    @Test func emptyingAsksFirst() async {
+        for dark in [true, false] {
+            let s = await thrown("shift+down d d", dark: dark)
+            await s.press("d E")
+            #expect(s.question == ["Empty the Trash?", "2 items, 4 bytes", "This can't be undone."], "\(s.question ?? [])")
+            s.picture("trash-ask-\(dark ? "dark" : "light")")
+            // Return is the harmless answer.
+            await s.press("return")
+            #expect(s.question == nil && s.has(".Trash/one.jpg"))
+            await s.press("d E")
+            s.home.file(".Trash/came later", "l")
+            await s.press("e")
+            #expect(!s.has(".Trash/one.jpg") && !s.has(".Trash/three.jpg") && s.has(".Trash/came later"), "\(s.status)")
+            #expect(s.status == "Emptied the Trash", "\(s.status)")
+        }
+    }
+    @Test func emptyingFromElsewhereSaysWhatStays() async {
+        let s = await Stage.changing(at: "Downloads", size: NSSize(width: 560, height: 420), dark: false)
+        await s.press("shift+down d d")
+        chflags(s.home.path + "/.Trash/one.jpg", UInt32(UF_IMMUTABLE))
+        defer { chflags(s.home.path + "/.Trash/one.jpg", 0) }
+        await s.press("d E")
+        s.picture("trash-ask-narrow-light")
+        await s.press("e")
+        #expect(s.has(".Trash/one.jpg") && !s.has(".Trash/three.jpg"), "\(s.question ?? []) \(s.status)")
+        #expect((s.status + (s.question ?? []).joined()).contains("one.jpg"), "\(s.question ?? []) \(s.status)")
+    }
+    @Test func theTrashOfAnotherDiskBelongsToIt() async {
+        let s = await thrown()
+        let disk = s.home.path + "/Stick"
+        s.home.file("Stick/.Trashes/\(getuid())/old.txt", "old")
+        s.app.show([Disk(name: "Stick", path: disk, free: 1, total: 2, canEject: true)])
+        await s.press("d E")
+        #expect(s.question?.dropFirst().first == "2 items, 4 bytes", "\(s.question ?? [])")
+        await s.press("e")
+        #expect(!s.has("Stick/.Trashes/\(getuid())/old.txt") && !s.has(".Trash/one.jpg"), "\(s.status)")
+    }
+    @Test func inTheTrashThrowingAwayIsForGood() async {
+        let s = await thrown()
+        await s.press("d d")
+        #expect(s.question?.first == "Delete “one.jpg” for good?", "\(s.question ?? []) \(s.status)")
+        await s.press("d")
+        #expect(!s.has(".Trash/one.jpg"), "\(s.status)")
+    }
+    @Test func pictures() async {
+        for dark in [true, false] {
+            let s = await thrown("shift+down d d", dark: dark)
+            s.picture("trash-\(dark ? "dark" : "light")")
+        }
+    }
+}

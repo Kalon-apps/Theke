@@ -273,6 +273,15 @@ enum TidyingCrash {
         #expect(b.worker.origins([path, b.p(".Trash/bad")]) == [path: b.p("out/plan.txt")])
         #expect(back([path]).problems == [] && b.folder.text("out/plan.txt") == "p")
     }
+    /// The notes of another disk count from the top of that disk.
+    @Test func theTrashOfAnotherDisk() throws {
+        let trash = "vol/.Trashes/\(getuid())"
+        b.folder.file(trash + "/x", "x"); b.folder.folder("vol/f")
+        try FinderStore.putBack([(name: "x", folder: "f/", old: "x")]).write(to: URL(fileURLWithPath: b.p(trash + "/.DS_Store")))
+        let path = b.p(trash + "/x")
+        #expect(b.worker.origins([path]) == [path: b.p("vol/f/x")])
+        #expect(back([path]).problems == [] && b.folder.text("vol/f/x") == "x")
+    }
     /// Notes that are cut off or nonsense say nothing, and nothing else happens.
     @Test func brokenNotesOfTheFinderSayNothing() throws {
         b.folder.file(".Trash/x", "x")
