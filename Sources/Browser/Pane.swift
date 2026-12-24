@@ -1,4 +1,5 @@
 import BrowserCore
+import FileWorker
 import Foundation
 
 @MainActor protocol PaneOwner: AnyObject {
@@ -18,6 +19,9 @@ import Foundation
     weak var owner: PaneOwner?
     /// How a folder wants to be shown, if it keeps a view of its own.
     var folderView: (String) -> Remembered.FolderView? = { _ in nil }
+    /// The other folder of the tab while two are side by side; only the one in use knows of the other.
+    var beside: Pane?
+    var onRight = false
     /// A tab from the last time is read when it first comes to the front.
     var isUnread: Bool { state == .reading && reading == nil }
     private(set) var history: History
@@ -65,7 +69,7 @@ import Foundation
     }
 
     var folder: String { history.current.folder }
-    var title: String { folder == home ? "Home" : Paths.name(folder) }
+    var title: String { folder == home ? "Home" : folder == home + "/.Trash" ? "Trash" : Paths.name(folder) }
     /// What the views show: the folder, or the finds.
     var shown: FolderModel { found ?? model }
 
@@ -142,7 +146,8 @@ import Foundation
                 self.arrive(hasArrived ? self.history : next, fresh, .ready)
             case .failure(.missing), .failure(.notAFolder):
                 // With nothing else to show, as at the start, the window says that it isn't there.
-                if hasArrived || self.state == .reading { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
+                // The Trash is there also before anything was ever thrown away.
+                if hasArrived || self.state == .reading || visit.folder == Trash.inHome(self.home) { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
                 self.reading = nil
                 self.owner?.pane(self, says: "There is no folder \(Paths.short(visit.folder, home: self.home))")
                 // On the way back a folder that is gone is passed over.
@@ -300,6 +305,8 @@ import Foundation
 
     /// The tab is gone: everything under way stops.
     func close() {
+        beside?.close()
+        beside = nil
         owner = nil
         reading?.raise()
         reading = nil

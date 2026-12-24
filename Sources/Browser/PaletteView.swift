@@ -3,18 +3,21 @@ import BrowserCore
 
 extension NSTextField {
     /// A field without a frame of its own, in our colours.
-    @MainActor static func plain(_ look: Look, _ text: String, hint: String) -> NSTextField {
-        let field = NSTextField(string: text)
+    @MainActor static func plain(_ look: Look, _ text: String, hint: String, isSecret: Bool = false) -> NSTextField {
+        let field = isSecret ? NSSecureTextField(string: text) : NSTextField(string: text)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.font = look.lines.font(.normal)
-        field.textColor = look.palette[.text].nsColor
-        field.placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: field.font!, .foregroundColor: look.palette[.muted].nsColor])
+        field.wear(look, hint: hint)
         field.setAccessibilityLabel(hint)
         return field
+    }
+    @MainActor func wear(_ look: Look, hint: String) {
+        font = look.lines.font(.normal)
+        textColor = look.palette[.text].nsColor
+        placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: font!, .foregroundColor: look.palette[.muted].nsColor])
     }
     /// In the middle of a box.
     @MainActor func place(in box: CGRect) {
@@ -45,6 +48,8 @@ struct Choice {
     var isOn = false
     /// Why it can't be used now.
     var note: String?
+    /// What Cmd+Return does, for a line that can be opened in a new tab.
+    var inTab: (@MainActor () -> Void)?
     let run: @MainActor () -> Void
 }
 
@@ -62,6 +67,8 @@ struct Choice {
     private var top = 0
     private var wheel: CGFloat = 0
     var onClose: () -> Void = {}
+    /// The command that shows this list; pressed again, it closes it.
+    var opener: Command?
 
     /// `nothing` is said when no line fits.
     init(_ look: Look, hint: String, nothing: String, _ all: [Choice]) {
@@ -89,6 +96,12 @@ struct Choice {
         chosen = round ? (chosen + step + found.count) % found.count : max(0, min(found.count - 1, chosen + step))
         top = max(chosen - count + 1, min(top, chosen))
         rebuild()
+    }
+    /// True if the marked line can be opened in a new tab.
+    func openInTab() -> Bool {
+        guard found.indices.contains(chosen), let open = found[chosen].inTab else { return false }
+        open()
+        return true
     }
     /// For a list that stays open.
     func clear() { field.stringValue = ""; find() }
@@ -170,9 +183,11 @@ extension BrowserController {
     func allCommands() -> ChoiceView {
         // First what one does with files; at the end what is only a key.
         let order: [Command.Group] = [.changing, .tabs, .files, .finding, .going, .looking, .selecting, .sorting, .moving]
-        return ChoiceView(look, hint: "What do you want to do?", nothing: "No command is called that", Command.all.filter { $0 != .command_palette }.map { c in
+        let list = ChoiceView(look, hint: "What do you want to do?", nothing: "No command is called that", Command.all.filter { $0 != .command_palette }.map { c in
             Choice(id: c.rawValue, title: c.title, detail: app.keyMap.keys(for: c).prefix(2).map(\.symbols).joined(separator: "   "), words: [c.rawValue] + c.otherWords, rank: order.firstIndex(of: c.info.group) ?? order.count,
                    isRare: c.isOnlyAKey, note: look.settings.isOff(c) ? Settings.whyOff : nil) { [weak self] in self?.closeOverlays(); self?.run(c) }
         })
+        list.opener = .command_palette
+        return list
     }
 }

@@ -6,6 +6,9 @@ import Foundation
 public final class StandInTrash: TrashCan, @unchecked Sendable {
     public let main: String
     public var trouble: Trouble?
+    /// Whether it is said beforehand that there is a Trash.
+    public var isThere = true
+    public func isThere(for folder: String) -> Bool { isThere }
     public init(_ folder: String) { main = folder; try! FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
     public func put(_ path: String) throws -> String {
         if let trouble { throw trouble }

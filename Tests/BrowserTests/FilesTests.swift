@@ -94,7 +94,7 @@ import Testing
         #expect(s.rows == ["Notes", "idea.txt"] && s.window.renaming != nil && s.status.contains("There is already “Notes” here"), "\(s.status)")
         await s.press("escape")
         await s.press("r a/b return")
-        #expect(s.rows == ["Notes", "idea.txt"] && s.status.hasPrefix("Not renamed"), "\(s.status)")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.status.contains("“/”") && s.window.renaming != nil, "\(s.status)")
     }
     /// The folder changes on disk while a name is being typed.
     @Test func renameFollowsItsRow() async throws {

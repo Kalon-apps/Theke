@@ -16,6 +16,9 @@ struct Mark: Codable, Equatable {
     }
 }
 
+/// One of many renamings that are done as a whole.
+struct Moved: Codable, Equatable { let from: String, to: String; let mark: Mark }
+
 /// What was done with one item, told so that it can be turned around.
 enum Step: Codable, Equatable {
     /// Something new stands here. `print` tells whether it was changed since; `twin` is what it was copied from.
@@ -27,16 +30,21 @@ enum Step: Codable, Equatable {
     case removed(String, twin: String?)
     /// What stands here has lost a part of what was in it, for good.
     case partGone(String)
+    /// Many names changed as one: all of them, or none.
+    case renamed([Moved])
+    /// Only its marks were changed.
+    case marked(String, Mark, was: Marks, now: Marks)
 
     var place: String {
-        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p): return p }
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p), .marked(let p, _, _, _): return p
+        case .renamed(let all): return all.first?.from ?? "" }
     }
 }
 
 /// One item on its way. It is written down before the first change.
 struct Plan: Codable, Equatable {
-    /// `make`: something new, such as a folder or a link.
-    enum Kind: String, Codable { case copy, move, cross, trash, remove, make }
+    /// `make`: something new, as a folder, a link, an archive or what was in one. It is made in the hidden folder at `work`.
+    enum Kind: String, Codable { case copy, move, cross, trash, remove, make, mark }
     let kind: Kind
     let source: String
     var target = ""
@@ -51,6 +59,8 @@ struct Plan: Codable, Equatable {
     var sourceDisk = "", targetDisk = ""
     /// The numbers of the folders they are in, which can be renamed on the way.
     var sourceFolder: UInt64 = 0, targetFolder: UInt64 = 0
+    /// Only where the marks are changed.
+    var was: Marks?, now: Marks?
 }
 
 enum Line: Codable {
@@ -58,6 +68,8 @@ enum Line: Codable {
     /// Its path, with the number of the folder it is in.
     case workFolder(String, disk: String, number: UInt64)
     case begin(Plan)
+    /// The name that something new gets, known only when it is whole.
+    case naming(String)
     /// It is whole and gets its place now.
     case placing(Mark, print: UInt64)
     /// Its bytes were written, and not shared with the original. After a power cut some of them may be missing.
@@ -67,6 +79,8 @@ enum Line: Codable {
     /// The copy was compared; the original is being removed.
     case removing
     case done([Step])
+    /// These renamings are about to be made, in this order. `done` follows when all of them are.
+    case renaming([Moved])
     /// Undo and redo: the item with this number is being turned around, by all steps up to `turned`; or it was turned back.
     case turning(Int)
     case turned
@@ -127,7 +141,7 @@ final class Journal {
         lock = -1
     }
 
-    private var numbers: [Int] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.sorted() }
+    var numbers: [Int] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.sorted() }
 
     /// The two lists follow from the first lines of the notes.
     func load() {

@@ -7,7 +7,7 @@ extension SettingsController {
 
     func line(_ item: SettingsPage.Item) -> SettingsList.Line {
         let why = item.waits(settings), row = item.row
-        var line = SettingsList.Line(id: row.key, title: item.title, help: why ?? item.help, isDim: why != nil, parts: parts(item))
+        var line = SettingsList.Line(id: row.key, title: item.title, help: why ?? (row.key == "look.palette" ? paletteHelp : item.help), isDim: why != nil, parts: parts(item))
         if !row.isUsual(settings) {
             line.reset = Part(kind: .reset, name: "\(item.title), back to the usual value", tip: "Back to the usual value", act: { [weak self] _ in self?.change(row, to: nil) })
         }
@@ -24,7 +24,14 @@ extension SettingsController {
         case .number(let range): return number(item, range)
         case .choice(let values): return choice(item, values)
         case .list(let known): return known.isEmpty ? [words(item)] : chips(item, known)
-        case .text: return row.key == "look.font" || row.key == "look.mono_font" ? [font(item)] : row.key == "general.start_in" ? start(item) : [text(item)]
+        case .text:
+            switch row.key {
+            case "look.font", "look.mono_font": return [font(item)]
+            case "look.palette": return palettes(item)
+            case "look.accent": return accent(item)
+            case "general.start_in": return start(item)
+            default: return [text(item)]
+            }
         }
     }
 

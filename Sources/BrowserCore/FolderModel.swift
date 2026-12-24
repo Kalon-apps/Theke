@@ -90,7 +90,7 @@ public final class FolderModel {
     public func setShowHidden(_ show: Bool) {
         guard show != showHidden else { return }
         showHidden = show
-        keepingItems {}
+        keepingItems(selectsNext: false) {}
     }
 
     public func setFilter(_ text: String) {
@@ -141,7 +141,7 @@ public final class FolderModel {
     }
 
     /// Runs a change of order or filter. The cursor follows its item, and what is no longer on show is no longer selected.
-    private func keepingItems(_ change: () -> Void) {
+    private func keepingItems(selectsNext: Bool = true, _ change: () -> Void) {
         let item = cursor.map { rows[$0] }, start = anchor.map { rows[$0] }, old = cursor
         change()
         show()
@@ -154,8 +154,8 @@ public final class FolderModel {
         cursor = item.flatMap { rows.firstIndex(of: $0) }
         anchor = start.flatMap { rows.firstIndex(of: $0) } ?? cursor
         if cursor == nil, let old, !rows.isEmpty {
-            // Another item takes its place, and is only selected if nothing else is.
-            if selectedCount > 0 { setCursorAlone(old) } else { setCursor(old) }
+            // Another item takes its place, and is only selected if nothing else is and one is looking for a name.
+            if selectedCount > 0 || !selectsNext { setCursorAlone(old) } else { setCursor(old) }
         }
     }
 

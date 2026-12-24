@@ -123,6 +123,7 @@ extension BrowserController {
         case .toggle_hidden: return pane.model.showHidden
         case .toggle_sidebar: return showsSidebar
         case .toggle_preview: return showsPreview
+        case .two_panes: return pane.beside != nil
         default: return false
         }
     }
@@ -134,10 +135,7 @@ extension BrowserController {
         guard !paths.isEmpty else { return menuForFolder() }
         /// It belongs to the items it was opened for, also when the folder changes while it is open.
         func line(_ c: Command, _ title: String? = nil) -> NSMenuItem {
-            MenuLine(c, app, title: title) { [weak self] in
-                guard let self else { return }
-                if pane.chosenPaths == paths { run(c) } else { say("This folder has just changed, so nothing was done") }
-            }
+            MenuLine(c, app, title: title) { [weak self] in self?.ifStillChosen(paths) { self?.run(c) } }
         }
         func all(_ commands: Command?...) -> [NSMenuItem?] { commands.map { $0.map { line($0) } } }
         let looking = all(.show_info, .quick_preview)
@@ -167,22 +165,25 @@ extension BrowserController {
 
     /// The programs that can open the selected files, the usual one first.
     func openWithMenu() -> NSMenu {
-        // Asked by the ending, so that a disk that doesn't answer can't hold up the menu.
-        let shown = pane.shown, types = Array(Set(shown.selectedRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
-        guard let first = types.first else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
-        let usual = types.count == 1 ? NSWorkspace.shared.urlForApplication(toOpen: first) : nil
-        var programs = NSWorkspace.shared.urlsForApplications(toOpen: first)
-        for type in types.dropFirst() { let others = Set(NSWorkspace.shared.urlsForApplications(toOpen: type)); programs.removeAll { !others.contains($0) } }
-        programs.sort { ($0 == usual ? "" : $0.lastPathComponent.lowercased()) < ($1 == usual ? "" : $1.lastPathComponent.lowercased()) }
-        guard !programs.isEmpty else { return .make("", [MenuLine("No program for this", isEnabled: false) {}]) }
-        var items: [NSMenuItem?] = programs.map { program in
-            let line = MenuLine(program.deletingPathExtension().lastPathComponent) { [weak self] in self?.openChosen(with: program) }
-            let icon = NSWorkspace.shared.icon(forFile: program.path)
-            icon.size = NSSize(width: 16, height: 16)
-            line.image = icon
-            return line
+        guard pane.shown.selectedCount > 0 else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
+        let (programs, usual) = fittingPrograms(), paths = pane.chosenPaths
+        func lines(isMarked: Bool, _ run: @escaping (URL) -> Void) -> [NSMenuItem?] {
+            guard !programs.isEmpty else { return [MenuLine("No program for this", isEnabled: false) {}] }
+            return programs.map { program in
+                let line = MenuLine(Paths.name(program.deletingPathExtension().path), isOn: isMarked && program == usual) { [weak self] in self?.ifStillChosen(paths) { run(program) } }
+                let icon = NSWorkspace.shared.icon(forFile: program.path)
+                icon.size = NSSize(width: 16, height: 16)
+                line.image = icon
+                return line
+            }
         }
-        if programs.count > 1, programs[0] == usual { items.insert(nil, at: 1) }
+        var items = lines(isMarked: false) { [weak self] in self?.openChosen(with: $0) }
+        if programs.count > 1, usual != nil { items.insert(nil, at: 1) }
+        items += [nil, MenuLine("Other…") { [weak self] in self?.ifStillChosen(paths) { self?.chooseProgram(always: false) } }]
+        if let kind = chosenKind {
+            let always = lines(isMarked: true) { [weak self] in self?.openAlways(kind, with: $0) } + [nil, MenuLine("Other…") { [weak self] in self?.ifStillChosen(paths) { self?.chooseProgram(always: true) } }]
+            items.append(NSMenu.line("Always open “.\(kind.ending)” with", .make("", always)))
+        }
         return .make("", items)
     }
 
@@ -194,21 +195,8 @@ extension BrowserController {
                                     MenuLine(.show_in_finder, app) { [weak app] in app?.outside.reveal([path]) }, MenuLine(.copy_path, app) { [weak self] in self?.copy([path], "path") }]
         if path == app.surroundings.home + "/.Trash" { items += [nil, MenuLine(.empty_trash, app)] }
         if row.section == .pins { items += [nil, MenuLine("Unpin") { [weak self] in self?.togglePin(path) }] }
-        if row.disk?.canEject == true { items += [nil, MenuLine("Eject") { [weak self] in self?.eject(row.place) }] }
+        if row.disk?.canEject == true { items += [nil, MenuLine("Eject") { [weak self] in self?.eject(path, row.place.title) }] }
         return .make("", items)
-    }
-
-    func eject(_ place: Place) {
-        say("Ejecting “\(place.title)”…")
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: place.path)) }
-            DispatchQueue.main.async { [weak self] in
-                switch result {
-                case .success: self?.say("“\(place.title)” can be taken out")
-                case .failure: self?.say("“\(place.title)” is still in use and was not ejected")
-                }
-            }
-        }
     }
 
     private func isPinned(_ path: String) -> Bool { app.pins.places(home: app.surroundings.home).contains { $0.path == path } }

@@ -18,10 +18,7 @@ public enum Command: String, CaseIterable, Sendable {
 
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
-        .compress, .compress_as, .extract, .extract_to,
-        .rename_many, .put_back, .empty_trash, .go_trash,
-        .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
-        .two_panes, .copy_to_other, .move_to_other, .recent_places,
+        .compress_as, .extract_to, .show_info, .folder_sizes,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -193,11 +190,17 @@ public enum Command: String, CaseIterable, Sendable {
         case .edit_path: return ["Go to"]
         case .pin_folder: return ["Bookmark", "Favourite"]
         case .full_screen: return ["Maximize"]
+        case .edit_tags: return ["Colour", "Color", "Label", "Red", "Green", "Blue"]
+        case .share: return ["Send", "AirDrop", "Mail"]
+        case .connect_server: return ["Network", "smb"]
+        case .eject: return ["Unmount", "Disconnect"]
+        case .go_applications: return ["Programs", "Apps"]
         case .bigger: return ["Zoom in", "Larger text", "Larger pictures"]
         case .smaller: return ["Zoom out", "Smaller text", "Smaller pictures"]
         case .usual_zoom: return ["Actual", "Reset"]
         case .view_grid: return ["Icons", "Thumbnails"]
         case .forget_view: return ["Reset", "Usual view"]
+        case .recent_places: return ["History", "Visited", "Pinned", "Disks"]
         default: return []
         }
     }

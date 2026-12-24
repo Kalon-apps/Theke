@@ -116,7 +116,6 @@ import BrowserCore
     }
 
     override func paint(_ p: Painter) {
-        p.fill(bounds, .window)
         let radius = look.radius * 0.7, middle: CGFloat = 27
         func isLit(_ rect: CGRect) -> Bool { hovered.map { zones[$0].rect == rect } ?? false }
         for (i, name, on) in [(CGFloat(0), "chevron.left", content.canGoBack), (1, "chevron.right", content.canGoForward)] {

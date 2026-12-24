@@ -34,7 +34,7 @@ struct Preview {
 
     override func draw(_ dirty: NSRect) {
         guard let p = Painter(look) else { return }
-        p.fill(CGRect(x: 0, y: 0, width: 1, height: bounds.height), .line)
+        p.fill(CGRect(x: isLeft ? bounds.width - 1 : 0, y: 0, width: 1, height: bounds.height), .line)
         guard let preview else { return }
         let box = CGRect(x: 20, y: 24, width: bounds.width - 40, height: bounds.height - 40)
         let lineHeight = look.settings.fontSize + 11
@@ -105,13 +105,17 @@ struct Preview {
 
     // MARK: Width
 
-    private var grip: CGRect { CGRect(x: 0, y: 0, width: 6, height: bounds.height) }
+    private var isLeft: Bool { look.settings.previewSide == .left }
+    /// At the side of the files.
+    var grip: CGRect { CGRect(x: isLeft ? bounds.width - 6 : 0, y: 0, width: 6, height: bounds.height) }
+    /// If its edge were dragged to here.
+    func width(at x: CGFloat) -> Double { Double(min(800, max(200, isLeft ? x : bounds.width - x))) }
     override func resetCursorRects() { addCursorRect(grip, cursor: .resizeLeftRight) }
     private var isDragging = false
     override func mouseDown(with event: NSEvent) { isDragging = grip.contains(convert(event.locationInWindow, from: nil)) }
     override func mouseDragged(with event: NSEvent) {
         guard isDragging else { return }
-        onResize(Double(min(800, max(200, frame.width - convert(event.locationInWindow, from: nil).x))))
+        onResize(width(at: convert(event.locationInWindow, from: nil).x))
     }
     override func mouseUp(with event: NSEvent) { isDragging = false }
     override var mouseDownCanMoveWindow: Bool { false }

@@ -22,6 +22,15 @@ Since it can change files, measured on the same evening while the Mac was warm a
 271 to 313 ms, and the version before in 282 to 315 ms, by turns, so nothing got slower. 10,000 files start in 73 ms and
 take 24 MB, 100,000 take 36 MB; scrolling and jumping are as in the table.
 
+With the settings window, the palettes and the colours of Kalon, measured on 24 December 2026 with other builds running (load 10
+to 12), 14 starts of each by turns, the best and the middle one. Reading a settings file of Kalon with 3,000 lines makes no difference:
+
+| | 32912a8, before | Now, without Kalon | Now, with Kalon |
+| --- | --- | --- | --- |
+| Start, 10,000 files | 78, 90 ms | 78, 100 ms | 76, 99 ms |
+| Start, 100,000 files | 298, 354 ms | 296, 375 ms | 300, 360 ms |
+| Memory, 10,000 and 100,000 files | 26, 39 MB | 23, 36 MB | 24, 34 MB |
+
 ## In a real window
 
 `scripts/measure-window.sh` shows a window for about a minute, lets it scroll, and looks at every frame. On 24 December 2026,
