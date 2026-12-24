@@ -30,7 +30,7 @@ extension Worker {
                 defer { Darwin.close(file) }
                 try Worker.asTrouble {
                     let packer = try Packer(self.hand, self.course, kind, file)
-                    for item in items { try packer.add(item.folder, item.name, as: item.new) }
+                    for item in items { try packer.add(item.folder, item.name, as: item.new, isAlone: items.count == 1) }
                     try packer.close()
                     leftOut = packer.leftOut
                 }

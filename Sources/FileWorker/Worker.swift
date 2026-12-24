@@ -61,6 +61,8 @@ public struct Conflict: Sendable {
     public let canReplace: Bool
     /// Both are folders.
     public let canMerge: Bool
+    /// Whether the name of another one can be taken as well.
+    public var canBeFollowed = true
 }
 
 public struct Progress: Equatable, Sendable {
@@ -300,6 +302,8 @@ public final class Worker: @unchecked Sendable {
         var kept: [[Bool]: Conflict.Answer] = [:]
         /// What came with this change. It is not replaced by the next one without asking.
         var arrived: Set<String> = []
+        /// How many are still to come, here and in the folders above.
+        var toCome = 0
         init(_ ask: @escaping Ask) { self.ask = ask }
         /// By itself, or in a folder.
         private func hasArrived(_ path: String) -> Bool {
@@ -320,7 +324,10 @@ public final class Worker: @unchecked Sendable {
         let target = try Folder(folder)
         outcome.places[target.path] = folder
         try measure(paths, target, isCopy: isCopy)
-        for path in paths { try bring(path, target, isCopy: isCopy, &answers, &outcome) }
+        for (i, path) in paths.enumerated() {
+            answers.toCome = paths.count - 1 - i
+            try bring(path, target, isCopy: isCopy, &answers, &outcome)
+        }
     }
 
     /// What there is to do, for the progress, and whether there is room for it.
@@ -360,7 +367,7 @@ public final class Worker: @unchecked Sendable {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
                     let conflict = Conflict(source: path, target: target.path(target.stored(goal)), sourceFacts: facts, targetFacts: taken,
-                                            canReplace: !isAbove && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove)
+                                            canReplace: !isAbove && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove, canBeFollowed: answers.toCome > 0)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return
@@ -394,7 +401,11 @@ public final class Worker: @unchecked Sendable {
     /// The items of one folder go into another, one by one. What was not taken stays where it was.
     private func merge(_ parent: Folder, _ name: String, into target: Folder, isCopy: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
         let source = try Folder(name, in: parent), before = outcome.count
-        for child in try source.items().sorted(by: { $0.precomposedStringWithCanonicalMapping < $1.precomposedStringWithCanonicalMapping }) where child != ".DS_Store" { try bring(source.path(child), target, isCopy: isCopy, isMerging: true, &answers, &outcome) }
+        let children = try source.items().filter { $0 != ".DS_Store" }.sorted { $0.precomposedStringWithCanonicalMapping < $1.precomposedStringWithCanonicalMapping }, after = answers.toCome
+        for (i, child) in children.enumerated() {
+            answers.toCome = after + children.count - 1 - i
+            try bring(source.path(child), target, isCopy: isCopy, isMerging: true, &answers, &outcome)
+        }
         // An emptied folder goes to the Trash and is not removed, so that it comes back as it was.
         cleanWorkFolder(in: source)
         cleanWorkFolder(in: target)
@@ -493,6 +504,7 @@ public final class Worker: @unchecked Sendable {
         let work = try workFolder(in: target)
         let plan = Plan(kind: kind, source: source.path(name), target: target.path(new), work: work.path(new), leaving: leaving?.path(name), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
         course.isCareful = isCareful
+        course.dropsLocks = !isCareful
         clean(in: source.path(name))
         try item(plan, source, target) { reached in
             try hand.copy(source, name, to: work, new, course)

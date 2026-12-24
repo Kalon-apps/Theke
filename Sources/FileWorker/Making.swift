@@ -14,9 +14,8 @@ extension Worker {
             let (parent, given) = Worker.split(template)
             let source = try Folder(parent)
             guard let facts = try source.facts(given), facts.kind == .file else { throw Trouble.notThere }
+            course.dropsLocks = true
             try hand.copy(source, given, to: work, new, course)
-            // A template that is locked against changes must not make a file that is.
-            if let copy = try work.facts(new), copy.isLocked { try hand.setFlags(new, in: work, copy.flags & ~Facts.locks) }
             try hand.stamp(new, in: work)
         }
     }

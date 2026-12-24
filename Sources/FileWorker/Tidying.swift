@@ -50,6 +50,8 @@ extension Worker {
                 course.name = Worker.name(move.from)
                 try course.add(1)
                 let (from, name) = Worker.split(move.from), (to, new) = Worker.split(move.to)
+                // Saved anew by another program in the meantime, it is another file, and the way back would not know it.
+                guard move.mark.fits(try folder(from).facts(name)) else { throw Trouble.changedMeanwhile }
                 try hand.relocate(folder(from), name, to: folder(to), new)
                 done += 1
             }
@@ -126,7 +128,9 @@ extension Worker {
         var late: Error?
         for move in moves.reversed() {
             do {
-                guard let new = try spot(move.to), let old = try spot(move.from), let there = try new.facts(), move.mark.fits(there), try isMade(move) else { continue }
+                guard let new = try spot(move.to), let old = try spot(move.from), let there = try new.facts() else { continue }
+                // Under one of our hidden names nothing stays, whoever wrote it.
+                guard try Worker.name(move.to).hasPrefix(mark) || move.mark.fits(there) && isMade(move) else { continue }
                 do { try hand.relocate(new.folder, new.name, to: old.folder, old.name) } catch Trouble.taken {
                     // Something new has the old name. It must not stay under a hidden one.
                     try hand.relocate(new.folder, new.name, to: old.folder, try Names.spare(old.name, in: old.folder))
@@ -253,7 +257,8 @@ extension Worker {
         var made: [String] = []
         // A folder that was made again for something that then stayed in the Trash does not stay.
         defer { if !made.isEmpty, cleanWorkFolders() { made.reversed().forEach { try? takeAway($0) } } }
-        for one in all {
+        for (i, one) in all.enumerated() {
+            answers.toCome = all.count - 1 - i
             let (from, name) = Worker.split(one.path), (folder, old) = Worker.split(one.to)
             do {
                 guard Trash.holds(from, home: home) else { throw Trouble.forbidden }

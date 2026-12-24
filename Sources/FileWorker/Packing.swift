@@ -16,9 +16,10 @@ final class Packer {
     deinit { buffer.deallocate() }
     func close() throws { try writer.close() }
 
-    func add(_ folder: Folder, _ name: String, as path: String) throws {
+    /// `isAlone`: nothing else was chosen.
+    func add(_ folder: Folder, _ name: String, as path: String, isAlone: Bool = false) throws {
         // The Finder writes down there how its windows stood.
-        guard name != ".DS_Store" else { return }
+        guard name != ".DS_Store" || isAlone else { return }
         try hand.naming(name) {
             guard let facts = try folder.facts(name) else { throw Trouble.notThere }
             course.name = name

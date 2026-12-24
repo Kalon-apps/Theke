@@ -250,11 +250,14 @@ final class Hand: @unchecked Sendable {
             guard held >= 0 else { throw Trouble(errno) }
             close(held)
         }
+        let holder = try to.facts(new)
         beforeChange?("held")
+        // Another program may have written into it. A folder with something in it can't be written over anyway.
+        guard let now = try to.facts(new), now == holder, now.kind == .folder || now.size == 0 else { throw Trouble.taken }
         guard renameat(from.descriptor, name, to.descriptor, new) == 0 else {
             let number = errno
-            _ = unlinkat(to.descriptor, new, facts.kind == .folder ? AT_REMOVEDIR : 0)
-            throw Trouble(number)
+            if now.kind == .folder { _ = unlinkat(to.descriptor, new, AT_REMOVEDIR) } else if try to.facts(new) == holder { _ = unlinkat(to.descriptor, new, 0) }
+            throw number == ENOTEMPTY || number == EEXIST ? Trouble.taken : Trouble(number)
         }
     }
 

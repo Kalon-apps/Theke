@@ -11,6 +11,8 @@ final class Course {
     var isCareful = false
     /// Bytes were written, so that they should leave the memory before the end is noted.
     var hasWritten = false
+    /// The copy of something that is locked is not locked, unless it takes the place of the original.
+    var dropsLocks = false
     let goOn: () -> Bool
     let tell: (Course) -> Void
     private var told = DispatchTime.now()
@@ -52,6 +54,7 @@ extension Hand {
         // On the same disk both share the same blocks until one of them is changed, which takes no time and no room.
         if fclonefileat(source, to.descriptor, new, 0) == 0 {
             guard now(source) == facts else { throw Trouble.changedMeanwhile }
+            if course.dropsLocks, facts.flags & Facts.locks != 0 { try setFlags(new, in: to, facts.flags & ~Facts.locks) }
             return try course.add(facts.size)
         }
         func refused(_ number: Int32) -> Trouble { number == EEXIST && new.hasPrefix("._") && !to.can(1, VOL_CAP_INT_EXTENDED_ATTR) ? .nameOfMarks : Trouble(number) }
@@ -62,7 +65,7 @@ extension Hand {
         defer { close(target) }
         course.hasWritten = true
         try copyBytes(source, target, facts, hasHoles: facts.room < facts.size && facts.flags & UInt32(UF_COMPRESSED) == 0 && to.can(0, VOL_CAP_FMT_SPARSE_FILES), course)
-        try copyMarks(source, target, facts)
+        try copyMarks(source, target, facts, course)
         guard now(source) == facts else { throw Trouble.changedMeanwhile }
         if course.isCareful { beforeChange?("sync"); if fsync(target) != 0 { throw Trouble(errno) } }
     }
@@ -94,12 +97,12 @@ extension Hand {
     }
 
     /// Extended attributes such as tags, the mode, dates and flags. Access lists are not copied: they belong to the place, not to the item. Disks such as exFAT don't have all of them, which is no reason to fail.
-    private func copyMarks(_ source: Int32, _ target: Int32, _ facts: Facts) throws {
+    private func copyMarks(_ source: Int32, _ target: Int32, _ facts: Facts, _ course: Course) throws {
         // The number of COPYFILE_XATTR.
         if fcopyfile(source, target, nil, copyfile_flags_t(1 << 2)) != 0, [ENOSPC, EIO, EDQUOT, ENXIO].contains(errno) { throw Trouble(errno) }
         fchmod(target, facts.mode)
         setDates(facts.created, facts.changed) { fsetattrlist(target, $0, $1, $2, 0) }
-        let flags = facts.flags & UInt32(UF_HIDDEN | UF_NODUMP | UF_IMMUTABLE | UF_APPEND)
+        let flags = facts.flags & (UInt32(UF_HIDDEN | UF_NODUMP) | (course.dropsLocks ? 0 : Facts.locks))
         if flags != 0 { fchflags(target, flags) }
     }
     func setDates(_ created: timespec, _ changed: timespec, _ set: (UnsafeMutableRawPointer, UnsafeMutableRawPointer, Int) -> Int32) {
@@ -115,7 +118,7 @@ extension Hand {
         try makeFolder(new, in: to, mode: 0o700)
         let target = try Folder(new, in: to)
         for child in try source.items() { try copy(source, child, to: target, child, course) }
-        try copyMarks(source.descriptor, target.descriptor, facts)
+        try copyMarks(source.descriptor, target.descriptor, facts, course)
     }
 
     private func copyLink(_ from: Folder, _ name: String, _ facts: Facts, to: Folder, _ new: String) throws {

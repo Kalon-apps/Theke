@@ -67,13 +67,16 @@ is switched off until you want it.
 - What you unselect is left alone: a key acts only on what is selected.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
   whether the last copies are whole.
-- Three things delete for good, and they ask every time: `⌥⌘⌫`, `⌘⌫` in the Trash itself, and emptying the Trash.
+- Three things delete for good, and they ask every time, with an answer of its own (`y`): `⌥⌘⌫`, `⌘⌫` in the Trash itself, and emptying the Trash.
 
 What a copy doesn't keep: special access lists (ACLs), hard links (each becomes a file of its own), and on another
 disk also an icon you gave to a file yourself. The copy of a locked file isn't locked. A zip has no room for dates before
 1970 or after 2106.
 Disks for Windows and cameras (exFAT, FAT) have no place for who may read or open a file. Neither they nor
 older Mac disks (Mac OS Extended) can exchange two files in one step, so there you can keep both or skip, but not replace.
+Some network disks can't refuse a name that another program takes at the same instant. There Theke holds the name first
+and looks again right before it uses it; what is written in the very moment between can't be saved.
+On macOS 26, files with accented names on an exFAT disk sometimes can't be deleted, by no program.
 
 ## Install
 
