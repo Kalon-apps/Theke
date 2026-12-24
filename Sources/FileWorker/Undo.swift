@@ -74,7 +74,7 @@ extension Worker {
             let (folder, name) = Worker.split(path)
             do { return try Folder(folder).facts(name) } catch Trouble.notThere { return nil }
         }
-        enum Expected { case print(UInt64), mark(Mark) }
+        enum Expected { case print(UInt64), mark(Mark), marks(Mark, was: Marks, now: Marks) }
         var here: [String: Expected] = [:], left: Set<String> = []
         /// All folders that have something of `here` or `left` in them, so that the many items without anything inside are done quickly.
         var above: Set<String> = []
@@ -98,7 +98,12 @@ extension Worker {
             var up = (path as NSString).deletingLastPathComponent
             while up.count > 1 { if case .print? = here[up] { here[up] = nil }; up = (up as NSString).deletingLastPathComponent }
         }
-        for step in items.joined() {
+        // Many renamings in one are looked at one by one.
+        let all = items.joined().flatMap { step -> [Step] in if case .renamed(let moves) = step { return moves.map { .moved($0.from, $0.to, $0.mark) } }; return [step] }
+        /// What each path was left by, for names whose upper and lower case alone were changed.
+        var movedFrom: [String: [Mark]] = [:]
+        for case .moved(let from, _, let mark) in all { movedFrom[from, default: []].append(mark) }
+        for step in all {
             guard goOn() else { throw Trouble.stopped }
             into(step.place)
             switch step {
@@ -111,7 +116,9 @@ extension Worker {
             case .removed(let path, let twin):
                 guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
                 go(path, nil)
+            case .marked(let path, let mark, let was, let now): add(path, .marks(mark, was: was, now: now))
             case .partGone(let path): throw Refusal(name: Worker.name(path), trouble: .partGone)
+            case .renamed: break
             }
         }
         var writable: [String: Bool] = [:]
@@ -128,6 +135,10 @@ extension Worker {
             switch expected {
             case .print(let print): isAsLeft = try hand.fingerprint(Folder(folder), name) == print
             case .mark(let mark): isAsLeft = mark.fits(now)
+            case .marks(let mark, let was, let left):
+                guard mark.fits(now), try hand.marks(name, in: Folder(folder), withTags: left.tags != nil).isLike(left, whereNot: was) else { throw Refusal(name: name, trouble: .changedSince) }
+                if now.isLocked, was.isLocked == left.isLocked { throw Refusal(name: name, trouble: .locked) }
+                continue
             }
             guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
             if now.isLocked { throw Refusal(name: name, trouble: .locked) }
@@ -147,11 +158,16 @@ extension Worker {
         for path in left where here[path] == nil {
             guard let now = try facts(path) else { continue }
             // Only upper and lower case were changed: the item itself answers to its old name.
-            let isItself = items.joined().contains { if case .moved(path, _, let mark) = $0 { return mark.fits(now) }; return false }
+            let isItself = movedFrom[path]?.contains { $0.fits(now) } == true
             if !isItself { throw Refusal(name: Worker.name(path), trouble: .taken) }
         }
     }
 
+    private func isEmpty(_ path: String) throws -> Bool {
+        let (parent, name) = Worker.split(path), folder = try Folder(parent)
+        guard let facts = try folder.facts(name) else { return false }
+        return switch facts.kind { case .file: facts.size == 0; case .folder: try Folder(name, in: folder).names().isEmpty; case .link: true; case .special: false }
+    }
     /// Turns the steps of one item around, the last one first. Returns what is there again.
     private func turn(_ steps: [Step]) throws -> [String] {
         var results: [String] = []
@@ -161,10 +177,12 @@ extension Worker {
                 let (parent, made) = Worker.split(path)
                 guard try hand.fingerprint(Folder(parent), made) == print else { throw Trouble.changedSince }
                 do { try trash(path) } catch Trouble.noTrash {
-                    // No Trash on this disk. If the original is there and the same, the copy may go.
+                    // No Trash on this disk. What is new and still empty may go; there is nothing in it to lose.
+                    if try twin == nil && isEmpty(path) { try delete(path, print: print); continue }
+                    // If the original is there and the same, the copy may go.
                     guard let twin else { throw Trouble.noTrash }
                     let (a, name) = Worker.split(twin), (b, other) = Worker.split(path)
-                    try hand.compare(try Folder(a), name, try Folder(b), other, Course())
+                    try hand.compare(try Folder(a), name, try Folder(b), other, Course(), isExact: true)
                     try delete(path, twin: twin, print: print)
                 }
             case .moved(let from, let to, _): results.append(try move(to, to: from, replacing: nil))
@@ -174,7 +192,9 @@ extension Worker {
             case .removed(let path, let twin):
                 guard let twin else { throw Trouble.notThere }
                 results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true))
+            case .marked(let path, let mark, let was, let now): results.append(try setMarks(path, mark, from: now, to: was))
             case .partGone: throw Trouble.partGone
+            case .renamed(let moves): results += try renameAll(moves.reversed().map { Moved(from: $0.to, to: $0.from, mark: $0.mark) })
             }
         }
         return results

@@ -21,7 +21,7 @@ public enum Trouble: Error, Equatable, Sendable {
     case losesMarks
     /// A pipe or the like, by its name.
     case special(String)
-    case badName, colon
+    case badName, slash, colon
     case noTrash
     /// macOS lets this program put things into the Trash, but not take them out.
     case trashClosed
@@ -39,6 +39,8 @@ public enum Trouble: Error, Equatable, Sendable {
     case oldLocked
     /// A file "._name" for a disk that keeps the marks of "name" there.
     case nameOfMarks
+    /// The disk has no place for tags or permissions.
+    case notKept
     /// The folder that something comes back to.
     case folderGone
     /// A disk was pulled out.
@@ -94,6 +96,7 @@ public enum Trouble: Error, Equatable, Sendable {
         case .losesMarks: return "the other disk can't keep its tags or other marks; copy it instead"
         case .special(let name): return "“\(name)” is no file that can be copied"
         case .badName: return "this can't be a name"
+        case .slash: return "a name can't have “/” in it"
         case .colon: return "the Finder shows “:” as “/”, so it can't be in a new name"
         case .noTrash: return "this disk has no Trash"
         case .trashClosed: return "macOS lets only programs with Full Disk Access take things out of the Trash. You can drag it out in the Finder"
@@ -104,6 +107,7 @@ public enum Trouble: Error, Equatable, Sendable {
         case .holdsDisk: return "another disk is connected inside of it"
         case .oldLocked: return "the one that is there is locked"
         case .nameOfMarks: return "files whose names begin with “._” belong to macOS on this disk, so it can't hold this one"
+        case .notKept: return "this disk can't keep that"
         case .folderGone: return "the folder it was in is gone"
         case .diskGone: return "the disk is no longer there"
         case .busy: return "another copy of the program is changing files"

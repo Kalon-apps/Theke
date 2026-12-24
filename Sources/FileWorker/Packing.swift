@@ -43,7 +43,7 @@ final class Packer {
             }
         }
     }
-    private static func wanted(_ marks: [Marks.Mark]) -> [Marks.Mark] { marks.filter { Hand.isForAll($0.name) } }
+    private static func wanted(_ marks: [Archives.Marks.Mark]) -> [Archives.Marks.Mark] { marks.filter { Hand.isForAll($0.name) } }
     private func put(_ path: String, _ kind: ArchiveReader.Item.Kind, _ facts: Facts, size: Int64? = nil) throws {
         try writer.add(path, kind, size: size ?? (kind == .file ? facts.size : 0), mode: size == nil ? facts.mode & 0o777 : 0o644, modified: facts.changed, created: facts.created)
     }
@@ -59,10 +59,10 @@ final class Packer {
         }
     }
     /// Tags and other marks go where macOS itself looks for them: in a zip into a folder of their own, in a tar right before the item.
-    private func joining(_ path: String, _ facts: Facts, _ marks: [Marks.Mark], _ put: () throws -> Void) throws {
+    private func joining(_ path: String, _ facts: Facts, _ marks: [Archives.Marks.Mark], _ put: () throws -> Void) throws {
         func note() throws {
             guard !marks.isEmpty else { return }
-            let bytes = Marks.pack(marks), (folder, name) = Worker.split(path), beside = (folder.isEmpty ? "" : folder + "/") + "._" + name
+            let bytes = Archives.Marks.pack(marks), (folder, name) = Worker.split(path), beside = (folder.isEmpty ? "" : folder + "/") + "._" + name
             try self.put(isZip ? "__MACOSX/" + beside : beside, .file, facts, size: Int64(bytes.count))
             try bytes.withUnsafeBytes(writer.data)
         }

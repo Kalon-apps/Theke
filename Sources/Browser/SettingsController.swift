@@ -13,9 +13,9 @@ import BrowserCore
     let list: SettingsList
     private let root: PlainView
     /// Groups whose rare settings are shown.
-    private var opened: Set<String> = []
+    var opened: Set<String> = []
     /// Lines that were changed stay where they are until another page is opened, also with their usual value.
-    private var kept: Set<String> = []
+    private(set) var kept: Set<String> = []
     private var undos: [[App.Edit]] = []
     /// The command that waits for a key.
     var recording: Recording?
@@ -40,6 +40,9 @@ import BrowserCore
         window.center()
     }
 
+    /// Kalon's colours to choose from, also while others are worn.
+    private lazy var otherKalon = app.readKalon()
+    var kalon: Kalon? { app.kalon ?? otherKalon }
     var settings: Settings { app.settings }
     var query: String { head.field.stringValue.trimmingCharacters(in: .whitespaces) }
 
@@ -122,7 +125,7 @@ import BrowserCore
     // MARK: Pages
 
     func cards(of page: Int) -> [SettingsList.Card] {
-        pages[page].groups.map { card($0, pages[page]) } + (pages[page].id == "keyboard" ? commands(NameTest(words: ""), isFound: false) : [])
+        pages[page].groups.map { card($0, pages[page]) } + (pages[page].id == "keyboard" ? commands(NameTest(words: ""), isFound: false) : pages[page].id == "colours" ? [singleColours] : [])
     }
 
     private func isKept(_ item: SettingsPage.Item) -> Bool { !item.isRare || !item.row.isUsual(settings) || kept.contains(item.row.key) }
@@ -131,12 +134,16 @@ import BrowserCore
         // A button for a single one would take as much room as the setting itself.
         var lines = (isOpen || count == 1 ? group.items : first).map(line)
         if count > 1 {
-            lines.append(.init(id: id, title: "", parts: [.init(kind: .more(isOpen ? "Fewer" : "\(count) more", isOpen: isOpen), name: isOpen ? "Show fewer" : "Show \(count) more", act: { [weak self] _ in
-                self?.opened.formSymmetricDifference([id])
-                self?.show()
-            })]))
+            lines.append(more(id, isOpen ? "Fewer" : "\(count) more"))
         }
         return .init(title: group.title, lines: lines)
+    }
+    /// Opens and closes a group.
+    func more(_ id: String, _ title: String) -> SettingsList.Line {
+        .init(id: id, title: "", parts: [.init(kind: .more(title, isOpen: opened.contains(id)), name: title, act: { [weak self] _ in
+            self?.opened.formSymmetricDifference([id])
+            self?.show()
+        })])
     }
 
     /// All groups with something that fits.
@@ -149,6 +156,7 @@ import BrowserCore
                 if !items.isEmpty { cards.append(.init(title: page.title + (group.title.isEmpty ? "" : "  ·  " + group.title), open: { [weak self] in self?.open(i, group) }, lines: items.map(line))) }
             }
         }
+        if let colours = singleColours(test) { cards.append(colours) }
         // On the page with the keys one looks for a command first.
         let commands = commands(test, isFound: true)
         cards = pages[page].id == "keyboard" ? commands + cards : cards + commands

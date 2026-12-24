@@ -116,6 +116,7 @@ extension Worker {
     private func sortOut(_ lines: [Line]) throws {
         for case .workFolder(let path, let disk, let number) in lines { workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk) }
         var late: Trouble?
+        try takeBackRenaming(lines)
         for (plan, reached) in Worker.open(lines).reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }
         guard cleanWorkFolders() else { throw Trouble.notThere }
     }

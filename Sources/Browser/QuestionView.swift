@@ -53,6 +53,7 @@ import BrowserCore
         addSubview(field)
     }
     required init?(coder: NSCoder) { nil }
+    override var look: Look { didSet { field.wear(look, hint: content.field?.hint ?? "") } }
 
     func takeKeys() {
         guard content.field != nil else { window?.makeFirstResponder(nil); return }
@@ -88,7 +89,20 @@ import BrowserCore
     private var width: CGFloat { min(bounds.width - 32, max(460, content.answers.reduce(40) { $0 + answerWidth($1) + 8 })) }
     /// The lines as they are drawn: long ones without a name go on in the next one.
     private var lines: [(name: String, text: String)] {
-        content.lines.flatMap { line in line.name.isEmpty ? look.lines.wrapped(line.text, .init(font: .normal, role: .muted), width: width - 48).map { ("", $0) } : [line] }
+        let all = content.lines.flatMap { line in line.name.isEmpty ? look.lines.wrapped(line.text, .init(font: .normal, role: .muted), width: width - 48).map { ("", $0) } : [line] }
+        // In a small window the answers must stay in sight.
+        let room = max(1, Int((bounds.height - top - 12 - rest) / step))
+        return all.count <= room ? all : all.prefix(room - 1) + [("", "…")]
+    }
+    private var top: CGFloat { TopBar.height + 8 }
+    /// The height of everything but the lines.
+    private var rest: CGFloat {
+        var height = 24 + 26 + 20 + 32 + 20 + rowsAbove
+        if content.field != nil { height += 44 }
+        if !content.ways.isEmpty { height += 44 + step }
+        if content.forAll { height += 32 }
+        if complaint != nil { height += step }
+        return height
     }
     /// The answers from the right, the first one at the outer end; what has no room there goes into a row above.
     private var places: [(right: CGFloat, row: Int)] {
@@ -102,12 +116,8 @@ import BrowserCore
     }
     private var rowsAbove: CGFloat { CGFloat(places.last?.row ?? 0) * 40 }
     var box: CGRect {
-        var height = 24 + 26 + CGFloat(lines.count) * step + 20 + 32 + 20 + rowsAbove
-        if content.field != nil { height += 44 }
-        if !content.ways.isEmpty { height += 44 + step }
-        if content.forAll { height += 32 }
-        if complaint != nil { height += step }
-        return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(TopBar.height + 8, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
+        let height = rest + CGFloat(lines.count) * step
+        return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(top, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
     }
     private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
     private var ways: [CGRect] {

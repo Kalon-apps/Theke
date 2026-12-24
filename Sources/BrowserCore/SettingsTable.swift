@@ -24,7 +24,7 @@ public struct SettingRow: Sendable {
     public static let sections = ["general", "look", "list", "grid", "columns", "sidebar", "preview", "search"]
     public static let sectionHelp = [
         "general": "How the program behaves", "look": "How it looks", "list": "The list of files", "grid": "The grid of pictures", "columns": "Folders side by side",
-        "sidebar": "Places at the left", "preview": "The preview at the right", "search": "Finding names below a folder",
+        "sidebar": "Places at the left", "preview": "The preview beside the files", "search": "Finding names below a folder",
     ]
 
     public static let all: [SettingRow] = [
@@ -32,20 +32,31 @@ public struct SettingRow: Sendable {
             $0 == "home" || $0 == "last" || $0.hasPrefix("/") || $0 == "~" || $0.hasPrefix("~/")
         },
         choice("general", "keys", \.keyStyle, "normal: letters type a name, everything else is done with arrows and Cmd; vim: letters are keys as well, as in Vim"),
-        choice("general", "typing", \.typing, "with normal keys, what typing a name does: filter this folder, or search below it"),
+        choice("general", "typing", \.typing, "with normal keys, what typing a name does: filter this folder, search below it, or jump to the first name that begins so"),
         flag("general", "single_click", \.singleClick, "open with one click instead of two"),
+        choice("general", "double_click", \.doubleClick, "where a double click opens a folder: here or in a new tab"),
+        choice("general", "return_key", \.returnKey, "what Return does with a file: open it, or change its name as in the Finder; that needs file_changes"),
         flag("general", "file_changes", \.fileChanges, "let the program change files: copy, move, rename, Trash, undo; when off it can only show them"),
+        flag("general", "ask_before_trash", \.askBeforeTrash, "ask before something goes to the Trash"),
+        flag("general", "recent_places", \.recentPlaces, "keep the folders you have been in, for \"Recent places\"; off also forgets them"),
         flag("general", "new_tab_in_front", \.newTabInFront, "go to a folder that is opened in a new tab"),
         text("general", "terminal", \.terminal, accepts: "the name of a program", "the terminal for \"Terminal here\", by its name") { !$0.isEmpty },
         list("general", "terminal_command", \.terminalCommand, accepts: "a list of words",
              "for terminals that need a command, such as [\"/opt/homebrew/bin/kitty\", \"--directory\", \"{folder}\"]; wins over terminal"),
 
         choice("look", "appearance", \.appearance, "auto follows macOS"),
+        text("look", "palette", \.palette, accepts: "\"auto\", \"\(Product.command)\" or the name of a palette",
+             "auto: the colours of Kalon if it is there, or else \(Product.name)'s own; or \(PalettePair.names.map(quoted).joined(separator: ", ")); or the name of a file in palettes beside config.toml, without .json") {
+            !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("/")
+        },
+        text("look", "accent", \.accent, accepts: "a colour such as \"#8fb8a8\"", "another accent for any palette, also for folders and what is selected; empty means its own") { $0.isEmpty || RGBA(hex: $0) != nil },
         text("look", "font", \.font, accepts: "the name of a font", "empty means the font of macOS") { _ in true },
         number("look", "font_size", \.fontSize, 9...24, "in points"),
         text("look", "mono_font", \.monoFont, accepts: "the name of a font", "for the preview of texts; empty means the one of macOS") { _ in true },
         choice("look", "icons", \.icons, "simple icons in your colours, or the icons of macOS"),
         number("look", "corner_radius", \.cornerRadius, 0...24, "how round the panels are; 0 is square"),
+        number("look", "spacing", \.spacing, 0...24, "the space around the panel with the files, in points"),
+        number("look", "transparency", \.transparency, 0...60, "how much of what is behind shines through the window around the files, in percent"),
         flag("look", "tabs_always", \.tabsAlways, "show the row of tabs even with one tab"),
         flag("look", "status_line", \.statusLine, "show the line at the bottom"),
         flag("look", "path_in_full", \.pathInFull, "show the whole path from the disk on, not from Home"),
@@ -89,6 +100,7 @@ public struct SettingRow: Sendable {
 
         flag("preview", "show", \.preview, "show the preview when there is room"),
         number("preview", "width", \.previewWidth, 200...800, "in points"),
+        choice("preview", "side", \.previewSide, "of the files on which it stands"),
         flag("preview", "text", \.previewText, "show the beginning of texts"),
         flag("preview", "pictures", \.previewPictures, "show small pictures of files"),
 

@@ -5,3 +5,10 @@ the reader for TOML files, the folder watcher and the store of drawn text lines.
   Copyright (c) 2026 Swarnim114
 
 The text of the license is the one in LICENSE. It applies to those parts with the copyright lines above.
+
+The palettes in Sources/BrowserCore/Palettes.swift (ayu, catppuccin, dracula and so on) come from Noctalia
+(https://github.com/noctalia-dev/noctalia-shell), used under the MIT License:
+
+  Copyright (c) 2026 Noctalia Authors
+
+The text of the license is the one in LICENSE. It applies to those parts with the copyright line above.

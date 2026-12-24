@@ -48,9 +48,9 @@ extension Hand {
     /// Not those that macOS gives each file by itself, and none that would change what macOS thinks of the file or what is in it.
     static func isForAll(_ mark: String) -> Bool { !ownMarks.contains(mark) && mark != "com.apple.decmpfs" && !mark.hasPrefix("com.apple.system.") }
 
-    func mark(_ file: Int32, _ marks: [Marks.Mark]) { for (name, value) in marks { fsetxattr(file, name, value, value.count, 0, 0) } }
+    func mark(_ file: Int32, _ marks: [Archives.Marks.Mark]) { for (name, value) in marks { fsetxattr(file, name, value, value.count, 0, 0) } }
     /// One that is there already, perhaps with permissions that don't allow it.
-    func mark(_ name: String, in folder: Folder, _ facts: Facts, _ marks: [Marks.Mark]) {
+    func mark(_ name: String, in folder: Folder, _ facts: Facts, _ marks: [Archives.Marks.Mark]) {
         guard facts.kind == .file || facts.kind == .folder else { return }
         let isClosed = facts.mode & 0o600 != 0o600
         if isClosed { try? setMode(name, in: folder, facts.mode | 0o600) }

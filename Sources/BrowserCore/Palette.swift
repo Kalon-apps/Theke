@@ -81,6 +81,9 @@ public struct ColorChoice: Equatable, Sendable {
     var light: [Palette.Role: RGBA] = [:]
     var dark: [Palette.Role: RGBA] = [:]
     public init() {}
+    public var isEmpty: Bool { always.isEmpty && light.isEmpty && dark.isEmpty }
+    /// The one that is meant for light and dark.
+    public func always(_ role: Palette.Role) -> RGBA? { always[role] }
 
     /// Reads `accent = "#d8b4a0"` lines and the tables `light` and `dark`. Mistakes are added with the name of the key.
     init(_ table: [String: TOMLValue], under parent: String, mistakes: inout [(key: String, message: String)]) {

@@ -87,7 +87,7 @@ extension Worker {
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         let work = try workFolder(in: target), box = "new"
         var goal = ""
-        let plan = Plan(kind: .build, source: source.path(name), target: target.path(box), work: work.path(box), mark: Mark(facts), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
+        let plan = Plan(kind: .make, source: source.path(name), target: target.path(box), work: work.path(box), mark: Mark(facts), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
         try item(plan, source, target) { reached in
             try hand.makeFolder(box, in: work)
             let inside = try Folder(box, in: work), (part, wanted) = try fill(inside)
@@ -108,8 +108,8 @@ extension Worker {
     }
 
     /// Afterwards, or after a crash: it stands in its place, or nothing is left of it. What it was made from was never touched.
-    func settleBuilding(_ places: Places, _ reached: Reached) throws -> [Step] {
-        let box = try places.work(), goal = try reached.name.flatMap { name in try places.target().map { Spot(folder: $0.folder, name: name) } }
+    func settleMaking(_ places: Places, _ reached: Reached) throws -> [Step] {
+        let box = try places.work(), goal = try places.target().map { Spot(folder: $0.folder, name: reached.name ?? $0.name) }
         var isPlaced = false
         if let placing = reached.placing, let goal, let there = try goal.facts() {
             // Some disks give an item another number when it is renamed.

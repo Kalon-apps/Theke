@@ -134,7 +134,8 @@ extension Hand {
     // MARK: Comparing
 
     /// Reads both and throws at the first difference. `b` is read from the disk and not from memory.
-    func compare(_ a: Folder, _ name: String, _ b: Folder, _ other: String, _ course: Course) throws {
+    /// `isExact`: `b` may not have marks either that `a` has not, such as a tag it got later.
+    func compare(_ a: Folder, _ name: String, _ b: Folder, _ other: String, _ course: Course, isExact: Bool = false) throws {
         try naming(name) {
             guard let x = try a.facts(name), let y = try b.facts(other), x.kind == y.kind else { throw Trouble.differs }
             try course.add(1)
@@ -144,8 +145,8 @@ extension Hand {
                 guard try a.goal(ofLink: name) == b.goal(ofLink: other) else { throw Trouble.differs }
             case .folder:
                 let one = try Folder(name, in: a), two = try Folder(other, in: b), names = try one.items()
-                try compareMarks(one.descriptor, two.descriptor)
-                for child in names { try compare(one, child, two, child, course) }
+                try compareMarks(one.descriptor, two.descriptor, isExact)
+                for child in names { try compare(one, child, two, child, course, isExact: isExact) }
                 guard try two.items().count == names.count else { throw Trouble.differs }
             case .file:
                 guard x.size == y.size else { throw Trouble.differs }
@@ -165,15 +166,17 @@ extension Hand {
                     place += off_t(wanted)
                     try course.add(Int64(wanted))
                 }
-                try compareMarks(one, two)
+                try compareMarks(one, two, isExact)
                 guard now(one) == x else { throw Trouble.changedMeanwhile }
             }
         }
     }
-    private func compareMarks(_ a: Int32, _ b: Int32) throws {
+    private func compareMarks(_ a: Int32, _ b: Int32, _ isExact: Bool) throws {
         for name in markNames(a) where !Hand.ownMarks.contains(name) && name != "com.apple.FinderInfo" {
-            guard let one = mark(a, name), one == mark(b, name) else { throw Trouble.losesMarks }
+            guard let one = mark(a, name), one == mark(b, name) else { throw isExact ? Trouble.changedSince : .losesMarks }
         }
+        guard isExact else { return }
+        for name in markNames(b) where !Hand.ownMarks.contains(name) && mark(a, name) != mark(b, name) { throw Trouble.changedSince }
     }
     /// Those that macOS gives each file by itself.
     static let ownMarks: Set = ["com.apple.provenance", "com.apple.quarantine", "com.apple.macl", "com.apple.rootless", "com.apple.lastuseddate#PS"]

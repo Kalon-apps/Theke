@@ -44,8 +44,8 @@ is switched off until you want it.
 - Only `⌥⌘⌫` deletes for good, and it asks every time.
 
 What a copy doesn't keep: special access lists (ACLs), hard links (each becomes a file of its own), and on another disk also an icon you gave to a file yourself.
-Disks for Windows and cameras (exFAT, FAT) have no place for who may read or open a file, and they can't exchange two
-files in one step, so there you can keep both or skip, but not replace.
+Disks for Windows and cameras (exFAT, FAT) have no place for who may read or open a file. Neither they nor
+older Mac disks (Mac OS Extended) can exchange two files in one step, so there you can keep both or skip, but not replace.
 
 ## Install
 
@@ -114,8 +114,11 @@ All of them: [settings](docs/settings.md), [keys](docs/keys.md). `theke --check`
 
 ## Colours from Kalon
 
-Copy the two files in [`kalon`](kalon) to `~/.config/kalon/themes` and choose Theke among Kalon's themes. If you have an
-`apps.toml` there already, add the lines to it.
+If Kalon is there, its colours are worn by themselves, and they change with it. Settings, Colours has other palettes and an
+accent of your own; palettes made for Kalon or Noctalia can be put into `~/.config/theke/palettes`.
+
+To choose every colour that is taken from Kalon, copy the two files in [`kalon`](kalon) to `~/.config/kalon/themes` and
+choose Theke among Kalon's themes. If you have an `apps.toml` there already, add the lines to it.
 
 ## For developers
 

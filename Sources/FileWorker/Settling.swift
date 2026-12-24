@@ -53,12 +53,10 @@ extension Worker {
         case .trash:
             if plan.mark.fits(try places.source()?.facts()) { return [] }
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
+        case .mark: return try settleMarks(places)
         case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
-        case .build: return try settleBuilding(places, reached)
+        case .make: return try settleMaking(places, reached)
         case .move where plan.old == nil: return try settleRenaming(places, reached)
-        case .make:
-            guard let placing = reached.placing, try isPlaced(placing, places) else { try takeBack(places, reached.placing); return [] }
-            return [.made(try places.targetPath(), print: placing.print, twin: nil)]
         case .move, .copy, .cross:
             do { _ = try places.target() } catch {
                 // The other disk was pulled out. What is on it is looked at when it is there again, but the original must not wait for that,
@@ -97,7 +95,7 @@ extension Worker {
             for (planned, find) in [(plan.source, places.source), (plan.target, places.target), (plan.work ?? "", places.work), (plan.leaving ?? "", places.leaving)] where Worker.split(planned).folder == folder {
                 return try find().map { Spot(folder: $0.folder, name: name) }
             }
-            if plan.kind == .build, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
+            if plan.kind == .make, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
             return nil
         }
         if try place(holding.from)?.facts() != nil, let held = try place(holding.path) { try hand.removeHolder(held.name, in: held.folder) }

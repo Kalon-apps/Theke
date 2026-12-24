@@ -41,14 +41,14 @@ import Testing
     static let changing = [
         "removeItem", "moveItem", "copyItem", "trashItem", "replaceItem", "createFile(", "createDirectory", "createSymbolicLink", "linkItem", "setAttributes",
         "setResourceValue", ".write(to", "FileHandle(for", "O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "unlink(", "rmdir(", "= rename(", "(rename(", "!rename(", "try rename(", "renameat", "renamex",
-        "clonefile", "copyfile(", "mkdir(", "truncate(", "chmod(", "chown(", "chflags(", "setxattr", "utimes(", "fopen(", "recycle(", "performFileOperation",
+        "clonefile", "copyfile(", "mkdir(", "truncate(", "chmod(", "chown(", "chflags(", "setxattr", "removexattr", "utimes(", "fopen(", "recycle(", "performFileOperation",
         "OutputStream", "Process(", "posix_spawn", "exchangedata", "NSFileCoordinator", "symlink(", "symlinkat(", "writeBookmarkData",
     ]
     /// The one file that writes the program's own files, and the one that starts the terminal the user named.
     static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Snapshot.swift": [".write(to"],
-                          "Hand.swift": ["O_WRONLY", "O_CREAT", "renameat", "clonefile"], "Copying.swift": ["O_RDWR", "O_CREAT", "clonefile", "copyfile(", "chmod(", "chflags(", "symlink(", "symlinkat(", "truncate("],
-                          "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "Tidying.swift": ["symlinkat(", "writeBookmarkData"],
-                          "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
+                          "Hand.swift": ["O_WRONLY", "O_CREAT", "renameat", "clonefile", "setxattr", "removexattr"], "Copying.swift": ["O_RDWR", "O_CREAT", "clonefile", "copyfile(", "chmod(", "chflags(", "symlink(", "symlinkat(", "truncate("],
+                          "Tidying.swift": ["symlinkat(", "writeBookmarkData"],
+                          "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
 
     /// Pictures of the window are for making the program. The one that people get can't write them.
     @Test func picturesOnlyInADebugBuildAndNeverOverAFile() throws {

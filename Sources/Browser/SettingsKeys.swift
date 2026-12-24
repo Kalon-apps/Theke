@@ -137,7 +137,7 @@ extension SettingsController {
     }
     private func write(_ keys: [Command: [KeySequence]?]) {
         change(keys.sorted { $0.key.rawValue < $1.key.rawValue }.map { command, keys in
-            let isUsual = keys == nil || keys == KeyMap.usual(command, vim: isVim)
+            let isUsual = keys == nil || keys == settings.usualKeys(command)
             return .init(section: "keys", name: command.rawValue, value: isUsual ? nil : SettingRow.write(keys!.map(\.written)))
         })
     }

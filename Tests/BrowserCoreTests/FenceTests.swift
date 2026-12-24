@@ -22,8 +22,8 @@ import Testing
     @Test func everyWayToTheDiskIsFenced() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
         // Those with "own" read only the program's files in the Home they were given, which is checked when it is given.
-        let known = ["AskDisk.swift", "FolderReader.swift", "TreeSearch.swift", "Places.swift", "Fence.swift", "PreviewLoader.swift", "OwnFiles.swift", "FolderWatcher.swift", "App.swift", "Check.swift", "Terminal.swift"]
-        let words = ["stat(", "realpath(", "Darwin.open(", " open(path", "opendir(", "contents(atPath", "fileExists(", "contentsOfDirectory", "Data(contentsOf", "String(contentsOf", "CGImageSourceCreateWithURL", "CGPDFDocument(URL", "FSEventStreamCreate(", "enumerator(at"]
+        let known = ["AskDisk.swift", "FolderReader.swift", "TreeSearch.swift", "Places.swift", "Fence.swift", "PreviewLoader.swift", "OwnFiles.swift", "FolderWatcher.swift", "App.swift", "Check.swift", "Terminal.swift", "Kalon.swift", "Tags.swift", "FileInfo.swift", "TreeSize.swift"]
+        let words = ["stat(", "realpath(", "Darwin.open(", " open(path", "opendir(", "contents(atPath", "fileExists(", "contentsOfDirectory", "Data(contentsOf", "String(contentsOf", "CGImageSourceCreateWithURL", "CGPDFDocument(URL", "FSEventStreamCreate(", "enumerator(at", "getxattr(", "getattrlist("]
         for module in ["BrowserCore", "Browser"] {
             for file in try FileManager.default.contentsOfDirectory(at: sources.appendingPathComponent(module), includingPropertiesForKeys: nil) where !known.contains(file.lastPathComponent) {
                 let text = try String(contentsOf: file, encoding: .utf8)
