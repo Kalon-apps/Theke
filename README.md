@@ -6,7 +6,7 @@ case in which things are kept.
 It is made after [Luciole](https://github.com/noctalia-dev/luciole), the file manager of Noctalia on Linux: one calm
 window, every key and colour yours, nothing in the way.
 
-- **Starts at once** and shows a folder with 100,000 files in less than a fifth of a second.
+- **Starts at once** and shows a folder with 100,000 files in less than a third of a second.
 - **List or columns**, with a preview of pictures and texts beside them. `Space` shows a large one.
 - **Letters are keys**, as in Vim: `j` `k` `h` `l`, `gg`, `G`, `gd` for Downloads. The arrows, `Return` and the usual
   Mac shortcuts work as well. `?` shows all of them.

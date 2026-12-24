@@ -194,6 +194,21 @@ import Testing
         #expect(b.folder.text("in/a.txt") == "a", "the one before can still be undone")
     }
 
+    /// Between looking and opening, something may have put a link where a folder was. It isn't followed.
+    @Test func aLinkIsNoFolderToWorkIn() throws {
+        b.folder.link("in/way", to: b.p("in/dir"))
+        let folder = try Folder(b.p("in"))
+        _ = try Folder("dir", in: folder)
+        #expect(throws: Trouble.self) { try Folder("way", in: folder) }
+    }
+    /// The comparison before an original goes looks at tags and other marks as well.
+    @Test func aCopyWithoutItsMarksIsNotTheSame() throws {
+        b.folder.file("in/one", "same"); b.folder.file("in/two", "same")
+        let folder = try Folder(b.p("in"))
+        try b.worker.hand.compare(folder, "one", folder, "two", Course())
+        #expect(setxattr(b.p("in/one"), "test.tag", "red", 3, 0, 0) == 0)
+        #expect(throws: Trouble.losesMarks) { try b.worker.hand.compare(folder, "one", folder, "two", Course()) }
+    }
     /// Undo is under way when the second half of an item fails: the first half is turned back too.
     @Test func undoThatFailsHalfway() {
         b.folder.file("in/x", "new"); b.folder.file("out/x", "old")

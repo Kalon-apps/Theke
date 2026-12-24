@@ -1,3 +1,4 @@
+#if DEBUG
 import Darwin
 import Foundation
 @testable import FileWorker
@@ -36,3 +37,4 @@ default: exit(64)
 }
 let outcome = worker.perform(change, ask: { c in (c.canMerge ? answers[a[6]]! : a[6] == "keepBoth" ? .keepBoth : .replace, false) })
 exit(outcome.problems.isEmpty ? 0 : 1)
+#endif

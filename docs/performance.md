@@ -19,4 +19,8 @@ measured with a shown window.
 The start with 100,000 files was measured again after the review on the same day, while other builds ran on this Mac:
 218 ms, and 218 ms for the version before it as well. The numbers in the table are from a quieter moment.
 
+Since it can change files, measured on the same evening while the Mac was warm and other builds ran: 100,000 files in
+271 to 313 ms, and the version before in 282 to 315 ms, by turns, so nothing got slower. 10,000 files start in 73 ms and
+take 24 MB, 100,000 take 36 MB; scrolling and jumping are as in the table.
+
 A new number replaces an old one only when it is not worse, or the reason is written here.

@@ -15,7 +15,7 @@ for n in 1000 10000 100000; do
       open my $f, ">", "$dir/$w$s " . $i % 97 . "." . $ends[$s / 10 % 10] or die; print $f "a" x (20 + $s % 400);
     }' "$B/$n" "$n"; }
 done
-swift build -c release >/dev/null
+swift build -c release --product browser >/dev/null
 P=$(swift build -c release --show-bin-path)/Browser
 mkdir -p "$B/home"
 for n in 1000 10000 100000; do
