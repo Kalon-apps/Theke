@@ -33,12 +33,13 @@ import Testing
             let b = disk?.bench ?? Bench()
             if disk != nil { for old in ["in", "disk/out", "trash", "disk/trash", "notes"] where access(b.p(old), F_OK) == 0 { b.folder.remove(old) }; b.folder.folder("trash"); b.folder.folder("disk/trash") }
             fill(b, out)
+            let origin = (b.tree("in"), b.tree(out))
             if words[0] == "undo" || words[0] == "redo" { _ = b.worker.perform(.move([b.p("in/a.txt"), b.p("in/dir")], to: b.p(out)), ask: { _ in (.replace, true) }) }
             if words[0] == "redo" { _ = b.worker.undo() }
-            let start = (b.tree("in"), b.tree(out)), hadUndo = b.worker.canUndo
+            let start = (b.tree("in"), b.tree(out))
             let ended = run([b.path, b.p("notes"), b.p("trash"), "\(step)", words[0], words[1], b.p(out), b.p("in/a.txt"), b.p("in/dir")])
             let again = Bench.worker(b.p("notes"), b.trash, b.path)
-            let interrupted = again.recover()
+            _ = again.recover()
             #expect(b.leftovers.isEmpty, "\(what), step \(step): \(b.leftovers)")
             #expect(again.recover().isEmpty)
             let now = ["in", out, "trash", "disk/trash"].flatMap { b.tree($0).values }.joined(separator: "\n")
@@ -46,7 +47,11 @@ import Testing
             if words[0] == "copy" || words[0] == "move" || words[0] == "trash" {
                 if again.canUndo { let o = again.undo(); #expect(o?.problems == [], "\(what), step \(step): \(String(describing: o))") }
                 #expect(b.tree("in") == start.0 && b.tree(out) == start.1, "\(what), step \(step), was killed: \(ended == nil)")
-            } else { _ = (hadUndo, interrupted) }
+            } else {
+                // What was turned around can be turned again, and the rest too, up to the very start.
+                for _ in 0..<5 { guard let o = again.undo() else { break }; #expect(o.problems == [], "\(what), step \(step): \(o)") }
+                #expect(b.tree("in") == origin.0 && b.tree(out) == origin.1, "\(what), step \(step), was killed: \(ended == nil)")
+            }
             #expect(b.leftovers.isEmpty)
             if let ended {
                 #expect(ended == 0 && step > 5, "\(what) needs \(step) steps")

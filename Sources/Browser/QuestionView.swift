@@ -7,7 +7,10 @@ import BrowserCore
         let title: String
         /// As in the settings: "r", "return", "escape".
         let key: String
-        let action: () -> Void
+        /// False if it can't be given yet; the question stays.
+        var check: (QuestionView) -> Bool = { _ in true }
+        /// Gets the question, unless it was never seen.
+        let action: (QuestionView?) -> Void
     }
     struct Content {
         var title: String
@@ -19,7 +22,15 @@ import BrowserCore
         var field: (text: String, hint: String)?
         /// "The same for all that follow", if more may follow.
         var forAll = false
+        /// It belongs to a change that is under way, and goes when that is stopped.
+        var isOfChange = false
+
+        /// The answer of the Escape key: nothing happens.
+        func cancel(_ view: QuestionView?) { answers.first { $0.key == "escape" }?.action(view) }
     }
+    /// The window takes the question away and then does what the answer says.
+    var onAnswer: (Answer) -> Void = { _ in }
+    private func give(_ answer: Answer?) { if let answer, answer.check(self) { onAnswer(answer) } }
     let content: Content
     private(set) var isForAll = false
     private let field = NSTextField()
@@ -54,21 +65,18 @@ import BrowserCore
     func controlTextDidChange(_ notification: Notification) { if complaint != nil { complaint = nil } }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(insertNewline(_:)): content.answers.first?.action()
-        case #selector(cancelOperation(_:)): cancel()
+        case #selector(insertNewline(_:)): give(content.answers.first)
+        case #selector(cancelOperation(_:)): give(content.answers.first { $0.key == "escape" })
         default: return false
         }
         return true
     }
 
-    /// The answer of the Escape key: nothing happens.
-    func cancel() { content.answers.first { $0.key == "escape" }?.action() }
-
     /// True if the key meant something here. A field gets all others.
     func press(_ chord: KeyChord) -> Bool {
         guard content.field == nil else { return false }
         if content.forAll, chord.key == "a", chord.modifiers.isEmpty { isForAll.toggle(); rebuild(); return true }
-        if chord.key == "return" { content.answers.first?.action() } else if chord.modifiers.isEmpty { content.answers.first { $0.key == chord.key }?.action() }
+        if chord.key == "return" { give(content.answers.first) } else if chord.modifiers.isEmpty { give(content.answers.first { $0.key == chord.key }) }
         return true
     }
 
@@ -103,7 +111,7 @@ import BrowserCore
         field.frame = fieldBox.insetBy(dx: 10, dy: 0)
         let height = field.font.map { ceil($0.boundingRectForFont.height) } ?? 18
         field.frame = CGRect(x: fieldBox.minX + 10, y: (fieldBox.midY - height / 2).rounded(), width: fieldBox.width - 20, height: height)
-        var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: a.action) }
+        var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: { [weak self] in self?.give(a) }) }
         if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
         return zones
     }

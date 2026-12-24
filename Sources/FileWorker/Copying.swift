@@ -9,6 +9,8 @@ final class Course {
     var name = ""
     /// Set for a move to another disk: each file is written out before the original goes.
     var isCareful = false
+    /// Bytes were written, so that they should leave the memory before the end is noted.
+    var hasWritten = false
     let goOn: () -> Bool
     let tell: (Course) -> Void
     private var told = DispatchTime.now()
@@ -55,22 +57,29 @@ extension Hand {
         let target = openat(to.descriptor, new, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard target >= 0 else { throw Trouble(errno) }
         defer { close(target) }
-        try copyBytes(source, target, course)
+        course.hasWritten = true
+        try copyBytes(source, target, facts, hasHoles: facts.room < facts.size && facts.flags & UInt32(UF_COMPRESSED) == 0 && to.can(0, VOL_CAP_FMT_SPARSE_FILES), course)
         try copyMarks(source, target, facts)
         guard now(source) == facts else { throw Trouble.changedMeanwhile }
         if course.isCareful, fsync(target) != 0 { throw Trouble(errno) }
     }
     private func now(_ file: Int32) -> Facts? { var s = stat(); return fstat(file, &s) == 0 ? Facts(s) : nil }
 
-    private func copyBytes(_ source: Int32, _ target: Int32, _ course: Course) throws {
+    private func copyBytes(_ source: Int32, _ target: Int32, _ facts: Facts, hasHoles: Bool, _ course: Course) throws {
         let size = 1 << 20
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096)
         defer { buffer.deallocate() }
         while true {
             let count = read(source, buffer, size)
-            if count == 0 { return }
+            if count == 0 { if hasHoles, ftruncate(target, facts.size) != 0 { throw Trouble(errno) }; return }
             guard count > 0 else { if errno == EINTR { continue }; throw Trouble(errno) }
             beforeChange?("write")
+            // Holes are left out again.
+            if hasHoles, buffer.load(as: UInt8.self) == 0, memcmp(buffer, buffer + 1, count - 1) == 0 {
+                lseek(target, off_t(count), SEEK_CUR)
+                try course.add(Int64(count))
+                continue
+            }
             var written = 0
             while written < count {
                 let n = write(target, buffer + written, count - written)
@@ -184,6 +193,25 @@ extension Hand {
             if n < 0 { if errno == EINTR { continue }; throw Trouble(errno) }
             if n == 0 { throw Trouble.differs }
             got += n
+        }
+    }
+
+    /// After a power cut: is something in the copy shorter or emptier than in the original, although it has the same date?
+    /// `isMore`: there is also something in it that is newer, so that it must not be thrown away.
+    func isCutShort(_ copy: Folder, _ name: String, _ original: Folder, _ other: String) throws -> (isCut: Bool, isMore: Bool) {
+        guard let x = try copy.facts(name), let y = try original.facts(other), x.kind == y.kind else { return (false, true) }
+        switch x.kind {
+        case .link, .special: return (false, false)
+        case .file:
+            // FAT rounds to two seconds, exFAT to hundredths of one.
+            guard abs(x.modified - y.modified) <= (x.modified % 10_000_000 == 0 ? 2_000_000_000 : 0) else { return (false, true) }
+            guard x.size == y.size else { return (true, false) }
+            do { try compare(copy, name, original, other, Course()); return (false, false) } catch Trouble.differs { return (true, false) } catch Trouble.losesMarks { return (false, false) }
+        case .folder:
+            let a = try Folder(name, in: copy), b = try Folder(other, in: original)
+            var all = (isCut: false, isMore: false)
+            for child in try a.items() where child != ".DS_Store" { let one = try isCutShort(a, child, b, child); all = (all.isCut || one.isCut, all.isMore || one.isMore) }
+            return all
         }
     }
 

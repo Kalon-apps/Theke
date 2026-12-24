@@ -14,13 +14,15 @@ import FileWorker
     }
 
     private unowned let app: App
-    private let worker: Worker
+    let worker: Worker
     private let queue = DispatchQueue(label: "files.change", qos: .userInitiated)
     /// The first one is being done.
     private(set) var jobs: [Job] = []
     /// What was cut, and the state of the clipboard at that time. Pasting moves it.
     private(set) var cut: (paths: Set<String>, clipboard: Int)?
     private var whenIdle: (() -> Void)?
+    /// While something is being done the Mac doesn't go to sleep by itself, and macOS doesn't slow the program down.
+    private var activity: NSObjectProtocol?
 
     init(_ app: App) {
         self.app = app
@@ -33,12 +35,15 @@ import FileWorker
     /// Sorts out what a crash has left. Asks nothing of the disk if nothing was ever changed.
     func recover() {
         Work.begin()
-        let worker = worker
+        let worker = worker, app = app
         queue.async {
-            let titles = worker.recover()
+            Worker.manyFiles()
+            let all = worker.recover()
             DispatchQueue.main.async {
                 Work.end()
-                if let title = titles.last { self.app.frontWindow?.say("“\(title)” was interrupted last time. What was done is whole and can be undone") }
+                guard let last = all.last else { return }
+                let damaged = all.flatMap(\.damaged)
+                app.frontWindow?.say("“\(last.title)” was interrupted last time. " + (damaged.isEmpty ? "What was done is whole and can be undone" : "\(damaged.count == 1 ? "“\(damaged[0])” was" : "\(damaged.count) copies were") not whole and went away again; the original is there"))
             }
         }
     }
@@ -62,16 +67,25 @@ import FileWorker
     private func run(_ title: String, _ window: BrowserController, _ work: @escaping (Job) -> Outcome?, done: @escaping (Outcome?) -> Void) {
         let job = Job(title, window)
         jobs.append(job)
+        if activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Changing files") }
         Work.begin()
+        // The program stays until this is done.
+        let app = app
         nonisolated(unsafe) let work = work, done = done
         queue.async {
             let outcome = work(job)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    _ = app
                     Work.end()
                     self.jobs.removeAll { $0 === job }
                     done(outcome)
-                    if self.jobs.isEmpty { self.whenIdle?(); self.whenIdle = nil }
+                    if self.jobs.isEmpty {
+                        self.activity.map(ProcessInfo.processInfo.endActivity)
+                        self.activity = nil
+                        self.whenIdle?()
+                        self.whenIdle = nil
+                    }
                 }
             }
         }
@@ -98,7 +112,7 @@ import FileWorker
     }
 
     func stop(_ window: BrowserController? = nil) {
-        for job in jobs where window == nil || job.window === window { job.stop.raise(); job.window?.dropQuestion() }
+        for job in jobs where window == nil || job.window === window { job.stop.raise(); job.window?.dropQuestions(onlyOfChange: true) }
     }
     /// Stops everything; `then` runs when the item at hand is whole.
     func stopAll(then: @escaping () -> Void) {

@@ -8,7 +8,12 @@ struct Mark: Codable, Equatable {
     let seconds: Int
     let nanoseconds: Int
     init(_ f: Facts) { (kind, number, seconds, nanoseconds) = (f.kind, f.number, f.created.tv_sec, f.created.tv_nsec) }
-    func fits(_ f: Facts?) -> Bool { f.map { Mark($0) == self } ?? false }
+    /// Some disks (exFAT) give an empty file another number each time.
+    func fits(_ f: Facts?) -> Bool {
+        guard let f else { return false }
+        let now = Mark(f)
+        return now == self || f.kind == .file && f.size == 0 && now.kind == kind && now.seconds == seconds && now.nanoseconds == nanoseconds
+    }
 }
 
 /// What was done with one item, told so that it can be turned around.
@@ -20,6 +25,10 @@ enum Step: Codable, Equatable {
     case trashed(String, to: String?, Mark)
     /// Gone for good. After a move to another disk `twin` is the copy there, which was compared.
     case removed(String, twin: String?)
+
+    var place: String {
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _): return p }
+    }
 }
 
 /// One item on its way. It is written down before the first change.
@@ -45,9 +54,17 @@ enum Line: Codable {
     case begin(Plan)
     /// It is whole and gets its place now.
     case placing(Mark, print: UInt64)
+    /// Its bytes were written, and not shared with the original. After a power cut some of them may be missing.
+    case written
     /// The copy was compared; the original is being removed.
     case removing
     case done([Step])
+    /// Undo and redo: the item with this number is being turned around, by all steps up to `turned`; or it was turned back.
+    case turning(Int)
+    case turned
+    case back
+    /// What was made here was not whole and is gone again.
+    case void(String)
     case end
 }
 
@@ -66,6 +83,8 @@ struct ChangeNote: Codable, Equatable {
 final class Journal {
     let folder: String
     private var file: Int32 = -1
+    /// The one that is being written.
+    private(set) var number = 0
     private var lock: Int32 = -1
     /// Numbers of the changes that can be undone and done again, the last one at the end.
     private(set) var undo: [Int] = []
@@ -101,18 +120,30 @@ final class Journal {
     private var numbers: [Int] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.sorted() }
 
     /// The two lists follow from the first lines of the notes.
-    private func load() {
+    func load() {
         (undo, redo) = ([], [])
-        for number in numbers {
-            guard case .change(let note)? = lines(number, first: true).first else { continue }
-            file(number, note)
-        }
+        notes = numbers.compactMap { n in note(n).map { (n, $0) } }
+        for (number, note) in notes { file(number, note) }
+    }
+    private var notes: [(number: Int, note: ChangeNote)] = []
+    /// Notes that are over don't change any more, so they are read only once.
+    private var known: [Int: (items: [[Step]], turned: Set<Int>)] = [:]
+    private func content(_ number: Int) -> (items: [[Step]], turned: Set<Int>) {
+        if let known = known[number] { return known }
+        let lines = lines(number), content = (Journal.items(lines), Journal.turned(lines))
+        if case .end? = lines.last { known[number] = content }
+        return content
+    }
+    /// The items of a change that were not turned around yet, with their numbers in it.
+    func left(_ number: Int) -> [(number: Int, steps: [Step])] {
+        let gone = notes.filter { $0.note.of == number }.reduce(into: Set<Int>()) { $0.formUnion(content($1.number).turned) }
+        return content(number).items.enumerated().filter { !gone.contains($0.offset) }.map { ($0.offset, $0.element) }
     }
     private func file(_ number: Int, _ note: ChangeNote) {
         switch note.role {
-        case .change: if note.isFinal != true { undo.append(number) }; redo = []
-        case .undo: undo.removeAll { $0 == note.of }; redo.append(number)
-        case .redo: redo.removeAll { $0 == note.of }; undo.append(number)
+        case .change: undo.append(number); redo = []
+        case .undo: undo.removeAll { $0 == note.of && left($0).isEmpty }; redo.append(number)
+        case .redo: redo.removeAll { $0 == note.of && left($0).isEmpty }; undo.append(number)
         }
     }
 
@@ -123,7 +154,8 @@ final class Journal {
         file = open(path(number), O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw Trouble(errno) }
         try add(.change(note))
-        file(number, note)
+        self.number = number
+        load()
         return number
     }
     func goOn(_ number: Int) throws {
@@ -145,7 +177,9 @@ final class Journal {
     /// Takes away the notes that can't be undone or done again any more.
     func tidy() {
         undo.removeFirst(max(0, undo.count - Journal.kept))
-        for old in numbers where !undo.contains(old) && !redo.contains(old) && isEnded(old) { unlink(path(old)) }
+        let needed = Set(undo + redo)
+        // One that turned only a part of another is needed as long as the other.
+        for (old, note) in notes where !needed.contains(old) && !(note.of.map(needed.contains) ?? false) && isEnded(old) { unlink(path(old)); known[old] = nil }
     }
 
     // MARK: Reading
@@ -162,9 +196,65 @@ final class Journal {
         for line in lines(number) { switch line { case .begin: if open { return true }; open = true; case .done: open = false; default: break } }
         return open
     }
-    func forget(_ number: Int) { end(); unlink(path(number)); load() }
+    func forget(_ number: Int) { end(); unlink(path(number)); known[number] = nil; load() }
     private func isEnded(_ number: Int) -> Bool { if case .end? = lines(number).last { return true }; return false }
     var unended: [Int] { numbers.filter { !isEnded($0) } }
     /// What was done, item by item.
-    func items(_ number: Int) -> [[Step]] { lines(number).compactMap { if case .done(let steps) = $0, !steps.isEmpty { return steps }; return nil } }
+    func items(_ number: Int) -> [[Step]] { Journal.items(lines(number)) }
+    private static func items(_ lines: [Line]) -> [[Step]] {
+        var all: [[Step]] = [], group: [Step]?
+        func close() { if let steps = group, !steps.isEmpty { all.append(steps) }; group = nil }
+        for line in lines {
+            switch line {
+            case .turning: close(); group = []
+            case .turned: close()
+            case .back: group = nil
+            case .done(let steps): if group != nil { group! += steps } else if !steps.isEmpty { all.append(steps) }
+            case .void(let path): all.removeAll { $0.contains { $0.place == path } }
+            default: break
+            }
+        }
+        close()
+        return all
+    }
+    private static func turned(_ lines: [Line]) -> Set<Int> {
+        var all: Set<Int> = [], open: Int?, hasSteps = false
+        for line in lines {
+            switch line {
+            case .turning(let number): if let open, hasSteps { all.insert(open) }; (open, hasSteps) = (number, false)
+            case .turned: if let open { all.insert(open) }; open = nil
+            case .back: open = nil
+            case .done(let steps): hasSteps = hasSteps || !steps.isEmpty
+            default: break
+            }
+        }
+        if let open, hasSteps { all.insert(open) }
+        return all
+    }
+    /// What was done so far with the item that is being turned around; nil if none is.
+    func half(_ number: Int) -> [Step]? {
+        var steps: [Step]?
+        for line in lines(number) {
+            switch line {
+            case .turning: steps = []
+            case .turned, .back: steps = nil
+            case .done(let more): steps? += more
+            default: break
+            }
+        }
+        return steps
+    }
+    /// What was copied by writing bytes, with what it was copied from.
+    func written(_ number: Int) -> [(path: String, twin: String, mark: Mark)] {
+        var all: [(path: String, twin: String, mark: Mark)] = [], isWritten = false, mark: Mark?
+        for line in lines(number) {
+            switch line {
+            case .begin(let plan): (isWritten, mark) = (false, plan.mark)
+            case .written: isWritten = true
+            case .done(let steps): if isWritten, let mark { for case .made(let path, _, let twin?) in steps { all.append((path, twin, mark)) } }; isWritten = false
+            default: break
+            }
+        }
+        return all
+    }
 }

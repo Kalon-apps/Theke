@@ -122,6 +122,12 @@ import Testing
         #expect(try bytes("s") == [Array(two.utf8)])
         ok(b.worker.undo())
         #expect(try bytes("s") == [Array(one.utf8)])
+        // The one that is replaced comes back as it was written.
+        mkdir(b.p("t"), 0o755); close(open(b.p("t/") + two, O_CREAT | O_WRONLY, 0o644))
+        for change in [Change.copy([b.p("s/") + one], to: b.p("t")), .move([b.p("s/") + one], to: b.p("t"))] {
+            ok(b.worker.perform(change, ask: { _ in (.replace, false) })); ok(b.worker.undo())
+            #expect(try bytes("t") == [Array(two.utf8)] && bytes("s") == [Array(one.utf8)])
+        }
     }
 
     @Test func oneAnswerForAll() {
@@ -190,6 +196,7 @@ import Testing
         b.folder.mode("in/dir/deep", 0o500)
         ok(b.worker.perform(.deleteForGood([b.p("in/dir")])))
         #expect(b.tree("in")["/dir"] == nil && b.tree("trash") == ["": "folder"])
+        #expect(b.worker.undo()?.problems == [.init(name: "dir", trouble: .gone)])
         ok(b.worker.undo())
         #expect(b.folder.text("in/a.txt") == "a", "the one before can still be undone")
     }

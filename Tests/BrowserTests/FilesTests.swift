@@ -1,6 +1,6 @@
 import AppKit
 import BrowserCore
-import FileWorker
+@testable import FileWorker
 import TestFolders
 import Testing
 @testable import Browser
@@ -160,7 +160,7 @@ import Testing
         s.home.remove("Downloads/one.jpg"); s.home.remove("Downloads/two.zip")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.question?.first == "2 items were left as they were" && s.question?.count == 3, "\(s.question ?? [])")
+        #expect(s.question?.first == "2 items could not be done" && s.question?.last == "The other one is done.", "\(s.question ?? [])")
         await s.press("return")
         #expect(s.question == nil && s.rows == ["three.jpg"])
     }
@@ -282,6 +282,100 @@ import Testing
         await s.press("G r")
         s.window.go(s.home.path + "/Downloads"); await s.settle()
         #expect(s.window.renaming == nil && s.has("Documents/plan.txt") && s.rows.count == 3)
+    }
+
+    // MARK: While something else is being done
+
+    /// Holds the worker before its first step until `go`.
+    private func held(_ s: Stage) -> () -> Void {
+        let gate = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var isFirst = true
+        s.app.changes.worker.hand.beforeChange = { _ in if isFirst { isFirst = false; gate.wait() } }
+        return { gate.signal() }
+    }
+    private func press(_ keys: String, _ s: Stage) { for key in keys.split(separator: " ") { Press.send(String(key), to: s.window) } }
+
+    @Test func aNameBeingTypedStaysWhenACopyEnds() async {
+        let s = await Stage.changing(at: "Documents")
+        s.outside.copyFiles([s.home.path + "/Downloads/one.jpg"])
+        let go = held(s)
+        press("p G r", s)
+        go()
+        #expect(await s.until { s.rows.contains("one.jpg") && !s.app.changes.isBusy })
+        await s.settle()
+        #expect(s.window.renaming != nil && s.selected == ["plan.txt"])
+        await s.press("dd return")
+        #expect(s.rows == ["Notes", "dd.txt", "one.jpg"] && !s.has(".Trash/one.jpg"), "\(s.rows)")
+    }
+    @Test func theSelectionStaysWhenACopyEnds() async {
+        let s = await Stage.changing(at: "Documents")
+        s.outside.copyFiles([s.home.path + "/Downloads/one.jpg"])
+        let go = held(s)
+        press("p G", s)
+        go()
+        #expect(await s.until { s.rows.contains("one.jpg") && !s.app.changes.isBusy })
+        await s.settle()
+        #expect(s.selected == ["plan.txt"])
+    }
+    /// The file whose name is being typed is gone: the letters are no commands.
+    @Test func lettersOfANameThatIsGone() async {
+        let s = await Stage.changing(at: "Documents")
+        s.outside.patience = 1
+        await s.press("G r")
+        s.home.remove("Documents/plan.txt")
+        s.pane.refresh(); await s.settle()
+        #expect(s.window.renaming == nil && s.selected == ["Notes"])
+        await s.press("d d")
+        #expect(s.has("Documents/Notes") && s.rows == ["Notes"])
+        try? await Task.sleep(for: .milliseconds(1100))
+        await s.press("d d")
+        #expect(s.rows.isEmpty)
+    }
+    @Test func aQuestionDoesNotTakeLettersMeantForSomethingElse() async {
+        let s = await clash()
+        s.outside.patience = 1
+        await s.press("p")
+        #expect(s.question != nil)
+        await s.press("r")
+        #expect(s.question != nil && s.home.text("Empty/one.jpg") == "mine")
+        try? await Task.sleep(for: .milliseconds(1100))
+        await s.press("r")
+        #expect(await s.until { s.home.text("Empty/one.jpg") == "1" })
+        await s.press("escape")
+    }
+    /// Another question is open, or a name is being typed: the new one waits for its turn.
+    @Test func questionsComeOneAfterTheOther() async {
+        let s = await clash()
+        let go = held(s)
+        press("p a N e", s)
+        #expect(s.question?.first == "New folder in “Empty”")
+        go()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(s.question?.first == "New folder in “Empty”" && s.window.question?.typed == "Ne")
+        await s.press("escape")
+        #expect(await s.until { s.question?.first.map { $0.hasPrefix("“one.jpg”") || $0.hasPrefix("“two.zip”") } == true })
+        await s.press("cmd+.")
+        #expect(await s.until { !s.app.changes.isBusy } && s.question == nil)
+    }
+    @Test func aPartlyDoneCopySaysSo() async {
+        let s = await Stage.changing(at: "Downloads")
+        await s.press("cmd+a y")
+        s.home.remove("Downloads/one.jpg")
+        s.window.go(s.home.path + "/Empty"); await s.settle()
+        await s.press("p")
+        #expect(s.status == "“one.jpg”: it is no longer there. 2 items are done", "\(s.status)")
+    }
+    @Test func aHiddenNewFileIsSaid() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("A .env return")
+        #expect(s.has("Documents/.env") && s.status.contains("hidden files are not shown. . shows them"), "\(s.status)")
+    }
+    @Test func aRefusedUndoSaysHowToGoOn() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G c c")
+        s.home.file("Documents/plan copy.txt", "edited")
+        await s.press("u")
+        #expect(s.status == "Copy “plan.txt” to “Documents”: “plan copy.txt”: it has changed since. u again goes on with the one before it", "\(s.status)")
     }
 
     // MARK: Crashes

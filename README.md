@@ -26,11 +26,15 @@ is switched off until you want it.
   Trash. Files can be dragged: to another folder of the same disk they move, to another disk they are copied; `⌥` copies,
   `⌘` moves.
 - **`u` undoes, `U` does it again,** also after the program was closed. If a file has changed since, undo leaves it alone
-  and says so.
+  and says so; the next `u` goes on with what came before. To take something back out of the Trash, macOS wants the
+  program to have Full Disk Access (System Settings, Privacy & Security). Without it, undo can't bring back what was
+  trashed or replaced, and the Finder can.
 - **Nothing is ever written over.** If a name is taken, it asks. What is replaced goes to the Trash.
-- A copy has its name only when it is whole. A move to another disk compares the copy with the original, byte by byte,
+- A copy has its name only when it is whole. If another program saves a file while it is being replaced, its version
+  stays and the copy is taken back. A move to another disk compares the copy with the original, byte by byte,
   before the original goes.
-- Every step is noted before it is done. After a crash or a power cut, the next start puts things in order.
+- Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
+  whether the last copies are whole.
 - Only `dD` deletes for good, and it asks every time.
 
 What it doesn't keep: special access lists (ACLs) of a file.

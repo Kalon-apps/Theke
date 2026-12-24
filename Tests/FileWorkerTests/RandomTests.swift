@@ -61,6 +61,9 @@ private struct Model: Equatable {
         return m
     }
 
+    /// The names as they are written, since "ä" in one letter and in two are the same for Swift.
+    static func spelled(_ root: String) -> Set<[UInt8]> { Set(Bench.tree(root).keys.map { Array($0.utf8) }) }
+
     /// 40 rounds of 75 changes: each one gives what the simple model says; then all are undone one by one, and all done again.
     @Test(arguments: 1...40) func anyChangesAllUndoneAllDoneAgain(round: Int) { RandomTests.go(UInt64(round), 75) { $0.p("root") } }
 
@@ -75,7 +78,7 @@ private struct Model: Equatable {
             guard access(path, F_OK) != 0 else { continue }
             if Bool.random(using: &dice) { mkdir(path, 0o755) } else { text += 1; try! Data("t\(text)".utf8).write(to: URL(fileURLWithPath: path)) }
         }
-        var model = read(root), states = [model]
+        var model = read(root), states = [model], spellings = [spelled(root)]
         for number in 1...changes {
             let all = model.items.keys.sorted(), folders = [""] + all.filter { model.isFolder($0) }
             let paths = Array(Set((0..<Int.random(in: 1...3, using: &dice)).compactMap { _ in all.randomElement(using: &dice) })).sorted()
@@ -90,7 +93,7 @@ private struct Model: Equatable {
                 for p in paths where model.has(p) && model.isFolder(folder) { model.bring(p, folder, isCopy: true) { answer($0, &m) } }
             case 3..<7 where !paths.isEmpty:
                 change = .move(paths.map { root + $0 }, to: root + folder)
-                for p in paths where model.has(p) { model.bring(p, folder, isCopy: false) { answer($0, &m) } }
+                for p in paths where model.has(p) && !paths.contains(where: { p.hasPrefix($0 + "/") }) { model.bring(p, folder, isCopy: false) { answer($0, &m) } }
             case 7 where paths.count > 0 && all.count > 8:
                 change = .trash(paths.map { root + $0 })
                 for p in paths { model.remove(p) }
@@ -109,13 +112,13 @@ private struct Model: Equatable {
                 Issue.record(Comment(rawValue: "round \(seed), change \(number), \(change) \(answers.prefix(5)): \(outcome.problems) \(wrong)".replacingOccurrences(of: root, with: "")))
                 return
             }
-            if b.worker.journal.undo.count > states.count - 1 { states.append(model) } else if now != before { Issue.record("a change without a note"); return }
+            if b.worker.journal.undo.count > states.count - 1 { states.append(model); spellings.append(spelled(root)) } else if now != before { Issue.record("a change without a note"); return }
         }
         let last = states.count - 1
         guard last > 20 else { Issue.record("only \(last) changes"); return }
         for n in stride(from: last - 1, through: 0, by: -1) {
             let o = b.worker.undo()
-            guard o?.problems == [], read(root) == states[n] else {
+            guard o?.problems == [], read(root) == states[n], spelled(root) == spellings[n] else {
                 if ProcessInfo.processInfo.environment["SHOW"] != nil { let j = b.worker.journal; print("SHOW", (j.undo + j.redo).last ?? 0, j.items(o?.count == 0 ? j.undo.last! : j.redo.last!).map { "\($0)" }.joined(separator: "\nSHOW ").replacingOccurrences(of: root, with: "")) }
                 Issue.record("round \(seed), undo \(n + 1): \(String(describing: o))"); return }
         }

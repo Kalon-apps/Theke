@@ -11,6 +11,10 @@ public enum Trouble: Error, Equatable, Sendable {
     case changedMeanwhile
     /// Undo found something else than it left there.
     case changedSince
+    /// Moved to another disk, but the original was saved anew at the last moment, so both are kept.
+    case originalStays
+    /// Deleted for good.
+    case gone
     /// The copy on the other disk is not the same as the original.
     case differs
     /// Tags or other marks would be lost on the other disk.
@@ -58,6 +62,8 @@ public enum Trouble: Error, Equatable, Sendable {
         case .changedMeanwhile: return "it was changed while it was being copied"
         case .changedSince: return "it has changed since"
         case .differs: return "the copy is not the same as the original, which stays where it is"
+        case .originalStays: return "it was copied, but the original has been changed meanwhile and stays too"
+        case .gone: return "what was deleted for good can't come back"
         case .losesMarks: return "the other disk can't keep its tags or other marks; copy it instead"
         case .special(let name): return "“\(name)” is no file that can be copied"
         case .badName: return "this can't be a name"

@@ -14,6 +14,8 @@ import FileWorker
     func copyFiles(_ paths: [String]) { clipboard = paths; notes.append("copy files " + paths.joined(separator: " ")) }
     func openTerminal(_ folder: String, _ settings: Settings, failed: @escaping @MainActor (String) -> Void) { notes.append("terminal " + folder) }
     func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { notes.append("menu " + menu.items.map(\.title).joined(separator: ",")) }
+    /// How long, in seconds, letters are dropped after a question has come up by itself. Tests press at once.
+    var patience = 0.0
     /// Tests give their own; without one nothing can be changed.
     var trash: TrashCan = NoTrash()
     var mayTouch: @Sendable (String) -> Bool = { _ in false }
@@ -41,6 +43,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
     override init() {
         super.init()
         trash = MacTrash()
+        patience = 0.5
         mayTouch = { Worker.belongsToUser($0) }
     }
     override var clipboardState: Int { NSPasteboard.general.changeCount }

@@ -6,6 +6,8 @@ public struct Facts: Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case file, folder, link, special }
     public let kind: Kind
     public let size: Int64
+    /// What it takes on the disk. Less than its size if it has holes.
+    let room: Int64
     /// In nanoseconds since 1970.
     public let modified: Int64
     let number: UInt64
@@ -23,6 +25,7 @@ public struct Facts: Equatable, Sendable {
         default: kind = .special
         }
         size = Int64(s.st_size)
+        room = s.st_flags & UInt32(UF_COMPRESSED) != 0 ? size : min(size, Int64(s.st_blocks) * 512)
         modified = Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec)
         (number, device, flags, mode) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777)
         (created, changed) = (s.st_birthtimespec, s.st_mtimespec)
@@ -157,13 +160,29 @@ final class Hand: @unchecked Sendable {
     }
     private func succeed(_ result: Int32) throws { if result != 0 { throw Trouble(errno) } }
 
+    /// The owner of a folder that can only be read may still move it. For that moment it can be written to.
+    private func loosening(_ items: [(Folder, String)], _ goals: [(Folder, String)], _ work: () -> Int32) -> Int32 {
+        if work() == 0 { return 0 }
+        guard errno == EACCES else { return -1 }
+        var loose: [(Int, mode_t)] = []
+        for (i, item) in items.enumerated() {
+            guard let facts = try? item.0.facts(item.1), facts.kind == .folder, facts.mode & 0o200 == 0, fchmodat(item.0.descriptor, item.1, mode_t(facts.mode) | 0o700, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+            loose.append((i, mode_t(facts.mode)))
+        }
+        guard !loose.isEmpty else { errno = EACCES; return -1 }
+        let result = work(), number = errno
+        for (i, mode) in loose { let now = result == 0 ? goals[i] : items[i]; fchmodat(now.0.descriptor, now.1, mode, AT_SYMLINK_NOFOLLOW) }
+        errno = number
+        return result
+    }
+
     // MARK: Renaming
 
     /// Moves an item on the same disk. If the name is taken, nothing happens and it says so.
     func relocate(_ from: Folder, _ name: String, to: Folder, _ new: String) throws {
         try check(from, name, "rename")
         try check(to, new, "rename")
-        if renameatx_np(from.descriptor, name, to.descriptor, new, UInt32(RENAME_EXCL)) == 0 { return }
+        if loosening([(from, name)], [(to, new)], { renameatx_np(from.descriptor, name, to.descriptor, new, UInt32(RENAME_EXCL)) }) == 0 { return }
         let number = errno
         switch number {
         case ENOTSUP, EINVAL, EEXIST:
@@ -198,7 +217,7 @@ final class Hand: @unchecked Sendable {
     func swap(_ a: Folder, _ name: String, with b: Folder, _ other: String) throws {
         try check(a, name, "swap")
         try check(b, other, "swap")
-        guard renameatx_np(a.descriptor, name, b.descriptor, other, UInt32(RENAME_SWAP)) != 0 else { return }
+        guard loosening([(a, name), (b, other)], [(b, other), (a, name)], { renameatx_np(a.descriptor, name, b.descriptor, other, UInt32(RENAME_SWAP)) }) != 0 else { return }
         if errno == ENOTSUP || errno == EINVAL { throw Trouble.cannotReplace }
         throw Trouble(errno)
     }
@@ -224,6 +243,11 @@ final class Hand: @unchecked Sendable {
         try succeed(setattrlistat(folder.descriptor, name, &list, &value, 4, UInt32(FSOPT_NOFOLLOW)))
     }
 
+    func setMode(_ name: String, in folder: Folder, _ mode: UInt16) throws {
+        try check(folder, name, "mode")
+        try succeed(fchmodat(folder.descriptor, name, mode_t(mode), AT_SYMLINK_NOFOLLOW))
+    }
+
     // MARK: Removing for good
 
     func removeEmpty(_ name: String, in folder: Folder) throws {
@@ -232,7 +256,8 @@ final class Hand: @unchecked Sendable {
     }
     /// Removes an item with everything in it. `force` is for our own half-made copies, which may hold locked files.
     /// It never goes on to another disk that is mounted inside.
-    func remove(_ name: String, in folder: Folder, force: Bool = false) throws {
+    /// `each` is called after every item and can end it there.
+    func remove(_ name: String, in folder: Folder, force: Bool = false, each: () throws -> Void = {}) throws {
         guard let facts = try folder.facts(name) else { throw Trouble.notThere }
         if facts.isLocked { if force { try? setFlags(name, in: folder, facts.flags & ~Facts.locks) } else { throw Trouble.locked } }
         if facts.kind == .folder {
@@ -240,9 +265,10 @@ final class Hand: @unchecked Sendable {
             if force, facts.mode & 0o700 != 0o700 { try check(folder, name, "mode"); fchmodat(folder.descriptor, name, 0o700, AT_SYMLINK_NOFOLLOW) }
             let inside = try Folder(name, in: folder)
             // Some go by themselves, as the "._" files of other systems.
-            for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force) }
+            for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force, each: each) }
         }
         try check(folder, name, "remove")
         try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
+        try each()
     }
 }

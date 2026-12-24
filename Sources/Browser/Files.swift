@@ -43,18 +43,24 @@ extension BrowserController {
         case .delete_for_good:
             guard let paths = chosen() else { return }
             ask(.init(title: "Delete \(what(paths)) for good?", lines: [("", "This can't be undone.")], answers: [
-                .init(title: "Cancel", key: "escape") { [weak self] in self?.dropQuestion() },
-                .init(title: "Delete", key: "d") { [weak self] in self?.dropQuestion(); self?.start(.deleteForGood(paths)) },
+                .init(title: "Cancel", key: "escape") { _ in },
+                .init(title: "Delete", key: "d") { [weak self] _ in self?.start(.deleteForGood(paths)) },
             ]))
         case .rename: if chosen() != nil, let row = pane.shown.cursor { beginRenaming(row) }
         case .new_folder: askName("New folder in “\(pane.title)”") { .newFolder(in: $0, name: $1) }
         case .new_file: askName("New file in “\(pane.title)”") { .newFile(in: $0, name: $1) }
         case .undo, .redo:
             guard mayChange() else { return }
+            let acts = acts
             changes.turn(command == .redo, in: self) { [weak self] outcome in
                 guard let self else { return }
                 guard let outcome else { return say(command == .redo ? "There is nothing to do again" : "There is nothing to undo") }
-                finished(outcome, command == .redo ? "Done again: " : "Undone: ")
+                // One that can't be undone doesn't stand in the way of those before it.
+                if outcome.count == 0, !outcome.isStopped, let problem = outcome.problems.first {
+                    let key = app.keyMap.keys(for: command).first.map { ". \($0.map(\.symbols).joined(separator: " ")) again goes on with the one \(command == .redo ? "after" : "before") it" } ?? ""
+                    return say("\(outcome.title): " + (problem.name.isEmpty ? "" : "“\(problem.name)”: ") + problem.trouble.reason + key)
+                }
+                finished(outcome, command == .redo ? "Done again: " : "Undone: ", isAlone: acts == self.acts)
             }
         case .stop_change: if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
         default: break
@@ -64,78 +70,96 @@ extension BrowserController {
     private func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
     func start(_ change: Change, then: @escaping (Outcome) -> Void = { _ in }) {
+        let acts = acts
         changes.start(change, in: self) { [weak self] outcome in
             then(outcome)
-            self?.finished(outcome, "")
+            guard let self else { return }
+            finished(outcome, "", isAlone: acts == self.acts)
+            if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
+            // Made, but not to be seen.
+            let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n): n; default: nil }
+            if let name, name.hasPrefix("."), outcome.count == 1, !look.settings.showHidden { say("“\(name)” is there, but hidden files are not shown. \(app.keyMap.keys(for: .toggle_hidden).first?.map(\.symbols).joined(separator: " ") ?? "The View menu") shows them") }
         }
     }
 
-    /// Selects what is new here and says in one line what was done, or in a list what wasn't.
-    private func finished(_ outcome: Outcome, _ before: String) {
+    /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
+    private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool) {
         app.windows.forEach { $0.pane.refresh() }
-        pane.refresh(selecting: outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name))
+        if isAlone { pane.refresh(selecting: outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name)) }
         showStatus()
-        let name = outcome.problems.first.map { $0.name.isEmpty ? "" : "“\($0.name)”: " } ?? ""
+        let done = outcome.count == 0 ? "" : outcome.count == 1 ? "1 item is done" : "\(Wording.grouped(outcome.count)) items are done"
         if outcome.problems.count > 1 {
             let shown = outcome.problems.prefix(8).map { (name: "", text: "“\($0.name)”: \($0.trouble.reason)") }
             let more = outcome.problems.count - shown.count
-            return ask(.init(title: "\(Wording.grouped(outcome.problems.count)) items were left as they were", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []),
-                             answers: [.init(title: "OK", key: "escape") { [weak self] in self?.dropQuestion() }]))
+            return ask(.init(title: "\(Wording.grouped(outcome.problems.count)) items could not be done", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]),
+                             answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false)
         }
-        if let problem = outcome.problems.first { return say("Not done. " + name + problem.trouble.reason) }
-        if outcome.isStopped { return say("Stopped. \(Wording.count(outcome.count, "item")) done, the others are as they were") }
+        if let problem = outcome.problems.first {
+            let what = problem.name.isEmpty ? problem.trouble.reason : "“\(problem.name)”: \(problem.trouble.reason)"
+            if problem.trouble == .restStays || problem.trouble == .originalStays { return say(what) }
+            return say((outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)"))
+        }
+        if outcome.isStopped { return say("Stopped. " + (done.isEmpty ? "Everything is as it was" : "\(done), the others are as they were")) }
         if outcome.count == 0 { return say("Nothing was changed") }
-        if outcome.skipped > 0 { return say("\(Wording.count(outcome.count, "item")) done, \(Wording.grouped(outcome.skipped)) left out") }
+        if outcome.skipped > 0 { return say("\(done), \(Wording.grouped(outcome.skipped)) left out") }
         say(before.isEmpty ? Worker.doneTitle(outcome.title) : before + outcome.title)
     }
 
     // MARK: Questions
 
-    func ask(_ content: QuestionView.Content) {
-        question?.cancel()
+    /// Asked by the user, it comes at once. What comes by itself waits until nothing is being typed, and doesn't take the next letters for an answer.
+    func ask(_ content: QuestionView.Content, isAsked: Bool = true) {
+        guard question == nil, isAsked || renaming == nil else { waiting.append(content); return }
         let view = QuestionView(look, content)
+        view.onAnswer = { [weak self, unowned view] answer in
+            self?.takeAwayQuestion()
+            answer.action(view)
+            self?.askNext()
+        }
         view.frame = root.bounds
         root.addSubview(view)
         question = view
         view.takeKeys()
+        if !isAsked { ignoreLetters() }
     }
-    /// Takes the question away without an answer, as the Escape key does.
-    func dropQuestion() {
-        guard let view = question else { return }
+    private func takeAwayQuestion() {
+        question?.removeFromSuperview()
         question = nil
-        view.removeFromSuperview()
         window.makeFirstResponder(nil)
-        view.cancel()
+    }
+    func askNext() {
+        guard question == nil, renaming == nil, !waiting.isEmpty else { return }
+        ask(waiting.removeFirst(), isAsked: false)
+    }
+    /// Gives every question the answer of the Escape key.
+    func dropQuestions(onlyOfChange: Bool = false) {
+        let all = waiting.filter { $0.isOfChange || !onlyOfChange }
+        waiting.removeAll { $0.isOfChange || !onlyOfChange }
+        if let view = question, view.content.isOfChange || !onlyOfChange {
+            takeAwayQuestion()
+            view.content.cancel(view)
+        }
+        all.forEach { $0.cancel(nil) }
+        askNext()
     }
 
     private func askName(_ title: String, _ change: @escaping (_ folder: String, _ name: String) -> Change) {
         guard mayChange() else { return }
         let folder = pane.folder
         ask(.init(title: title, answers: [
-            .init(title: "Make", key: "return") { [weak self] in
-                guard let self, let view = question else { return }
+            .init(title: "Make", key: "return", check: { [weak self] view in
                 let name = view.typed
-                if let trouble = Names.check(name) { return view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
-                if pane.model.row(named: name) != nil { return view.complaint = "There is already “\(name)” here" }
-                dropQuestion()
-                start(change(folder, name))
-            },
-            .init(title: "Cancel", key: "escape") { [weak self] in self?.dropQuestion() },
+                if let trouble = Names.check(name) { view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
+                else if self?.pane.model.row(named: name) != nil { view.complaint = "There is already “\(name)” here" }
+                return view.complaint == nil
+            }) { [weak self] view in if let view { self?.start(change(folder, view.typed)) } },
+            .init(title: "Cancel", key: "escape") { _ in },
         ], field: ("", "Name")))
     }
 
     /// The name is taken. `answer` is called once, also when the window closes.
     func ask(_ conflict: Conflict, answer: @escaping (Conflict.Answer, Bool) -> Void) {
-        var isAnswered = false
-        func give(_ a: Conflict.Answer) -> () -> Void {
-            { [weak self] in
-                guard !isAnswered else { return }
-                isAnswered = true
-                let forAll = self?.question?.isForAll ?? false
-                self?.dropQuestion()
-                answer(a, forAll)
-            }
-        }
+        func give(_ a: Conflict.Answer) -> (QuestionView?) -> Void { { answer(a, $0?.isForAll ?? false) } }
         func about(_ f: Facts) -> String {
             let w = look.settings.wording, date = w.date(UInt32(clamping: f.modified / 1_000_000_000), now: Int(Date().timeIntervalSince1970))
             return (f.kind == .file ? w.size(f.size) + ", " : f.kind == .folder ? "Folder, " : "Link, ") + "changed " + date
@@ -149,7 +173,7 @@ extension BrowserController {
         ask(.init(title: "“\(Paths.name(conflict.target))” is already in “\(folder)”", lines: [
             ("New", about(conflict.sourceFacts) + (isSame ? "" : isNewer ? " (newer)" : " (older)")), ("Here", about(conflict.targetFacts)),
             ("", conflict.canReplace ? "What is replaced goes to the Trash." : "It can't be replaced safely, so only these are offered."),
-        ], answers: answers, forAll: true))
+        ], answers: answers, forAll: true, isOfChange: true), isAsked: false)
     }
 
     // MARK: Renaming in its place
@@ -176,11 +200,17 @@ extension BrowserController {
         renaming = nil
         field.close()
         window.makeFirstResponder(nil)
+        // After what the end of the renaming brings with it.
+        DispatchQueue.main.async { [weak self] in self?.askNext() }
     }
     /// The rows may have moved.
     func placeNameField() {
         guard let (field, _, path) = renaming else { return }
-        guard let view = active, field.superview === view, let row = view.model.selectedRows.first(where: { pane.path($0) == path }) ?? view.model.cursor.flatMap({ pane.path($0) == path ? $0 : nil }) else { return endRenaming() }
+        guard let view = active, field.superview === view, let row = view.model.selectedRows.first(where: { pane.path($0) == path }) ?? view.model.cursor.flatMap({ pane.path($0) == path ? $0 : nil }) else {
+            // The rest of what is being typed must not become commands.
+            ignoreLetters()
+            return endRenaming()
+        }
         field.frame = view.nameRect(row)
     }
 

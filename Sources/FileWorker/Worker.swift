@@ -83,9 +83,12 @@ public final class Worker: @unchecked Sendable {
             var answers = Answers(ask)
             switch change {
             case .copy(let paths, let folder): try self.bring(paths, folder, isCopy: true, &answers, &outcome)
-            case .move(let paths, let folder): try self.bring(paths, folder, isCopy: false, &answers, &outcome)
-            case .trash(let paths): try self.each(paths, &outcome) { path in try self.trash(path); return nil }
-            case .deleteForGood(let paths): try self.each(paths, &outcome) { path in try self.delete(path); return nil }
+            case .move(let paths, let folder): try self.bring(Worker.roots(paths), folder, isCopy: false, &answers, &outcome)
+            case .trash(let paths): try self.each(Worker.roots(paths), &outcome) { path in try self.trash(path); return nil }
+            case .deleteForGood(let paths):
+                let paths = Worker.roots(paths)
+                for path in paths { let (parent, name) = Worker.split(path); if let folder = try? Folder(parent) { try? self.hand.walk(folder, name) { _, _ in self.course.total += 1 } } }
+                try self.each(paths, &outcome) { path in try self.delete(path); return nil }
             case .rename(let path, let name): try self.each([path], &outcome) { path in
                 if let trouble = Names.check(name) { throw trouble }
                 let target = (path as NSString).deletingLastPathComponent
@@ -108,22 +111,47 @@ public final class Worker: @unchecked Sendable {
     public func undo(goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome? { turnAround(.undo, goOn, tell) }
     public func redo(goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome? { turnAround(.redo, goOn, tell) }
 
-    /// Sorts out what a crash has left. Returns the titles of the changes that were interrupted. Called once at the start.
-    public func recover() -> [String] {
+    /// A change that was interrupted.
+    public struct Interrupted: Equatable, Sendable {
+        public var title: String
+        /// Copies that were not whole. They are gone again, and what they were copied from is there.
+        public var damaged: [String] = []
+    }
+    /// Sorts out what a crash has left. Called once at the start.
+    public func recover() -> [Interrupted] {
         guard journal.exists else { return [] }
         return (try? withLock {
             journal.unended.compactMap { number in
                 guard (try? journal.goOn(number)) != nil else { return nil }
                 defer { journal.end() }
-                let lines = journal.lines(number), title = journal.note(number)?.title
+                guard let title = journal.note(number)?.title else { journal.forget(number); return nil }
+                var damaged: [String] = []
                 do {
-                    try sortOut(lines)
+                    try sortOut(journal.lines(number))
+                    try turnBack(number)
+                    damaged = try takeAwayDamaged(number)
+                    guard cleanWorkFolders() else { return nil }
                     try journal.add(.end)
                 } catch { return nil }   // The disk is away. The next start tries again.
                 if journal.items(number).isEmpty { journal.forget(number) }
-                return title
+                return Interrupted(title: title, damaged: damaged)
             }
         }) ?? []
+    }
+    /// The end was not noted, so the disks may not have got everything that was written.
+    private func takeAwayDamaged(_ number: Int) throws -> [String] {
+        var names: [String] = []
+        for (path, twin, mark) in journal.written(number) {
+            let (a, name) = Worker.split(path), (b, other) = Worker.split(twin)
+            guard let copy = try? Folder(a), let original = try? Folder(b), mark.fits(original.facts(orNil: other)), let state = try? hand.isCutShort(copy, name, original, other), state.isCut else { continue }
+            do { try trash(path) } catch Trouble.noTrash {
+                guard !state.isMore else { continue }
+                try delete(path)
+            }
+            try journal.add(.void(path))
+            names.append(name)
+        }
+        return names
     }
 
     // MARK: One change
@@ -146,9 +174,10 @@ public final class Worker: @unchecked Sendable {
                 defer { journal.end() }
                 do { try work(&outcome) } catch Trouble.stopped { outcome.isStopped = true } catch let trouble as Trouble { outcome.problems.append(.init(name: "", trouble: trouble)) }
                 guard cleanWorkFolders(), !journal.isOpen(number) else { return }
+                if course.hasWritten { outcome.results.first.map { _ = sync_volume_np($0, SYNC_VOLUME_WAIT | SYNC_VOLUME_FULLSYNC) } }
                 try journal.add(.end)
                 // Where nothing was done, there is nothing to undo either.
-                if journal.items(number).isEmpty { journal.forget(number) } else { journal.tidy() }
+                if journal.items(number).isEmpty { journal.forget(number) } else { journal.load(); journal.tidy() }
             }
         } catch let trouble as Trouble { outcome.problems.append(.init(name: "", trouble: trouble)) } catch { outcome.problems.append(.init(name: "", trouble: .other(EIO))) }
         return outcome
@@ -186,6 +215,15 @@ public final class Worker: @unchecked Sendable {
         for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
         return title
     }
+    /// Without what goes along anyway, because the folder it is in is there too.
+    static func roots(_ paths: [String]) -> [String] {
+        let all = Set(paths)
+        return paths.filter { path in
+            var up = (path as NSString).deletingLastPathComponent
+            while up.count > 1 { if all.contains(up) { return false }; up = (up as NSString).deletingLastPathComponent }
+            return true
+        }
+    }
     static func name(_ path: String) -> String { (path as NSString).lastPathComponent }
     static func join(_ folder: String, _ name: String) -> String { folder == "/" ? "/" + name : folder + "/" + name }
     static func split(_ path: String) -> (folder: String, name: String) { ((path as NSString).deletingLastPathComponent, name(path)) }
@@ -215,12 +253,13 @@ public final class Worker: @unchecked Sendable {
     private func measure(_ paths: [String], _ target: Folder, isCopy: Bool) throws {
         guard let device = target.facts?.device else { return }
         var room: Int64 = 0
+        let hasHoles = target.can(0, VOL_CAP_FMT_SPARSE_FILES)
         for path in paths {
             let (parent, name) = Worker.split(path)
             guard let folder = try? Folder(parent), let facts = try? folder.facts(name), isCopy || facts.device != device else { continue }
             try? hand.walk(folder, name) { _, facts in
                 let size = (facts.kind == .file ? facts.size : 0) + 1
-                if facts.device != device { room += size }
+                if facts.device != device { room += facts.kind == .file && hasHoles ? facts.room + 1 : size }
                 course.total += facts.device != device && !isCopy ? size * 2 : size
                 guard course.goOn() else { throw Trouble.stopped }
             }
@@ -253,6 +292,8 @@ public final class Worker: @unchecked Sendable {
                     case .replace:
                         guard conflict.canReplace else { throw Trouble.cannotReplace }
                         old = taken
+                        // As the old one is spelled (ä in one letter or two, upper or lower case), so that undo gives that back.
+                        goal = target.stored(name)
                     case .merge:
                         guard conflict.canMerge else { throw Trouble.taken }
                         return try merge(source, name, into: Folder(name, in: target), isCopy: isCopy, &answers, &outcome)
@@ -325,15 +366,21 @@ public final class Worker: @unchecked Sendable {
         var plan = Plan(kind: .move, source: source.path(name), target: target.path(new), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume)
         guard old != nil else {
             if name.utf8.elementsEqual(new.utf8), source.facts?.isSameItem(as: target.facts!) == true { return goal }
-            try item(plan) { _ in try hand.relocate(source, name, to: target, new) }
+            try item(plan) { reached in
+                try hand.relocate(source, name, to: target, new)
+                if let now = try target.facts(new) { reached.placing = (Mark(now), 0) }
+            }
             return goal
         }
         let work = try workFolder(in: target)
         plan.work = work.path(new)
         try item(plan) { reached in
             try hand.relocate(source, name, to: work, new)
-            try journal.add(.placing(plan.mark, print: 0))
-            reached.placing = (plan.mark, 0)
+            // It may have been saved anew at the last moment.
+            let mark = try work.facts(new).map(Mark.init) ?? plan.mark
+            try journal.add(.placing(mark, print: 0))
+            reached.placing = (mark, 0)
+            guard try plan.old!.fits(target.facts(new)) else { throw Trouble.changedMeanwhile }
             try hand.swap(work, new, with: target, new)
         }
         return goal
@@ -355,6 +402,7 @@ public final class Worker: @unchecked Sendable {
         let work = try workFolder(in: target)
         let plan = Plan(kind: kind, source: source.path(name), target: target.path(new), work: work.path(new), leaving: leaving?.path(name), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume)
         course.isCareful = isMove
+        clean(in: source.path(name))
         try item(plan) { reached in
             try hand.copy(source, name, to: work, new, course)
             // A locked item can't be put into its place, so its copy isn't locked.
@@ -363,13 +411,17 @@ public final class Worker: @unchecked Sendable {
                 try hand.compare(source, name, work, new, course)
                 guard try hand.fingerprint(source, name) == before else { throw Trouble.changedMeanwhile }
             }
+            if course.hasWritten { try journal.add(.written) }
             let ready = (mark: Mark(try work.facts(new)!), print: try hand.fingerprint(work, new))
             try journal.add(.placing(ready.mark, print: ready.print))
             reached.placing = ready
-            if old != nil { try hand.swap(work, new, with: target, new) } else { try hand.relocate(work, new, to: target, new) }
+            if let old = plan.old {
+                guard try old.fits(target.facts(new)) else { throw Trouble.changedMeanwhile }
+                try hand.swap(work, new, with: target, new)
+            } else { try hand.relocate(work, new, to: target, new) }
             guard isMove, let leaving else { return }
             try hand.relocate(source, name, to: leaving, name)
-            guard try hand.fingerprint(leaving, name) == before else { throw Trouble.changedMeanwhile }
+            guard try hand.fingerprint(leaving, name) == before else { throw Trouble.originalStays }
             // Also when the power fails now, the copy is on its disk.
             try hand.writeOut(target)
             try journal.add(.removing)
@@ -378,19 +430,20 @@ public final class Worker: @unchecked Sendable {
         return goal
     }
 
-    /// `placed` is told where it is in the Trash.
-    private func trash(_ path: String, placed: (String) -> Void = { _ in }) throws {
+    private func trash(_ path: String) throws {
         let (parent, given) = Worker.split(path)
         let source = try Folder(parent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         if facts.isLocked { throw Trouble.locked }
+        clean(in: source.path(name))
         try hand.check(source, name, "trash")
         let mark = Mark(facts), full = source.path(name)
         try journal.add(.begin(Plan(kind: .trash, source: full, mark: mark, sourceDisk: source.volume)))
         do {
-            let place = try putInTrash(full)
-            try journal.add(.done([.trashed(full, to: place, mark)]))
-            placed(place)
+            let place = try putInTrash(full), (there, new) = Worker.split(place)
+            // What was saved at the last moment is in the Trash now.
+            let now = (try? Folder(there))?.facts(orNil: new).map(Mark.init) ?? mark
+            try journal.add(.done([.trashed(full, to: place, now)]))
         } catch let trouble as Trouble {
             if try source.facts(name) != nil { try journal.add(.done([])) } else { try journal.add(.done([.trashed(full, to: nil, mark)])) }
             throw trouble
@@ -399,19 +452,32 @@ public final class Worker: @unchecked Sendable {
 
     private func putInTrash(_ path: String) throws -> String {
         hand.beforeChange?("trash")
-        do { return try trashCan.put(path) } catch let trouble as Trouble { throw trouble } catch { throw Trouble.noTrash }
+        do { return try trashCan.put(path) } catch Trouble.noPermission {
+            // A folder that can only be read, as in `Hand.loosening`.
+            let (parent, name) = Worker.split(path), folder = try Folder(parent)
+            guard let facts = try folder.facts(name), facts.kind == .folder, facts.mode & 0o200 == 0, (try? hand.setMode(name, in: folder, facts.mode | 0o700)) != nil else { throw Trouble.noPermission }
+            do {
+                let place = try trashCan.put(path)
+                let (there, new) = Worker.split(place)
+                if let there = try? Folder(there) { try? hand.setMode(new, in: there, facts.mode) }
+                return place
+            } catch { try? hand.setMode(name, in: folder, facts.mode); throw error }
+        } catch let trouble as Trouble { throw trouble } catch { throw Trouble.noTrash }
     }
 
-    private func delete(_ path: String) throws {
+    /// `twin`: another item that was compared and is the same.
+    private func delete(_ path: String, twin: String? = nil) throws {
         let (parent, given) = Worker.split(path)
         let source = try Folder(parent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         try hand.walk(source, name) { _, f in if f.isLocked { throw Trouble.locked } }
         course.name = name
+        clean(in: source.path(name))
         let work = try workFolder(in: source)
         // Out of sight in one step, so that nobody meets half a folder.
-        try item(Plan(kind: .remove, source: source.path(name), leaving: work.path(name), mark: Mark(facts), sourceDisk: source.volume)) { reached in
+        try item(Plan(kind: .remove, source: source.path(name), target: twin ?? "", leaving: work.path(name), mark: Mark(facts), sourceDisk: source.volume)) { reached in
             try hand.relocate(source, name, to: work, name)
+            guard try Mark(facts).fits(work.facts(name)) else { throw Trouble.changedMeanwhile }
             try journal.add(.removing)
             reached.isRemoving = true
         }
@@ -437,11 +503,15 @@ public final class Worker: @unchecked Sendable {
         func target() throws -> (Folder, String)? { plan.target.isEmpty ? nil : try open(plan.target, plan.targetDisk) }
         func work() throws -> (Folder, String)? { try open(plan.work, plan.targetDisk) }
         func leaving() throws -> (Folder, String)? { try open(plan.leaving, plan.sourceDisk) }
-        /// Back to where it came from.
-        func goBack(_ from: (Folder, String)) throws {
-            guard let source = try source() else { throw Trouble.notThere }
-            try hand.relocate(from.0, from.1, to: source.0, source.1)
+        /// Out of the hidden folder: to its place, or if that is taken by now, beside it.
+        func show(_ from: (Folder, String), at place: (Folder, String)?) throws {
+            guard let place else { throw Trouble.notThere }
+            do { try hand.relocate(from.0, from.1, to: place.0, place.1) } catch Trouble.taken {
+                try hand.relocate(from.0, from.1, to: place.0, try Names.free(place.1, in: place.0, isFolder: facts(from)?.kind == .folder, isCopy: false))
+            }
         }
+        /// Back to where it came from.
+        func goBack(_ from: (Folder, String)) throws { try show(from, at: try source()) }
 
         switch plan.kind {
         case .trash:
@@ -449,23 +519,25 @@ public final class Worker: @unchecked Sendable {
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try source()) : nil, plan.mark)]
 
         case .remove:
-            guard let leaving = try leaving(), plan.mark.fits(try facts(leaving)) || reached.isRemoving else { return [] }
+            guard let leaving = try leaving(), try facts(leaving) != nil || reached.isRemoving else { return [] }
             if reached.isRemoving {
-                do { if try facts(leaving) != nil { try hand.remove(leaving.1, in: leaving.0, force: true) } } catch let trouble as Trouble {
-                    // What can't be deleted shows itself again.
+                do { if try facts(leaving) != nil { try hand.remove(leaving.1, in: leaving.0, force: true) { try course.add(1) } } } catch let trouble as Trouble {
+                    // What can't be deleted, or was not when it was stopped, shows itself again.
                     try goBack(leaving)
                     late = trouble
                     return []
                 }
-                return [.removed(plan.source, twin: nil)]
+                return [.removed(plan.source, twin: plan.target.isEmpty ? nil : plan.target)]
             }
             try goBack(leaving)
             return []
 
         case .move where plan.old == nil:
-            guard plan.mark.fits(try facts(target())) else { return [] }
-            let isGone = try !plan.mark.fits(facts(source())), isRenamed = try isGone || isRenamedCase(plan)
-            return isRenamed ? [.moved(plan.source, plan.target, plan.mark)] : []
+            // It may have been saved anew just before it was moved.
+            let mark = reached.placing?.mark ?? plan.mark
+            guard mark.fits(try facts(target())) || reached.placing != nil else { return [] }
+            let isGone = try !mark.fits(facts(source())), isRenamed = try isGone || isRenamedCase(plan)
+            return isRenamed ? [.moved(plan.source, plan.target, mark)] : []
 
         case .move, .copy, .cross:
             var steps: [Step] = []
@@ -480,9 +552,8 @@ public final class Worker: @unchecked Sendable {
             guard isPlaced, let placing = reached.placing else {
                 // Not in its place, or no longer: back with it.
                 if let work = try work(), let there = try facts(work) {
-                    if plan.kind == .move {
-                        if plan.mark.fits(there) { try goBack(work) }
-                    } else if reached.placing.map({ $0.mark.fits(there) }) ?? true { try hand.remove(work.1, in: work.0, force: true) }
+                    let isOurs = reached.placing.map { $0.mark.fits(there) } ?? true
+                    if !isOurs { try show(work, at: try target()) } else if plan.kind == .move { try goBack(work) } else { try hand.remove(work.1, in: work.0, force: true) }
                 }
                 // The original is never removed when the copy can't be seen.
                 if plan.kind == .cross, let leaving = try leaving(), try facts(leaving) != nil { try goBack(leaving) }
@@ -490,23 +561,26 @@ public final class Worker: @unchecked Sendable {
             }
             guard let target = try target() else { throw Trouble.notThere }
             if let old = plan.old, let work = try work() {
-                if old.fits(try facts(work)) {
-                    do { steps.append(.trashed(plan.target, to: try putInTrash(work.0.path(work.1)), old)) } catch let trouble as Trouble {
+                if let there = try facts(work) {
+                    do {
+                        // Newer than what the user was asked about: it must not go, unless the original is on its way already.
+                        if !old.fits(there), try placing.mark.fits(facts(target)), try facts(leaving()) == nil, !reached.isRemoving { throw Trouble.changedMeanwhile }
+                        steps.append(.trashed(plan.target, to: try putInTrash(work.0.path(work.1)), Mark(there)))
+                    } catch let trouble as Trouble {
                         // No Trash for the old one: everything back as it was.
                         guard try facts(work) != nil else { throw trouble }
-                        if plan.kind == .move { guard try facts(source()) == nil else { throw trouble } }
                         try hand.swap(work.0, work.1, with: target.0, target.1)
                         if plan.kind == .move { try goBack(work) } else { try hand.remove(work.1, in: work.0, force: true) }
-                        if isAfterCrash { return [] }
-                        throw trouble
+                        if !isAfterCrash { late = trouble }
+                        return []
                     }
                 } else { steps.append(.trashed(plan.target, to: locate(old, near: target), old)) }
             }
-            if plan.kind == .move { return steps + [.moved(plan.source, plan.target, plan.mark)] }
+            if plan.kind == .move { return steps + [.moved(plan.source, plan.target, placing.mark)] }
             steps.append(.made(plan.target, print: placing.print, twin: plan.source))
             guard plan.kind == .cross, let leaving = try leaving() else { return steps }
             if reached.isRemoving {
-                do { if try facts(leaving) != nil { try hand.remove(leaving.1, in: leaving.0, force: true) } } catch {
+                do { if try facts(leaving) != nil { try hand.remove(leaving.1, in: leaving.0, force: true) { try? course.add(1) } } } catch {
                     try goBack(leaving)
                     late = .restStays
                     return steps
@@ -514,7 +588,7 @@ public final class Worker: @unchecked Sendable {
                 return steps + [.removed(plan.source, twin: plan.target)]
             }
             // The original stays, so there are two now. Nothing is lost.
-            if plan.mark.fits(try facts(leaving)) { try goBack(leaving) }
+            if try facts(leaving) != nil { try goBack(leaving) }
             return steps
         }
     }
@@ -542,7 +616,7 @@ public final class Worker: @unchecked Sendable {
             case .removing: if !open.isEmpty { open[open.count - 1].reached.isRemoving = true }
             case .done: _ = open.popLast()
             case .workFolder(let path, let disk): workFolders[Worker.split(path).folder] = (path, disk)
-            case .change, .end: break
+            default: break
             }
         }
         var late: Trouble?
@@ -568,6 +642,8 @@ public final class Worker: @unchecked Sendable {
         workFolders = [:]
         return isClean
     }
+    /// None may go along with an item that is moved or copied.
+    private func clean(in path: String) { for parent in Array(workFolders.keys) where parent == path || parent.hasPrefix(path + "/") { cleanWorkFolder(parent) } }
     @discardableResult private func cleanWorkFolder(_ parent: String) -> Bool {
         guard let (path, disk) = workFolders[parent] else { return true }
         do {
@@ -581,33 +657,55 @@ public final class Worker: @unchecked Sendable {
 
     // MARK: Undo and redo
 
+    /// Those that were refused. The next undo goes on with what came before them.
+    private var passed: Set<Int> = []
+
     private func turnAround(_ role: ChangeNote.Role, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> Outcome? {
-        let found: (number: Int, title: String, items: [[Step]])?
+        let found: (number: Int, note: ChangeNote, items: [(number: Int, steps: [Step])])?
         do {
             found = try withLock {
-                guard let number = role == .undo ? journal.undo.last : journal.redo.last, let note = journal.note(number) else { return nil }
-                return (number, note.title, journal.items(number))
+                let all = role == .undo ? journal.undo : journal.redo
+                // After the first one the last is tried again: perhaps it is possible now.
+                if all.allSatisfy(passed.contains) { passed = [] }
+                guard let number = all.last(where: { !passed.contains($0) }), let note = journal.note(number) else { return nil }
+                return (number, note, journal.left(number))
             }
         } catch { return Outcome(problems: [.init(name: "", trouble: (error as? Trouble) ?? .busy)]) }
         guard let found else { return nil }
-        do { try look(found.items) } catch let problem as Refusal {
-            return Outcome(title: found.title, problems: [.init(name: problem.name, trouble: problem.trouble)])
-        } catch { return Outcome(title: found.title, problems: [.init(name: "", trouble: .changedSince)]) }
-        return run(ChangeNote(role: role, of: found.number, title: found.title), goOn, tell) { outcome in
-            for steps in found.items.reversed() {
+        func refused(_ name: String, _ trouble: Trouble) -> Outcome {
+            passed.insert(found.number)
+            return Outcome(title: found.note.title, problems: [.init(name: name, trouble: trouble)])
+        }
+        if found.note.isFinal == true { return refused(found.items.first?.steps.first.map { Worker.name($0.place) } ?? "", .gone) }
+        do { try look(found.items.map(\.steps)) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch { return refused("", .changedSince) }
+        let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title), goOn, tell) { outcome in
+            for (number, steps) in found.items.reversed() {
                 guard self.course.goOn() else { throw Trouble.stopped }
-                let name = steps.first.map { Worker.name(Worker.place($0)) } ?? ""
+                try self.journal.add(.turning(number))
                 do {
                     outcome.results += try self.turn(steps)
+                    try self.journal.add(.turned)
                     outcome.count += 1
-                } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble { outcome.problems.append(.init(name: name, trouble: trouble)) }
+                } catch let trouble as Trouble {
+                    try self.turnBack(self.journal.number)
+                    if trouble == .stopped { throw trouble }
+                    outcome.problems.append(.init(name: steps.first.map { Worker.name($0.place) } ?? "", trouble: trouble))
+                }
             }
         }
+        if outcome.count == 0, !outcome.problems.isEmpty { passed.insert(found.number) }
+        return outcome
+    }
+    /// An item that was turned around only by half gets back to where it was. If even that fails, its steps stay noted, to be turned later.
+    private func turnBack(_ number: Int) throws {
+        guard let steps = journal.half(number) else { return }
+        // It must not be stopped as well.
+        let before = course
+        course = Course()
+        defer { course = before }
+        if (try? turn(steps)) != nil { try journal.add(.back) }
     }
     private struct Refusal: Error { let name: String, trouble: Trouble }
-    private static func place(_ step: Step) -> String {
-        switch step { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _): return p }
-    }
 
     /// Before anything is undone: is everything still as it was left, and are the old places free?
     private func look(_ items: [[Step]]) throws {
@@ -627,7 +725,7 @@ public final class Worker: @unchecked Sendable {
         /// A new folder that got more things later in the same change can only be compared when those are gone again; `turn` does that.
         func into(_ path: String) { for (known, expected) in here where path.hasPrefix(known + "/") { if case .print = expected { here[known] = nil } } }
         for step in items.joined() {
-            into(Worker.place(step))
+            into(step.place)
             switch step {
             case .made(let path, let print, _): left.remove(path); here[path] = .print(print)
             case .moved(let from, let to, let mark): go(from, to); into(to); left.remove(to); here[to] = .mark(mark)
@@ -657,48 +755,30 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
-    /// Turns one item around, whole or not at all. Returns what is there again.
+    /// Turns the steps of one item around, the last one first. Returns what is there again.
     private func turn(_ steps: [Step]) throws -> [String] {
-        var results: [String] = [], turned: [() throws -> Void] = []
-        do {
-            for step in steps.reversed() {
-                switch step {
-                case .made(let path, let print, let twin):
-                    let (parent, made) = Worker.split(path)
-                    guard try hand.fingerprint(Folder(parent), made) == print else { throw Trouble.changedSince }
-                    do {
-                        let place = try putAway(path)
-                        turned.append { _ = try self.move(place, to: path, replacing: nil) }
-                    } catch Trouble.noTrash {
-                        // No Trash on this disk. If the original is there and the same, the copy may go.
-                        guard let twin else { throw Trouble.noTrash }
-                        let (a, name) = Worker.split(twin), (b, other) = Worker.split(path)
-                        try hand.compare(try Folder(a), name, try Folder(b), other, Course())
-                        try delete(path)
-                    }
-                case .moved(let from, let to, _):
-                    results.append(try move(to, to: from, replacing: nil))
-                    turned.append { _ = try self.move(from, to: to, replacing: nil) }
-                case .trashed(let from, let to, _):
-                    guard let to else { throw Trouble.notThere }
-                    results.append(try move(to, to: from, replacing: nil))
-                    turned.append { try self.trash(from) }
-                case .removed(let path, let twin):
-                    guard let twin else { throw Trouble.notThere }
-                    results.append(try carry(.copy, twin, to: path, replacing: nil))
-                    turned.append { try self.trash(path) }
+        var results: [String] = []
+        for step in steps.reversed() {
+            switch step {
+            case .made(let path, let print, let twin):
+                let (parent, made) = Worker.split(path)
+                guard try hand.fingerprint(Folder(parent), made) == print else { throw Trouble.changedSince }
+                do { try trash(path) } catch Trouble.noTrash {
+                    // No Trash on this disk. If the original is there and the same, the copy may go.
+                    guard let twin else { throw Trouble.noTrash }
+                    let (a, name) = Worker.split(twin), (b, other) = Worker.split(path)
+                    try hand.compare(try Folder(a), name, try Folder(b), other, Course())
+                    try delete(path, twin: twin)
                 }
+            case .moved(let from, let to, _): results.append(try move(to, to: from, replacing: nil))
+            case .trashed(let from, let to, _):
+                guard let to else { throw Trouble.notThere }
+                results.append(try move(to, to: from, replacing: nil))
+            case .removed(let path, let twin):
+                guard let twin else { throw Trouble.notThere }
+                results.append(try carry(.copy, twin, to: path, replacing: nil))
             }
-        } catch {
-            for back in turned.reversed() { try? back() }
-            throw error
         }
         return results
-    }
-    private func putAway(_ path: String) throws -> String {
-        var place: String?
-        try trash(path) { place = $0 }
-        guard let place else { throw Trouble.notThere }
-        return place
     }
 }

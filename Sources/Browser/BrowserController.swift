@@ -33,6 +33,13 @@ import FileWorker
     private(set) var showsPreview: Bool
     private(set) var isInSidebar = false
     var question: QuestionView?
+    /// Questions that came while another one was open or a name was being typed.
+    var waiting: [QuestionView.Content] = []
+    /// Goes up with everything the user does here.
+    private(set) var acts = 0
+    /// Until then letters are dropped, because they were meant for something that is gone.
+    private var deafUntil: DispatchTime?
+    func ignoreLetters() { deafUntil = .now() + app.outside.patience }
     /// The name that is being changed in its row, with the row's name and path.
     var renaming: (field: NameField, name: String, path: String)?
     private(set) var isClosed = false
@@ -596,6 +603,11 @@ import FileWorker
     func handle(_ event: NSEvent) -> Bool {
         let chords = KeyChord.possible(event)
         guard !chords.isEmpty else { return false }
+        if let until = deafUntil, !chords.contains(where: { $0.key == "escape" || !$0.modifiers.isDisjoint(with: [.command, .control]) }) {
+            if DispatchTime.now() < until { ignoreLetters(); return true }
+            deafUntil = nil
+        }
+        if question == nil { acts += 1 }
         if let question {
             if let chord = chords.first(where: { !$0.modifiers.isDisjoint(with: [.command, .control]) }), let command = app.keyMap.command(for: [chord]) {
                 if [.quit, .close_window, .stop_change].contains(command) { run(command); return true }
@@ -885,6 +897,7 @@ import FileWorker
     // MARK: Mouse in the rows
 
     private func leaveOtherAreas() {
+        acts += 1
         top.stopEditing()
         suggestions.isHidden = true
         if isInSidebar { isInSidebar = false; sidebar.cursor = nil }
@@ -957,7 +970,7 @@ import FileWorker
     func windowWillClose(_ notification: Notification) {
         isClosed = true
         changes.stop(self)
-        dropQuestion()
+        dropQuestions()
         saidTimer?.invalidate()
         previewLoader.cancel()
         app.closed(self)

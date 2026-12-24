@@ -15,8 +15,9 @@ public final class StandInTrash: TrashCan, @unchecked Sendable {
         for n in 0... {
             let target = folder + "/" + (n == 0 ? "" : "\(n) ") + (path as NSString).lastPathComponent
             if renamex_np(path, target, UInt32(RENAME_EXCL)) == 0 { return target }
-            if errno == ENOTSUP || errno == EINVAL, access(target, F_OK) != 0, rename(path, target) == 0 { return target }
-            if errno != EEXIST, access(target, F_OK) != 0 { throw Trouble(errno) }
+            let number = errno
+            if number == ENOTSUP || number == EINVAL, access(target, F_OK) != 0, rename(path, target) == 0 { return target }
+            if number != EEXIST, access(target, F_OK) != 0 { throw Trouble(number) }
         }
         throw Trouble.taken
     }
