@@ -96,8 +96,8 @@ enum Inside {
     /// Names in a folder of an archive and in everything below it, what is near first.
     static func search(_ path: String, _ query: Query, _ options: TreeSearch.Options, goOn: @escaping () -> Bool) -> TreeSearch.Result {
         var result = TreeSearch.Result(), waiting = [""], next = 0, number = 0
-        // What is in the files would have to be unpacked first.
-        guard query.inside == nil, let (file, start) = split(path), let all = try? contents(file, goOn) else { return result }
+        // What is in the files would have to be unpacked first, and tags don't belong to an archive's list.
+        guard !query.needsFiles, let (file, start) = split(path), let all = try? contents(file, goOn) else { return result }
         while next < waiting.count, result.found.count < options.limit, goOn() {
             let place = waiting[next]
             next += 1

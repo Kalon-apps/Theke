@@ -14,7 +14,7 @@ window, every key and colour yours, nothing in the way.
   In the list, `⌘→` or the small arrow opens a folder in its place, and `⌘←` closes it.
 - **Type the beginning of a name** and press `Return`: the folder shows only what fits, and the first one that starts
   that way opens. `⌘⇧F` searches everything below the folder. It also looks inside texts, and for kind,
-  date and size: choose them above the finds, or type `kind:pdf changed:week size:>10mb in:"two words"`.
+  date, size and tag: choose them above the finds, or type `kind:pdf changed:week size:>10mb in:"two words"`.
 - **Places you pin**: drag a folder into the sidebar, and drag the pins into the order you like. With `remember_per_folder` each folder keeps the
   view, order and grouping chosen in it.
 - **The keys you know**: `⌘C`, `⌘X`, `⌘V`, `⌘T`, `⌘W`, `⌘R` to rename. `⌘⇧P` finds every command, and shows its keys.

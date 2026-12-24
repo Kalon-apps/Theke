@@ -32,7 +32,7 @@ public enum TreeSearch {
     public static func run(_ start: String, _ query: Query, _ options: Options = Options(), goOn: @escaping @Sendable () -> Bool = { true },
                            progress: (Result) -> Void = { _ in }) -> Result {
         var result = Result()
-        let test = query.names, text = query.inside.map(TextSearch.init), isPlain = text == nil && !query.hasConditions
+        let test = query.names, text = query.inside.map(TextSearch.init), isPlain = !query.needsFiles && !query.hasConditions
         var waiting: [String] = [""]
         var next = 0
         while next < waiting.count {
@@ -63,6 +63,10 @@ public enum TreeSearch {
                 swap(&found, &result.found)
             } else {
                 var fitting = found.entries.indices.filter { query.acceptsConditions(found, $0) }
+                if let tag = query.tag, !fitting.isEmpty {
+                    let path = (start == "/" ? "" : start) + "/" + (place.isEmpty ? "" : place + "/")
+                    fitting.removeAll { i in !goOn() || !Tag.of(path + found.name(i)).contains { $0.name.lowercased().hasPrefix(tag) } }
+                }
                 if let text { fitting = text.filter(fitting.filter { TextSearch.mayBeText(found.entries[$0]) }, found, folder, goOn: goOn) }
                 for i in fitting { result.found.append(found.entries[i], name: found.name(i), in: place) }
             }

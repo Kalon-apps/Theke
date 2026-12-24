@@ -352,7 +352,7 @@ import FileWorker
         guard pane.shown.count == 0 else { return nil }
         if let finding = pane.finding, !finding.text.isEmpty {
             if pane.isSearching { return nil }
-            if pane.archive != nil, Query(finding.text).inside != nil { return .init(symbol: "magnifyingglass", title: "Only names can be looked for in an archive", text: "Extract it to look inside its files.") }
+            if pane.archive != nil, Query(finding.text).needsFiles { return .init(symbol: "magnifyingglass", title: "Only names can be looked for in an archive", text: "Extract it to look for tags and inside its files.") }
             return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it" + (pane.searchLeftOut.isEmpty ? "" : ",\nwithout \(leftOut(pane)), where you have not been yet"),
                          button: finding.kind == .filter ? "Search below this folder" : nil)
         }

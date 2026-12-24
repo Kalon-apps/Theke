@@ -11,10 +11,11 @@ import BrowserCore
     var popUp: (NSMenu, NSPoint, NSView) -> Void = { _, _, _ in }
 
     typealias Choice = (title: String, value: String)
-    static let choices: [(key: Query.Key, any: String, all: [Choice])] = [
-        (.kind, "Any kind", [("Folders", "folder"), ("Pictures", "picture"), ("Films", "film"), ("Sounds", "sound"), ("Documents", "document"), ("Code", "code"), ("Archives", "archive"), ("Programs", "program")]),
-        (.changed, "Any date", [("Today", "today"), ("Since yesterday", ">yesterday"), ("Last 7 days", "week"), ("Last 30 days", "month"), ("Last 12 months", "year"), ("Older than that", "<year")]),
-        (.size, "Any size", [("Over 1 MB", ">1mb"), ("Over 10 MB", ">10mb"), ("Over 100 MB", ">100mb"), ("Over 1 GB", ">1gb"), ("Under 1 MB", "<1mb")]),
+    static let choices: [(key: Query.Key, name: String, all: [Choice])] = [
+        (.kind, "Kind", [("Folders", "folder"), ("Pictures", "picture"), ("Films", "film"), ("Sounds", "sound"), ("Documents", "document"), ("Code", "code"), ("Archives", "archive"), ("Programs", "program")]),
+        (.changed, "Date", [("Today", "today"), ("Since yesterday", ">yesterday"), ("Last 7 days", "week"), ("Last 30 days", "month"), ("Last 12 months", "year"), ("Older than that", "<year")]),
+        (.size, "Size", [("Over 1 MB", ">1mb"), ("Over 10 MB", ">10mb"), ("Over 100 MB", ">100mb"), ("Over 1 GB", ">1gb"), ("Under 1 MB", "<1mb")]),
+        (.tag, "Tag", Tag.usual.map { ($0.name, $0.name.lowercased()) }),
     ]
 
     private enum Act { case names, inside, choose(Int) }
@@ -22,7 +23,7 @@ import BrowserCore
     private var isInside: Bool { Query.isInside(text) }
     private func title(_ i: Int) -> (text: String, isOn: Bool) {
         let one = SearchBar.choices[i]
-        guard let value = Query.value(one.key, in: text) else { return (one.any, false) }
+        guard let value = Query.value(one.key, in: text) else { return (one.name, false) }
         return (one.all.first { $0.value == value }?.title ?? value, true)
     }
     /// In a narrow window those that don't fit are left out; they can still be typed.
@@ -57,7 +58,7 @@ import BrowserCore
         func line(_ title: String, _ value: String?) -> NSMenuItem {
             MenuLine(title, isOn: now == value) { [weak self] in self.map { $0.onChange(Query.with($0.text, one.key, value)) } }
         }
-        return .make("", [line(one.any, nil), nil] + one.all.map { line($0.title, $0.value) })
+        return .make("", [line("Any " + one.name.lowercased(), nil), nil] + one.all.map { line($0.title, $0.value) })
     }
 
     override func paint(_ p: Painter) {

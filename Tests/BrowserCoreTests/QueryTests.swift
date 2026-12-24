@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import TestFolders
 import Testing
@@ -52,6 +53,15 @@ import Testing
         #expect(finds(t, "in:\"quick brown\"") == ["a/report.txt"] && finds(t, "report in:quick") == ["a/report.txt"] && finds(t, "in:quick changed:<1980") == ["old.txt"])
         #expect(finds(t, "kind:folder quick") == ["quick folder"] && finds(t, "quick") == ["quick folder", "quick.txt"])
         #expect(finds(t, "in:absent") == [])
+    }
+    @Test func tags() {
+        let t = TestFolder()
+        for (name, tags) in [("a/red.txt", ["Red\n6"]), ("work.txt", ["Work\n0", "Blue\n4"]), ("none.txt", [])] {
+            let path = t.file(name, "x"), data = try! PropertyListSerialization.data(fromPropertyList: tags, format: .binary, options: 0)
+            _ = data.withUnsafeBytes { setxattr(path, "com.apple.metadata:_kMDItemUserTags", $0.baseAddress, data.count, 0, XATTR_NOFOLLOW) }
+        }
+        #expect(finds(t, "tag:red") == ["a/red.txt"] && finds(t, "tag:WOR") == ["work.txt"] && finds(t, "tag:blue none").isEmpty && finds(t, "tag:blue in:x") == ["work.txt"])
+        #expect(Query("tag:red").needsFiles && !Query("tag:red").acceptsAll && Query("tag:").acceptsAll)
     }
     /// A word that lies across two pieces of a large file, and one at its very end.
     @Test func largeFiles() {

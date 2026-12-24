@@ -380,8 +380,7 @@ import Foundation
         searchStop = nil
         isSearching = false
         searchReachedLimit = false
-        // What is in the files is only looked for by a search.
-        let query = Query(text), kind = query.inside == nil ? kind : .search
+        let kind = Query(text).needsFiles ? .search : kind
         finding = (kind, text)
         switch kind {
         case .filter:
@@ -389,7 +388,7 @@ import Foundation
             model.setFilter(text)
         case .search:
             model.setFilter("")
-            if query.acceptsAll { found = nil } else { search(text) }
+            if Query(text).acceptsAll { found = nil } else { search(text) }
         }
         owner?.pane(self, changed: .rows)
     }

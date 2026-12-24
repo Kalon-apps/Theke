@@ -18,7 +18,7 @@ import Testing
         let s = await stage()
         #expect(bar(s) == nil)
         await s.press("cmd+shift+f")
-        #expect(bar(s)?.zones.map(\.name) == ["Names", "Inside texts", "Any kind", "Any date", "Any size"])
+        #expect(bar(s)?.zones.map(\.name) == ["Names", "Inside texts", "Kind", "Date", "Size", "Tag"])
         await s.press("i n v")
         #expect(s.rows == ["invoice.pdf", "invoice.txt"] || s.rows == ["invoice.txt", "invoice.pdf"], "\(s.rows)")
         #expect(bar(s)!.frame.maxY <= s.window.area.header.frame.minY || bar(s)!.frame.maxY <= s.window.list.scroll.frame.minY)
@@ -40,7 +40,7 @@ import Testing
     @Test func aKindFromTheMenu() async throws {
         let s = await stage(dark: false)
         await s.press("cmd+shift+f i n v")
-        await press(s, "Any kind")
+        await press(s, "Kind")
         #expect(s.outside.notes.last?.hasPrefix("menu Any kind,") == true)
         let line = try #require(bar(s)?.menu(0).items.first { $0.title == "Documents" })
         _ = line.target?.perform(line.action, with: line); await s.settle()

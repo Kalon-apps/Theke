@@ -1,9 +1,9 @@
 import Foundation
 
 /// What a filter or a search looks for: words of the name, and conditions such as
-/// kind:picture  size:>10mb  changed:week  in:invoice  in:"two words".
+/// kind:picture  size:>10mb  changed:week  tag:red  in:invoice  in:"two words".
 public struct Query: Sendable {
-    public enum Key: String, CaseIterable, Sendable { case kind, size, changed, inside = "in" }
+    public enum Key: String, CaseIterable, Sendable { case kind, size, changed, tag, inside = "in" }
 
     public let names: NameTest
     /// Empty means every kind.
@@ -12,11 +12,13 @@ public struct Query: Sendable {
     public let size: ClosedRange<Int64>?
     /// Seconds since 1970, the end not included.
     public let changed: Range<Int64>?
+    /// The beginning of a tag's name, in small letters.
+    public let tag: String?
     /// Words that must be in the text of a file.
     public let inside: String?
 
     public init(_ text: String, now: Date = Date(), calendar: Calendar = .current) {
-        var words: [String] = [], kinds: Set<Kind.Family> = [], size: ClosedRange<Int64>?, changed: Range<Int64>?, inside: String?
+        var words: [String] = [], kinds: Set<Kind.Family> = [], size: ClosedRange<Int64>?, changed: Range<Int64>?, tag: String?, inside: String?
         for part in Query.parts(text) {
             // One that is only begun looks for nothing yet.
             guard let (key, value) = Query.condition(part) else { words.append(part); continue }
@@ -27,18 +29,21 @@ public struct Query: Sendable {
                 if found.isEmpty { words.append(part) } else { kinds.formUnion(found) }
             case .size: if let range = Query.size(value) { size = range } else { words.append(part) }
             case .changed: if let range = Query.dates(value, now, calendar) { changed = range } else { words.append(part) }
+            case .tag: tag = value.lowercased()
             case .inside: inside = value
             }
         }
         names = NameTest(words: words.joined(separator: " "))
-        (self.kinds, self.size, self.changed, self.inside) = (kinds, size, changed, inside)
+        (self.kinds, self.size, self.changed, self.tag, self.inside) = (kinds, size, changed, tag, inside)
     }
 
-    public var acceptsAll: Bool { names.acceptsAll && inside == nil && !hasConditions }
+    public var acceptsAll: Bool { names.acceptsAll && !needsFiles && !hasConditions }
+    /// Tags and texts have to be read from each file, so only a search looks for them.
+    public var needsFiles: Bool { tag != nil || inside != nil }
     /// Conditions besides the name that can be checked without opening a file.
     public var hasConditions: Bool { !kinds.isEmpty || size != nil || changed != nil }
 
-    /// Everything but what is in the file.
+    /// Everything but tags and texts.
     public func accepts(_ listing: Listing, _ i: Int) -> Bool { names.accepts(listing.name(i)) && acceptsConditions(listing, i) }
     func acceptsConditions(_ listing: Listing, _ i: Int) -> Bool {
         let entry = listing.entries[i]
