@@ -145,6 +145,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New folder | `cmd+shift+n` | `a` | `new_folder` |
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
+| Tags |  | `c t` | `edit_tags` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
 | Delete for good | `cmd+alt+backspace` | `d D` | `delete_for_good` |
 | Undo | `cmd+z` | `u` | `undo` |
