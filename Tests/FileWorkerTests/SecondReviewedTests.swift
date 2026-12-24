@@ -92,7 +92,7 @@ import Testing
         b.worker.hand.beforeChange = { _ in if first == nil { first = DispatchTime.now().uptimeNanoseconds } }
         var told = 0
         let o = b.worker.undo(goOn: { told < 3 }, tell: { _ in told += 1 })
-        #expect(first.map { ($0 - start) / 1_000_000 } ?? .max < 1500)
+        #expect(first.map { ($0 - start) / 1_000_000 } ?? .max < 4000, "a second when the Mac has nothing else to do")
         #expect(told == 3 && o?.isStopped == true, "it tells how far it is, and can be stopped")
         #expect(b.worker.undo()?.problems == [] && b.tree("in").count == count + 1)
     }

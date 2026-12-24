@@ -21,6 +21,17 @@ public enum AskDisk {
         return String(cString: real)
     }
 
+    /// Whether these items are on the disk that a folder leads to. Not known is no.
+    public static func areOnOneDisk(_ paths: [String], _ folder: String) -> Bool {
+        func disk(_ path: String) -> dev_t? {
+            Fence.check(path)
+            var s = stat()
+            return stat(path, &s) == 0 ? s.st_dev : nil
+        }
+        guard let goal = disk(folder) else { return false }
+        return Set(paths.compactMap(Paths.parent)).allSatisfy { disk($0) == goal }
+    }
+
     /// The nearest folder above that is still there.
     public static func nearestFolder(above path: String) -> String {
         var folder = path
@@ -29,5 +40,22 @@ public enum AskDisk {
             if what(folder) == .folder { break }
         }
         return folder
+    }
+}
+
+extension AskDisk {
+    public enum Alias: Sendable { case none, lost, folder(String), file(String) }
+    /// Whether this is an alias, and where it leads.
+    public static func alias(_ path: String) -> Alias {
+        Fence.check(path)
+        let url = URL(fileURLWithPath: path, isDirectory: false)
+        guard (try? url.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true else { return .none }
+        // It may lead to a disk that isn't connected; that is no reason for macOS to ask anything.
+        guard let target = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]) else { return .lost }
+        switch what(target.path) {
+        case .folder: return .folder(target.path)
+        case .file: return .file(target.path)
+        case .nothing: return .lost
+        }
     }
 }

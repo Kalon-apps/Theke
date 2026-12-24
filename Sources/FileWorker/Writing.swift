@@ -1,5 +1,6 @@
 import Archives
 import Darwin
+import Foundation
 
 /// Files that are not copies: written piece by piece, with dates, permissions and marks that come from somewhere else.
 extension Hand {
@@ -37,10 +38,6 @@ extension Hand {
 
     // MARK: Links
 
-    func makeLink(_ name: String, in folder: Folder, to goal: String) throws {
-        try check(folder, name, "link")
-        guard symlinkat(goal, folder.descriptor, name) == 0 else { throw errno == ENOTSUP ? Trouble.special(name) : Trouble(errno) }
-    }
     func finishLink(_ name: String, in folder: Folder, _ item: ArchiveReader.Item) {
         dates(item).map { created, changed in setDates(created, changed) { setattrlistat(folder.descriptor, name, $0, $1, $2, UInt32(FSOPT_NOFOLLOW)) } }
     }
@@ -84,4 +81,14 @@ extension Hand {
         guard file >= 0 else { throw Trouble(errno) }
         return (folder, name, file, facts)
     }
+}
+
+extension Folder {
+    /// How many bytes are free on its disk right now.
+    var room: Int64 {
+        var s = statfs()
+        return fstatfs(descriptor, &s) == 0 ? Int64(s.f_bavail) * Int64(s.f_bsize) : 0
+    }
+    /// With what macOS frees by itself when it is needed, for example its own copies of things in iCloud.
+    var mostRoom: Int64 { max(room, (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0) }
 }

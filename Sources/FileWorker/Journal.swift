@@ -35,8 +35,8 @@ enum Step: Codable, Equatable {
 
 /// One item on its way. It is written down before the first change.
 struct Plan: Codable, Equatable {
-    /// `make`: something new, as an archive or what was in one. `work` is a folder it is made in.
-    enum Kind: String, Codable { case copy, move, cross, trash, remove, make }
+    /// `make`: something new, such as a folder or a link. `build`: an archive or what was in one. `work` is then a folder it is made in, and its name comes last.
+    enum Kind: String, Codable { case copy, move, cross, trash, remove, make, build }
     let kind: Kind
     let source: String
     var target = ""
@@ -181,7 +181,7 @@ final class Journal {
         let number = (numbers.last ?? 0) + 1
         file = open(path(number), O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw Trouble(errno) }
-        try add(.change(note))
+        do { try add(.change(note)) } catch { end(); unlink(path(number)); throw error }
         self.number = number
         load()
         return number

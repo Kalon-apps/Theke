@@ -24,7 +24,7 @@ extension Worker {
         }
         guard let first = items.first else { throw Trouble.notThere }
         try each([goal], &outcome) { _ in
-            try self.make(from: first.folder, first.name, in: target) { box in
+            try self.build(from: first.folder, first.name, in: target) { box in
                 let file = try self.hand.newFile(name, in: box)
                 defer { Darwin.close(file) }
                 try Worker.asTrouble {
@@ -51,14 +51,16 @@ extension Worker {
             let archive = try self.hand.archive(path), stem = Names.split(Worker.name(path), isFolder: false).stem
             defer { close(archive.file) }
             self.course.name = Worker.name(path)
-            return try self.make(from: archive.folder, archive.name, in: target) { box in
+            return try self.build(from: archive.folder, archive.name, in: target) { box in
                 let unpacker = Unpacker(self.hand, self.course, box, archive.file, only)
                 try Worker.asTrouble { try unpacker.takeOut(name: Worker.name(path), password: password) }
                 leftOut += unpacker.leftOut
-                let tops = try box.names().filter { $0 != ".DS_Store" }
+                // On a disk without room for marks, the system itself puts a "._x" beside each x.
+                let names = Set(try box.names()), tops = names.filter { $0 != ".DS_Store" && !($0.hasPrefix("._") && names.contains(String($0.dropFirst(2)))) }
                 guard !tops.isEmpty else { throw unpacker.leftOut.first?.trouble ?? Trouble.nothingInside }
                 // One that is hidden would seem to have got lost.
-                return tops.count == 1 && !tops[0].hasPrefix(".") ? (tops[0], tops[0]) : (nil, stem)
+                if tops.count == 1, let one = tops.first, !one.hasPrefix(".") { return (one, one) }
+                return (nil, stem)
             }
         }
         outcome.problems += leftOut
@@ -79,11 +81,11 @@ extension Worker {
     // MARK: Something new
 
     /// Makes something new in a folder, whole or not at all. `fill` gets an empty folder that nobody sees, and says what of it is wanted, nil for all of it as one folder, and the name it shall have.
-    func make(from source: Folder, _ name: String, in target: Folder, _ fill: (Folder) throws -> (part: String?, name: String)) throws -> String {
+    func build(from source: Folder, _ name: String, in target: Folder, _ fill: (Folder) throws -> (part: String?, name: String)) throws -> String {
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         let work = try workFolder(in: target), box = "new"
         var goal = ""
-        let plan = Plan(kind: .make, source: source.path(name), target: target.path(box), work: work.path(box), mark: Mark(facts), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
+        let plan = Plan(kind: .build, source: source.path(name), target: target.path(box), work: work.path(box), mark: Mark(facts), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
         try item(plan, source, target) { reached in
             try hand.makeFolder(box, in: work)
             let inside = try Folder(box, in: work), (part, wanted) = try fill(inside)
@@ -104,7 +106,7 @@ extension Worker {
     }
 
     /// Afterwards, or after a crash: it stands in its place, or nothing is left of it. What it was made from was never touched.
-    func settleMaking(_ places: Places, _ reached: Reached) throws -> [Step] {
+    func settleBuilding(_ places: Places, _ reached: Reached) throws -> [Step] {
         let box = try places.work(), goal = try reached.name.flatMap { name in try places.target().map { Spot(folder: $0.folder, name: name) } }
         var isPlaced = false
         if let placing = reached.placing, let goal, let there = try goal.facts() {
@@ -115,5 +117,5 @@ extension Worker {
         guard isPlaced, let goal, let placing = reached.placing else { return [] }
         return [.made(goal.path, print: placing.print, twin: nil)]
     }
-    private func isEmpty(_ box: Spot) throws -> Bool { try box.facts() == nil || Folder(box.name, in: box.folder).names().allSatisfy { $0 == ".DS_Store" } }
+    private func isEmpty(_ box: Spot) throws -> Bool { try box.facts() == nil || Folder(box.name, in: box.folder).names().allSatisfy { $0 == ".DS_Store" || $0.hasPrefix("._") } }
 }

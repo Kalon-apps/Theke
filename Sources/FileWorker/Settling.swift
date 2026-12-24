@@ -6,12 +6,13 @@ extension Worker {
     /// How far one item had come.
     struct Reached {
         var placing: (mark: Mark, print: UInt64)?
-        /// Of something new.
+        /// Of something built.
         var name: String?
         var isRemoving = false
         var holding: (path: String, from: String)?
-        /// When the original was compared for the last time. What is written into it later must not go. Not known after a crash.
-        var lastLook: Int64?
+        /// Size and date of all files at the last look at what is to be removed. Anything newer must not go. Not known after a crash.
+        var seen: [String: (size: Int64, modified: Int64)]?
+        mutating func see(_ path: String, _ facts: Facts) { if facts.kind == .file { seen?[path] = (facts.size, facts.modified) } }
         /// What the user was asked about, with its size and date. Not known after a crash.
         var old: Facts?
     }
@@ -53,8 +54,11 @@ extension Worker {
             if plan.mark.fits(try places.source()?.facts()) { return [] }
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
         case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
-        case .make: return try settleMaking(places, reached)
+        case .build: return try settleBuilding(places, reached)
         case .move where plan.old == nil: return try settleRenaming(places, reached)
+        case .make:
+            guard let placing = reached.placing, try isPlaced(placing, places) else { try takeBack(places, reached.placing); return [] }
+            return [.made(try places.targetPath(), print: placing.print, twin: nil)]
         case .move, .copy, .cross:
             do { _ = try places.target() } catch {
                 // The other disk was pulled out. What is on it is looked at when it is there again, but the original must not wait for that,
@@ -93,7 +97,7 @@ extension Worker {
             for (planned, find) in [(plan.source, places.source), (plan.target, places.target), (plan.work ?? "", places.work), (plan.leaving ?? "", places.leaving)] where Worker.split(planned).folder == folder {
                 return try find().map { Spot(folder: $0.folder, name: name) }
             }
-            if plan.kind == .make, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
+            if plan.kind == .build, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
             return nil
         }
         if try place(holding.from)?.facts() != nil, let held = try place(holding.path) { try hand.removeHolder(held.name, in: held.folder) }
@@ -122,7 +126,7 @@ extension Worker {
         guard reached.isRemoving else { try comeBack(places); return [] }
         guard let leaving = try places.leaving() else { return [] }
         var removed = 0
-        do { if try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
+        do { if try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: places.plan.target.isEmpty ? nil : known(reached, places.plan.target)) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
             if try leaving.facts() != nil {
                 // What can't be deleted, or was not when it was stopped, shows itself again.
                 try comeBack(places)
@@ -185,6 +189,19 @@ extension Worker {
         return true
     }
 
+    /// Whether a file is as it was at the last look. After a crash nobody knows that, so it is compared with its `twin` instead.
+    private func known(_ reached: Reached, _ twin: String) -> Hand.Known {
+        { [hand, course] path, folder, name in
+            guard let seen = reached.seen else {
+                let (above, other) = Worker.split(twin + path)
+                do { try hand.compare(folder, name, Folder(above), other, course); return true } catch Trouble.stopped { throw Trouble.stopped } catch { return false }
+            }
+            // What the system itself has put beside a file on a disk without room for its marks is not among them.
+            guard let then = seen[path] else { return name.hasPrefix("._") && !folder.can(1, VOL_CAP_INT_EXTENDED_ATTR) }
+            return try folder.facts(name).map { $0.size == then.size && $0.modified == then.modified } ?? false
+        }
+    }
+
     /// The last part of a move to another disk.
     /// `print`: what the copy was like when it was whole.
     private func removeOriginal(_ places: Places, _ reached: Reached, _ goal: String, _ print: UInt64, _ isAfterCrash: Bool, _ late: inout Trouble?) throws -> [Step] {
@@ -198,9 +215,11 @@ extension Worker {
             return [.partGone(from)]
         }
         var removed = 0
-        do { if let leaving, try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true, unlessLater: reached.lastLook) { removed += 1; try? course.add(1) } } } catch {
+        do { if let leaving, try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: known(reached, goal)) { removed += 1; try? course.add(1) } } } catch {
+            // Stopped while it was compared after a crash: the next start goes on.
+            if error as? Trouble == .stopped { throw error }
             try comeBack(places)
-            late = .restStays
+            late = removed == 0 && error as? Trouble == .changedMeanwhile ? .originalStays : .restStays
             if isAfterCrash { rests.append(.init(path: from, copy: goal)) }
             return removed > 0 || isAfterCrash ? [.partGone(from)] : []
         }

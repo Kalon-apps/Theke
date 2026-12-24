@@ -32,7 +32,12 @@ import Foundation
     /// What moving does to the selection: takes it along, makes it longer, or leaves it alone.
     enum Moving { case plain, range, marks }
     var moving = Moving.plain
-    var view: Settings.View
+    var view: Settings.View { didSet { group() } }
+    var grouping: Grouping { didSet { if grouping != oldValue { group(); owner?.pane(self, changed: .rows) } } }
+    /// Headings are for list and grid; columns show folders as they are.
+    private func group(_ other: FolderModel? = nil) {
+        for model in other.map({ [$0] }) ?? [model] + (found.map { [$0] } ?? []) { model.setGrouping(view == .columns ? .none : grouping) }
+    }
     /// The view puts its scroll position here before the tab leaves the screen, and takes it from here.
     var scroll = 0.0
 
@@ -51,8 +56,10 @@ import Foundation
         history = History(folder)
         model = FolderModel(sort: settings.sort, showHidden: settings.showHidden)
         view = settings.view
+        grouping = settings.group
         self.home = home
         searchLimit = Int(settings.searchLimit)
+        group()
     }
 
     var folder: String { history.current.folder }
@@ -65,8 +72,7 @@ import Foundation
     var selectedPaths: [String] { shown.selectedRows.map(path) }
     /// The selected items, or else the one under the cursor.
     /// The selected rows, or the one with the cursor.
-    var chosenRows: [Int] { shown.chosenRows }
-    var chosenPaths: [String] { chosenRows.map(path) }
+    var chosenPaths: [String] { shown.selectedRows.map(path) }
 
     /// These go away by a change of our own.
     func willLeave(_ paths: [String]) {
@@ -116,6 +122,7 @@ import Foundation
         }
         var hasArrived = false
         let fresh = FolderModel(sort: model.sort, showHidden: model.showHidden)
+        group(fresh)
         let began = DispatchTime.now(), sort = model.sort
         isStale = false
         let stop = Reading.start(visit.folder, sort) { [weak self] result in
@@ -124,6 +131,7 @@ import Foundation
             // The order may have been changed while the folder was being read.
             fresh.setSort(self.model.sort)
             fresh.setShowHidden(self.model.showHidden)
+            self.group(fresh)
             switch result {
             case .success(let new):
                 fresh.replace(new.listing, order: fresh.sort == sort ? new.order : nil)
@@ -152,6 +160,7 @@ import Foundation
         dropFinding()
         history = next
         model = new
+        group()
         self.state = state
         moving = .plain
         scroll = next.current.scroll
@@ -294,6 +303,7 @@ import Foundation
         searchStop = stop
         isSearching = true
         let results = again ? found! : FolderModel(sort: sort, showHidden: true)
+        group(results)
         // The finds before stay on the screen until there are new ones.
         if found == nil { found = results }
         let options = TreeSearch.Options(showHidden: model.showHidden, limit: searchLimit, mayLook: owner?.placesToLook ?? { @Sendable _ in true })
