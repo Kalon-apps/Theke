@@ -1,0 +1,98 @@
+import Foundation
+
+/// A row of the sidebar.
+public struct Place: Equatable, Sendable {
+    public let title: String
+    public let path: String
+    /// Name of one of Apple's symbols.
+    public let symbol: String
+}
+
+public enum Places {
+    private static let known: [String: (title: String, folder: String, symbol: String)] = [
+        "home": ("Home", "", "house"), "desktop": ("Desktop", "Desktop", "menubar.dock.rectangle"), "documents": ("Documents", "Documents", "doc"),
+        "downloads": ("Downloads", "Downloads", "arrow.down.circle"), "pictures": ("Pictures", "Pictures", "photo"), "music": ("Music", "Music", "music.note"),
+        "movies": ("Movies", "Movies", "film"), "applications": ("Applications", "/Applications", "square.grid.2x2"), "trash": ("Trash", ".Trash", "trash"),
+    ]
+
+    /// Reads the setting. Whether the folders are there is not asked, because macOS would ask the user about some of them.
+    public static func from(_ names: [String], home: String) -> [Place] {
+        names.map { name in
+            guard let place = known[name.lowercased()] else {
+                let path = Paths.expand(name, from: home, home: home)
+                return Place(title: Paths.name(path), path: path, symbol: "folder")
+            }
+            let path = place.folder.hasPrefix("/") ? place.folder : Paths.clean(home + "/" + place.folder)
+            return Place(title: place.title, path: path, symbol: place.symbol)
+        }
+    }
+}
+
+/// Pinned folders: one path in each line of pins.txt, and a name after " | " if it should have another one.
+/// Lines with "#" and empty lines stay as they are.
+public struct Pins: Equatable, Sendable {
+    public private(set) var lines: [String]
+    public init(_ text: String = "") { lines = text.isEmpty ? [] : text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
+
+    public var text: String {
+        let text = lines.joined(separator: "\n")
+        return text.isEmpty || text.hasSuffix("\n") ? text : text + "\n"
+    }
+
+    private static func parse(_ line: String, home: String) -> Place? {
+        let line = line.trimmingCharacters(in: .whitespaces)
+        guard !line.isEmpty, !line.hasPrefix("#") else { return nil }
+        let cut = line.range(of: " | ")
+        let path = Paths.expand(cut.map { line[..<$0.lowerBound].trimmingCharacters(in: .whitespaces) } ?? line, from: home, home: home)
+        return Place(title: cut.map { line[$0.upperBound...].trimmingCharacters(in: .whitespaces) } ?? Paths.name(path), path: path, symbol: "folder")
+    }
+
+    public func places(home: String) -> [Place] { lines.compactMap { Pins.parse($0, home: home) } }
+
+    /// Adds the folder, or takes it out if it is there.
+    public mutating func toggle(_ path: String, home: String) {
+        let before = lines.count
+        lines.removeAll { Pins.parse($0, home: home)?.path == path }
+        guard lines.count == before else { return }
+        while lines.last?.isEmpty == true { lines.removeLast() }
+        lines.append(Paths.short(path, home: home))
+    }
+}
+
+public struct Disk: Equatable, Sendable {
+    public let name: String
+    public let path: String
+    public let free: Int64
+    public let total: Int64
+    public let canEject: Bool
+    public var used: Double { total > 0 ? min(1, max(0, Double(total - free) / Double(total))) : 0 }
+
+    public init(name: String, path: String, free: Int64, total: Int64, canEject: Bool) {
+        (self.name, self.path, self.free, self.total, self.canEject) = (name, path, free, total, canEject)
+    }
+
+    /// Asks macOS for the disks. A network disk that doesn't answer can take long, so call it away from the main thread.
+    public static func all() -> [Disk] {
+        let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey, .volumeIsEjectableKey,
+                                      .volumeIsRemovableKey, .volumeIsLocalKey, .volumeIsInternalKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: .skipHiddenVolumes) ?? []
+        return urls.compactMap { url in
+            guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
+            let path = Paths.clean(url.path)
+            let leaves = v.volumeIsEjectable == true || v.volumeIsRemovable == true || v.volumeIsLocal == false || v.volumeIsInternal == false
+            return Disk(name: v.volumeLocalizedName ?? Paths.name(path), path: path, free: Int64(v.volumeAvailableCapacity ?? 0),
+                        total: Int64(v.volumeTotalCapacity ?? 0), canEject: path != "/" && leaves)
+        }
+    }
+
+    /// The disk a folder is on.
+    public static func holding(_ path: String, in disks: [Disk]) -> Disk? {
+        disks.filter { Paths.isInside(path, $0.path) }.max { $0.path.count < $1.path.count }
+    }
+
+    /// Free bytes where the folder is; quick, but still away from the main thread.
+    public static func free(at path: String) -> Int64? {
+        var s = statfs()
+        return statfs(path, &s) == 0 ? Int64(s.f_bavail) * Int64(s.f_bsize) : nil
+    }
+}
