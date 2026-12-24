@@ -75,7 +75,7 @@ import BrowserCore
         panes.forEach { $0.owner = self }
         connect()
         root.onLayout = { [weak self] in self?.layout() }
-        root.onAppearance = { [weak app] in app?.appearanceChanged() }
+        columns.mayLook = { [weak app] in app?.mayLook(into: $0) ?? false }
         updatePlaces()
         showPane()
         layout()
@@ -162,7 +162,9 @@ import BrowserCore
         let now = app.settings
         if now.sidebar != before.sidebar { showsSidebar = now.sidebar }
         if now.preview != before.preview { showsPreview = now.preview }
+        previewLoader.cancel()
         for pane in panes {
+            pane.searchLimit = Int(now.searchLimit)
             if now.view != before.view { pane.view = now.view }
             if now.sort != before.sort { pane.setSort(now.sort) }
             if now.showHidden != before.showHidden { pane.setShowHidden(now.showHidden) }
@@ -210,6 +212,7 @@ import BrowserCore
 
     private func showPane() {
         let pane = pane
+        if pane.state == .ready { app.entered(pane.folder) }
         updateTabs()
         window.title = pane.title
         window.representedURL = nil
@@ -344,7 +347,8 @@ import BrowserCore
         }
         guard let row = shown.cursor else { previewLoader.cancel(); preview.preview = nil; return }
         let kind = shown.kind(row), name = Paths.name(shown.name(row))
-        let item = PreviewLoader.Item(path: pane.path(row), name: name, entry: shown.entry(row), kind: kind, ending: shown.listing.fileExtension(Int(shown.rows[row])))
+        let item = PreviewLoader.Item(path: pane.path(row), name: name, entry: shown.entry(row), kind: kind, ending: shown.listing.fileExtension(Int(shown.rows[row])),
+                                      mayLook: app.mayLook(into: pane.path(row)))
         previewLoader.load(item, side: look.settings.previewWidth - 40, look) { [weak self] in self?.preview.preview = $0 }
     }
 
@@ -381,11 +385,15 @@ import BrowserCore
         let shown = pane.shown
         let rows = shown.selectedCount > 0 ? shown.selectedRows : shown.cursor.map { [$0] } ?? []
         if rows.count == 1, shown.entry(rows[0]).opensAsFolder { enter(rows[0]); return }
-        guard rows.count <= 30 else { return say("Opening \(Wording.grouped(rows.count)) at once is too much; 30 is the most") }
+        guard !isTooMuch(rows.count) else { return }
         for row in rows {
             let path = pane.path(row), entry = shown.entry(row)
             if entry.opensAsFolder { openTab(path, inFront: false) } else { openFile(path, entry) }
         }
+    }
+    private func isTooMuch(_ count: Int) -> Bool {
+        if count > 30 { say("Opening \(Wording.grouped(count)) at once is too much; 30 is the most") }
+        return count > 30
     }
     private func openFile(_ path: String, _ entry: Entry, with program: URL? = nil) {
         let name = Paths.name(path), url = URL(fileURLWithPath: path)
@@ -398,7 +406,9 @@ import BrowserCore
         app.outside.open(url, with: program, done: done)
     }
     func openChosen(with program: URL) {
-        for row in pane.shown.selectedRows where !pane.shown.entry(row).opensAsFolder { openFile(pane.path(row), pane.shown.entry(row), with: program) }
+        let rows = pane.shown.selectedRows.filter { !pane.shown.entry($0).opensAsFolder }
+        guard !isTooMuch(rows.count) else { return }
+        for row in rows { openFile(pane.path(row), pane.shown.entry(row), with: program) }
     }
 
     // MARK: Tabs
@@ -428,7 +438,7 @@ import BrowserCore
         app.closedTabs.append(.init(panes[i].folder, item: panes[i].model.cursor.map(panes[i].model.name)))
         guard panes.count > 1 else { window.close(); return }
         top.stopEditing()
-        panes[i].owner = nil
+        panes[i].close()
         panes.remove(at: i)
         if i < front || front == panes.count { front -= 1 }
         if pane.isUnread { pane.go(pane.folder) }
@@ -559,10 +569,22 @@ import BrowserCore
     func handle(_ event: NSEvent) -> Bool {
         let chords = KeyChord.possible(event)
         guard !chords.isEmpty else { return false }
-        if let keysView { keysKey(keysView, chords[0]); return true }
+        if let keysView {
+            if let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]) {
+                closeKeys()
+                run(command)
+            } else { keysKey(keysView, chords[0]) }
+            return true
+        }
         if top.editing != nil {
             guard let chord = chords.first(where: { $0.modifiers.contains(.command) || $0.key.count > 1 && $0.key.first == "f" && $0.key != "forwarddelete" }),
-                  let command = app.keyMap.command(for: [chord]), !command.yieldsToText else { return false }
+                  let command = app.keyMap.command(for: [chord]) else { return false }
+            if command.yieldsToText {
+                // The Edit menu does these two for the text. The others would be taken by the menu for the files.
+                if command == .select_all || command == .copy_files { return false }
+                if chord.key.count > 1 { top.giveToText(event) }
+                return true
+            }
             if ![.filter, .search, .edit_path, .select_pattern].contains(command) { top.stopEditing(); suggestions.isHidden = true }
             run(command)
             return true
@@ -642,7 +664,7 @@ import BrowserCore
             let path = Paths.short(pane.folder, home: app.surroundings.home)
             lastPath = path
             top.edit(.path, path.hasSuffix("/") ? path : path + "/")
-        case .refresh: pane.refresh(); app.readDisks()
+        case .refresh: pane.refresh(asked: true); app.readDisks()
 
         // The same key once more changes between the folder and all below it.
         case .filter: beginFinding(top.editing == .find && top.content.findKind == .filter ? .search : .filter)
@@ -711,6 +733,11 @@ import BrowserCore
         case .show_menu: popUp(menuForRows())
         case .show_in_finder: app.outside.reveal(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths)
         case .open_terminal: app.outside.openTerminal(pane.folder, look.settings) { [weak self] in self?.say($0) }
+        case .copy_files:
+            let paths = pane.chosenPaths
+            guard !paths.isEmpty else { return }
+            app.outside.copyFiles(paths)
+            say(paths.count == 1 ? "Copied “\(Paths.name(paths[0]))”" : "Copied \(Wording.grouped(paths.count)) items")
         case .copy_path: copy(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths, "path")
         case .copy_name: copy(pane.chosenPaths.map(Paths.name), "name")
         case .pin_folder: togglePin(folderHere() ?? pane.folder)
@@ -872,5 +899,6 @@ import BrowserCore
         saidTimer?.invalidate()
         previewLoader.cancel()
         app.closed(self)
+        panes.forEach { $0.close() }
     }
 }

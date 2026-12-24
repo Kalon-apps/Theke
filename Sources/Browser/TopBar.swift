@@ -177,6 +177,9 @@ import BrowserCore
         rebuild()
     }
 
+    /// A key such as Cmd+Up, which goes to the beginning of a text.
+    func giveToText(_ event: NSEvent) { field.currentEditor()?.interpretKeyEvents([event]) }
+
     var typed: String { field.stringValue }
 
     /// Offers the rest of a path: it is there, but selected, so the next letter replaces it.

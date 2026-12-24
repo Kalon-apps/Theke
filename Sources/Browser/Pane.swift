@@ -38,7 +38,10 @@ import Foundation
     private var lastReadTook = 0.0
     private var refreshIsPlanned = false
     private let home: String
-    private let searchLimit: Int
+    var searchLimit: Int
+    private var searchTook = 0.0
+    /// Something changed while the folder was being read.
+    private var isStale = false
 
     init(_ folder: String, _ settings: Settings, home: String) {
         history = History(folder)
@@ -98,16 +101,21 @@ import Foundation
         }
         var hasArrived = false
         let fresh = FolderModel(sort: model.sort, showHidden: model.showHidden)
-        let began = DispatchTime.now()
-        let stop = Reading.start(visit.folder, model.sort) { [weak self] result in
+        let began = DispatchTime.now(), sort = model.sort
+        isStale = false
+        let stop = Reading.start(visit.folder, sort) { [weak self] result in
             guard let self else { return }
             self.lastReadTook = seconds(since: began)
+            // The order may have been changed while the folder was being read.
+            fresh.setSort(self.model.sort)
+            fresh.setShowHidden(self.model.showHidden)
             switch result {
             case .success(let new):
-                fresh.replace(new.listing, order: new.order)
+                fresh.replace(new.listing, order: fresh.sort == sort ? new.order : nil)
                 self.arrive(hasArrived ? self.history : next, fresh, .ready)
             case .failure(.missing), .failure(.notAFolder):
-                if hasArrived { self.arrive(self.history, fresh, .failed(.missing)); return }
+                // With nothing else to show, as at the start, the window says that it isn't there.
+                if hasArrived || self.state == .reading { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
                 self.reading = nil
                 self.owner?.pane(self, says: "There is no folder \(Paths.short(visit.folder, home: self.home))")
                 // On the way back a folder that is gone is passed over.
@@ -156,18 +164,20 @@ import Foundation
     }
 
     /// Reads the folder again; cursor, selection and scroll position stay.
-    func refresh() {
-        guard reading == nil else { return }
-        let folder = folder, began = DispatchTime.now()
+    func refresh(asked: Bool = false) {
+        guard reading == nil else { isStale = true; return }
+        let folder = folder, began = DispatchTime.now(), sort = model.sort
         if state != .ready { travel(history); return }
-        reading = Reading.start(folder, model.sort) { [weak self] result in
+        if let finding, finding.kind == .search, found != nil, !isSearching, asked || searchTook < 1 { search(finding.text, again: true) }
+        reading = Reading.start(folder, sort) { [weak self] result in
             guard let self else { return }
             self.reading = nil
+            if self.isStale { self.isStale = false; self.planRefresh() }
             self.lastReadTook = seconds(since: began)
             switch result {
             case .success(let new):
                 guard new.listing != self.model.listing else { return }
-                self.model.replace(new.listing, order: new.order)
+                self.model.replace(new.listing, order: self.model.sort == sort ? new.order : nil)
                 self.owner?.pane(self, changed: .rows)
             case .failure(.missing), .failure(.notAFolder): self.leaveMissingFolder()
             case .failure(let error): self.arrive(self.history, FolderModel(sort: self.model.sort, showHidden: self.model.showHidden), .failed(error))
@@ -176,14 +186,18 @@ import Foundation
     }
 
     private func leaveMissingFolder() {
-        var parent = folder
-        var s = stat()
-        while let up = Paths.parent(parent) {
-            parent = up
-            if stat(parent, &s) == 0 { break }
-        }
+        let gone = folder
         owner?.pane(self, says: "“\(title)” is no longer there")
-        go(parent)
+        DispatchQueue.global(qos: .userInitiated).async {
+            var parent = gone, s = stat()
+            while let up = Paths.parent(parent) {
+                parent = up
+                if stat(parent, &s) == 0 { break }
+            }
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { if let self, self.folder == gone { self.go(parent) } }
+            }
+        }
     }
 
     // MARK: Order, hidden files
@@ -225,6 +239,15 @@ import Foundation
         owner?.pane(self, changed: .rows)
     }
 
+    /// The tab is gone: everything under way stops.
+    func close() {
+        owner = nil
+        reading?.raise()
+        reading = nil
+        watcher = nil
+        dropFinding()
+    }
+
     private func dropFinding() {
         searchStop?.raise()
         searchStop = nil
@@ -235,11 +258,12 @@ import Foundation
         model.setFilter("")
     }
 
-    private func search(_ text: String) {
-        let stop = StopSign(), folder = folder
+    /// `again` looks for the same once more: the finds stay until all is done, with cursor and selection.
+    private func search(_ text: String, again: Bool = false) {
+        let stop = StopSign(), folder = folder, sort = model.sort, began = DispatchTime.now()
         searchStop = stop
         isSearching = true
-        let results = FolderModel(sort: model.sort, showHidden: true)
+        let results = again ? found! : FolderModel(sort: sort, showHidden: true)
         // The finds before stay on the screen until there are new ones.
         if found == nil { found = results }
         let options = TreeSearch.Options(showHidden: model.showHidden, limit: searchLimit)
@@ -250,7 +274,9 @@ import Foundation
                     if isLast { Work.end() }
                     guard let self, !stop.isUp else { return }
                     // In the order of the finding, so that nothing jumps while more come in.
-                    results.replace(listing, order: results.sort == self.model.sort ? Array(0..<Int32(listing.count)) : nil)
+                    results.setSort(self.model.sort)
+                    results.replace(listing, order: results.sort == sort ? Array(0..<Int32(listing.count)) : nil)
+                    if isLast { self.searchTook = seconds(since: began) }
                     if results.cursor == nil { results.setCursor(0) }
                     self.found = results
                     self.isSearching = !isLast
@@ -263,7 +289,7 @@ import Foundation
         DispatchQueue.global(qos: .userInitiated).async {
             var shown = DispatchTime.now()
             let result = TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
-                guard seconds(since: shown) > 0.12, result.found.count > 0 else { return }
+                guard !again, seconds(since: shown) > 0.12, result.found.count > 0 else { return }
                 shown = .now()
                 show(result, isLast: false)
             }

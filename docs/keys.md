@@ -110,6 +110,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Look inside a package | `L` | `look_inside` |
 | Show in Finder | `g f` | `show_in_finder` |
 | Terminal here | `!` `f4` | `open_terminal` |
+| Copy | `y` `cmd+c` | `copy_files` |
 | Copy the path | `c p` `cmd+alt+c` | `copy_path` |
 | Copy the name | `c n` | `copy_name` |
 | Pin or unpin the folder | `m` `cmd+ctrl+t` | `pin_folder` |

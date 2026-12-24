@@ -11,10 +11,12 @@ import QuickLookThumbnailing
         let entry: Entry
         let kind: Kind
         let ending: String
+        /// false for a folder about which macOS would ask the user.
+        let mayLook: Bool
     }
     private var stop: StopSign?
     private var request: QLThumbnailGenerator.Request?
-    private var shown: (path: String, entry: Entry, side: CGFloat)?
+    private var shown: (path: String, entry: Entry, side: CGFloat, mayLook: Bool)?
 
     func cancel() {
         stop?.raise()
@@ -24,9 +26,9 @@ import QuickLookThumbnailing
 
     /// `show` is called with everything that is known, and again when a picture has come.
     func load(_ item: Item, side: CGFloat, _ look: Look, show: @escaping (Preview) -> Void) {
-        if let shown, shown.path == item.path, shown.entry == item.entry, shown.side == side { return }
+        if let shown, shown.path == item.path, shown.entry == item.entry, shown.side == side, shown.mayLook == item.mayLook { return }
         cancel()
-        shown = (item.path, item.entry, side)
+        shown = (item.path, item.entry, side, item.mayLook)
         let stop = StopSign(), settings = look.settings
         self.stop = stop
         Work.begin()
@@ -81,6 +83,7 @@ import QuickLookThumbnailing
         if e.opensAsFolder {
             p.facts.insert(("Kind", item.kind.name), at: 0)
             if e.flags.contains(.onlyInCloud) { p.note = "Only in iCloud"; p.facts += dates(e, wording); return p }
+            if !item.mayLook { p.facts += dates(e, wording); return p }
             switch Result(catching: { try FolderReader.read(item.path) }) {
             case .success(let listing):
                 let hidden = listing.entries.filter { $0.flags.contains(.hidden) }.count

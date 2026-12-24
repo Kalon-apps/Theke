@@ -10,7 +10,7 @@ public enum Command: String, CaseIterable, Sendable {
     case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
     case tab_1, tab_2, tab_3, tab_4, tab_5, tab_6, tab_7, tab_8, last_tab
     case new_window, open_in_window, close_window, switch_area
-    case open_with, look_inside, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
+    case open_with, look_inside, show_in_finder, open_terminal, copy_files, copy_path, copy_name, pin_folder, show_menu
     case show_keys, open_settings, quit
 
     public enum Group: String, CaseIterable, Sendable {
@@ -94,6 +94,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .look_inside: return ("Look inside a package", .files, ["L"])
         case .show_in_finder: return ("Show in Finder", .files, ["g f"])
         case .open_terminal: return ("Terminal here", .files, ["!", "f4"])
+        case .copy_files: return ("Copy", .files, ["y", "cmd+c"])
         case .copy_path: return ("Copy the path", .files, ["c p", "cmd+alt+c"])
         case .copy_name: return ("Copy the name", .files, ["c n"])
         case .pin_folder: return ("Pin or unpin the folder", .files, ["m", "cmd+ctrl+t"])
@@ -108,5 +109,5 @@ public enum Command: String, CaseIterable, Sendable {
     public var title: String { info.title }
 
     /// While a text field is in use these keys belong to the text.
-    public var yieldsToText: Bool { [.select_all, .parent_folder, .open].contains(self) }
+    public var yieldsToText: Bool { [.select_all, .copy_files, .parent_folder, .open].contains(self) }
 }

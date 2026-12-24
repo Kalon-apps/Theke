@@ -22,6 +22,9 @@ import QuickLookUI
         if !event.modifierFlags.isDisjoint(with: [.command, .control]), controller?.handle(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
+    /// "Copy" and "Select All" in the menu, when no text field takes them.
+    @objc func copy(_ sender: Any?) { controller?.run(.copy_files) }
+    @objc override func selectAll(_ sender: Any?) { controller?.run(.select_all) }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, controller?.handle(event) == true { return }
         if event.type == .otherMouseDown, event.buttonNumber == 3 { controller?.run(.back); return }
@@ -67,11 +70,6 @@ import QuickLookUI
         super.setFrameSize(size)
         onLayout()
     }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        onAppearance()
-    }
-    var onAppearance: () -> Void = {}
 }
 
 /// A narrow strip between two parts of the window that can be dragged.

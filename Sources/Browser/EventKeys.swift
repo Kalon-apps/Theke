@@ -18,11 +18,24 @@ extension KeyChord {
         if let name = named[event.keyCode] { return possible(named: name, typed: "", plain: "", modifiers: modifiers) }
         let typed = event.charactersIgnoringModifiers ?? "", plain = event.characters(byApplyingModifiers: []) ?? typed
         var all = possible(named: nil, typed: typed, plain: plain.isEmpty ? typed : plain, modifiers: modifiers)
+        // On a Greek or Russian keyboard the letters are taken by their place, as on an American one.
+        if let letter = typed.unicodeScalars.first, letter.value >= 0x370, letter.value < 0xF700, let (small, large) = american(event.keyCode) {
+            all += possible(named: nil, typed: modifiers.contains(.shift) ? large : small, plain: small, modifiers: modifiers)
+        }
         // On some keyboards a sign such as "[" needs Option.
         if modifiers.contains(.option), let written = event.characters, written.count == 1, written != typed {
             all += possible(named: nil, typed: written, plain: written, modifiers: modifiers.subtracting([.option, .shift]))
         }
         return all
+    }
+
+    private static let places: [Character?] = Array("asdfhgzxcv?bqweryt123465=97-80]ou[ip?lj'k;\\,/nm.").map { $0 == "?" ? nil : $0 }
+    private static let shifted: [Character: Character] = ["1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")", "=": "+", "-": "_",
+                                                          "[": "{", "]": "}", "'": "\"", ";": ":", "\\": "|", ",": "<", ".": ">", "/": "?"]
+    /// What is written on a key of an American keyboard, alone and with Shift.
+    static func american(_ code: UInt16) -> (String, String)? {
+        guard Int(code) < places.count, let sign = places[Int(code)] else { return nil }
+        return (String(sign), shifted[sign].map(String.init) ?? sign.uppercased())
     }
 
     /// For the menus, which show one key beside each command.

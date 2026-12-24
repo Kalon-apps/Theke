@@ -85,7 +85,7 @@ extension BrowserController {
         var items: [NSMenuItem?] = [line(.open)]
         if isFolder { items += [line(.open_in_tab), line(.open_in_window)] } else { items.append(NSMenu.line("Open With", openWithMenu())) }
         if isPackage { items.append(line(.look_inside, "Look Inside")) }
-        items += [nil, line(.quick_preview), nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
+        items += [nil, line(.quick_preview), nil, line(.copy_files), line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
         if pane.found != nil, rows.count == 1, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its Folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         if isFolder { items += [nil, MenuLine(.pin_folder, app, title: isPinned(paths[0]) ? "Unpin" : "Pin")] }
         return .make("", items)

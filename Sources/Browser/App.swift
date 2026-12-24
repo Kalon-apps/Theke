@@ -7,6 +7,8 @@ import BrowserCore
     private let own: OwnFiles
     /// As config.toml says.
     private var file = Settings()
+    /// false while config.toml could never be read, so nothing can be compared with it.
+    private var isFileKnown = false
     /// With everything on top that was changed by hand.
     private(set) var settings = Settings()
     private var colorsFile = ColorChoice()
@@ -21,6 +23,7 @@ import BrowserCore
     private var remembered = Remembered()
     private var watcher: FolderWatcher?
     private var saveTimer: Timer?
+    private var appearanceWatch: NSKeyValueObservation?
     /// Pictures and measurements leave nothing behind.
     private let keepsState: Bool
     let outside: Outside
@@ -37,14 +40,18 @@ import BrowserCore
         super.init()
         if keepsState { remembered = Remembered.load(own.read(.state)) }
         readFiles()
+        appearanceWatch = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in MainActor.assumeIsolated { self?.appearanceChanged() } }
     }
+
+    /// Windows that are about to open for paths that were given.
+    private var opening = 0
 
     // MARK: Start and end
 
     func applicationWillFinishLaunching(_ notification: Notification) { NSApp.mainMenu = makeMainMenu() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if windows.isEmpty { openFirstWindow() }
+        if windows.isEmpty, opening == 0 { openFirstWindow() }
         NSApp.activate()
         watchFiles()
         readDisks()
@@ -76,9 +83,18 @@ import BrowserCore
     func application(_ application: NSApplication, open urls: [URL]) { urls.filter(\.isFileURL).forEach { open($0.path) } }
 
     func open(_ path: String) {
-        var s = stat()
-        let isFile = stat(path, &s) == 0 && s.st_mode & S_IFMT != S_IFDIR
-        if isFile, let folder = Paths.parent(path) { openWindow([folder], item: Paths.name(path)) } else { openWindow([Paths.clean(path)]) }
+        // Even asking what a path is can take long on a network disk.
+        opening += 1
+        DispatchQueue.global(qos: .userInitiated).async {
+            var s = stat()
+            let isFile = stat(path, &s) == 0 && s.st_mode & S_IFMT != S_IFDIR
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.opening -= 1
+                    if isFile, let folder = Paths.parent(path) { self.openWindow([folder], item: Paths.name(path)) } else { self.openWindow([Paths.clean(path)]) }
+                }
+            }
+        }
     }
 
     // MARK: Windows
@@ -113,7 +129,7 @@ import BrowserCore
     /// Reads all three files. One with a mistake keeps what it said before.
     private func readFiles() {
         warning = nil
-        do { file = try Settings.parse(text(surroundings.configFile) ?? "") } catch { warning = "config.toml, \(error)" }
+        do { file = try Settings.parse(text(surroundings.configFile) ?? ""); isFileKnown = true } catch { warning = "config.toml, \(error)" }
         do { colorsFile = try ColorChoice.parse(text(surroundings.colorsFile) ?? "") } catch {
             warning = warning ?? "colors.toml, \(error)"
         }
@@ -201,13 +217,26 @@ import BrowserCore
 
     /// false if it couldn't be written.
     func togglePin(_ folder: String) -> Bool {
-        // The file may have been changed by hand a moment ago.
-        var new = Pins(text(surroundings.pinsFile) ?? "")
+        // The file may have been changed by hand a moment ago. If it is there but can't be read, it must not be replaced.
+        let now = text(surroundings.pinsFile)
+        guard now != nil || !FileManager.default.fileExists(atPath: surroundings.pinsFile) else { return false }
+        var new = Pins(now ?? "")
         new.toggle(folder, home: surroundings.home)
         do { try own.write(.pins, Data(new.text.utf8)) } catch { return false }
         pins = new
         windows.forEach { $0.updatePlaces() }
         return true
+    }
+
+    /// macOS asks the user when a program looks into some folders. It shall ask when the user goes there, and not
+    /// because the cursor passes by.
+    func mayLook(into folder: String) -> Bool {
+        Places.askedFor(folder, home: surroundings.home).map { remembered.entered?.contains($0) == true } ?? true
+    }
+    func entered(_ folder: String) {
+        guard let place = Places.askedFor(folder, home: surroundings.home), remembered.entered?.contains(place) != true else { return }
+        remembered.entered = (remembered.entered ?? []).union([place])
+        saveSoon()
     }
 
     // MARK: Disks
@@ -246,7 +275,7 @@ import BrowserCore
         guard keepsState else { return }
         saveTimer?.invalidate()
         saveTimer = nil
-        remembered.keep(settings, over: file)
+        if isFileKnown { remembered.keep(settings, over: file) }
         try? own.write(.state, remembered.data())
     }
 }

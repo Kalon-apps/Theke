@@ -62,7 +62,11 @@ import BrowserCore
     func rows(of path: String) -> RowsView? { columns.first { $0.path == path }?.rows }
     func path(of rows: RowsView) -> String? { columns.first { $0.rows === rows }?.path }
     /// A reading that is already on the screen, so that going there takes no time.
-    func model(of path: String) -> FolderModel? { columns.first { $0.path == path }?.rows.model }
+    func model(of path: String) -> FolderModel? { columns.first { $0.path == path }.flatMap { $0.rows.model === finds ? nil : $0.rows.model } }
+    /// The finds of a search stand in the column of their folder, but they are not what is in it.
+    private weak var finds: FolderModel?
+    /// Whether a folder may be read before the user goes there.
+    var mayLook: (String) -> Bool = { _ in true }
 
     /// The folders from Home, or from the disk, down to the one the tab is in.
     private func trail(to folder: String) -> [String] {
@@ -73,7 +77,10 @@ import BrowserCore
 
     /// Brings the columns in line with the tab. Columns that stay are not touched, so nothing blinks.
     func show(_ pane: Pane, isActive: Bool) {
+        // The cursor and the selection of another tab are its own; what it leaves here is a copy.
+        if let old = self.pane, old !== pane { for c in columns where c.rows.model === old.model { c.rows.model = old.model.copy() } }
         self.pane = pane
+        defer { finds = pane.found }
         let trail = trail(to: pane.folder)
         let peek = pane.found == nil ? peekPath(pane) : nil
         var wanted: [(path: String, model: FolderModel?)] = trail.dropLast().map { ($0, model(of: $0)) }
@@ -82,7 +89,7 @@ import BrowserCore
 
         var next: [Column] = []
         for (i, (path, model)) in wanted.enumerated() {
-            guard let model else { read(path, pane); continue }
+            guard let model else { read(path); continue }
             let part: RowsView.Part = path == pane.folder ? .column : i < trail.count ? .trail : .peek
             let rows = columns.first { $0.path == path }?.rows ?? RowsView(look, part, model)
             if rows.model !== model { rows.model = model }
@@ -108,7 +115,8 @@ import BrowserCore
 
     private func peekPath(_ pane: Pane) -> String? {
         guard let row = pane.model.cursor, pane.model.selectedCount <= 1, pane.model.entry(row).opensAsFolder else { return nil }
-        return pane.path(row)
+        let path = pane.path(row)
+        return mayLook(path) ? path : nil
     }
 
     private func mark(_ name: String, in rows: RowsView) {
@@ -117,14 +125,18 @@ import BrowserCore
         rows.reveal(row)
     }
 
-    private func read(_ path: String, _ pane: Pane) {
+    private func read(_ path: String) {
+        guard let pane else { return }
         for (other, stop) in readings where other != path && !trail(to: pane.folder).contains(other) { stop.raise(); readings[other] = nil }
         guard readings[path] == nil else { return }
-        readings[path] = Reading.start(path, pane.model.sort) { [weak self, weak pane] result in
-            guard let self, let pane, self.pane === pane else { return }
+        let sort = pane.model.sort
+        readings[path] = Reading.start(path, sort) { [weak self] result in
+            guard let self else { return }
             self.readings[path] = nil
+            // By now another tab may be in front; `show` keeps what it needs.
+            guard let pane = self.pane else { return }
             let model = FolderModel(sort: pane.model.sort, showHidden: pane.model.showHidden)
-            if case .success(let new) = result { model.replace(new.listing, order: new.order) }
+            if case .success(let new) = result { model.replace(new.listing, order: model.sort == sort ? new.order : nil) }
             // One place for everything on show; `show` finds it there.
             self.columns.removeAll { $0.path == path }
             self.columns.append(Column(path: path, rows: RowsView(self.look, .peek, model)))

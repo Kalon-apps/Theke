@@ -15,14 +15,21 @@ window, every key and colour yours, nothing in the way.
   which line it is.
 - **Colours** of its own for light and dark, or the colours of your wallpaper through Kalon.
 
-For now it can only read. It cannot change, move or delete a file.
+For now it can only read. It cannot change, move or delete a file, and files can't be dragged yet; `⌘C` copies them for
+another program.
 
 ## Install
 
 You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`).
 
 ```sh
-make app        # builds .build/Theke.app
+make app        # builds .build/Theke.app, for the kind of processor this Mac has
+```
+
+To use it from the Terminal, too, add this to `~/.zshrc`, with the folder in which you keep it:
+
+```sh
+alias theke="$HOME/Theke/.build/Theke.app/Contents/MacOS/theke"
 ```
 
 Try it on a small made-up Home folder first, if you like:
@@ -32,7 +39,8 @@ scripts/make-demo-home.sh /tmp/theke-home
 HOME=/tmp/theke-home .build/Theke.app/Contents/MacOS/theke
 ```
 
-macOS asks once before the program may show Desktop, Documents or Downloads. The Trash is only shown to programs with
+macOS asks once before the program may show Desktop, Documents, Downloads or another disk. That happens when you go
+there, never because the cursor passes by. The Trash is only shown to programs with
 Full Disk Access.
 
 ## First steps
@@ -84,6 +92,6 @@ without windows, `Sources/Browser` the windows. The name of the program stands i
 
     browser --snapshot picture.png 1000 640 --folder ~/Downloads --press "j j z c" --dark
 
-draws the window into a picture without showing it.
+draws the window into a picture without showing it (`swift build`; the program that `make app` builds can't).
 
 MIT licence. Parts come from Thyra, see [NOTICE](NOTICE).
