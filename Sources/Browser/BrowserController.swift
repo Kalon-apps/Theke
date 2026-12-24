@@ -289,7 +289,7 @@ import FileWorker
         updateTabs()
         window.title = pane.title
         window.representedURL = nil
-        top.content.crumbs = Paths.crumbs(pane.folder, home: app.surroundings.home, inFull: look.settings.pathInFull)
+        top.content.crumbs = Paths.crumbs(pane.folder, home: app.surroundings.home, inFull: look.settings.pathInFull, isShort: true)
         top.content.canGoBack = pane.history.canGoBack
         top.content.canGoForward = pane.history.canGoForward
         top.content.view = pane.view

@@ -60,13 +60,15 @@ public enum Paths {
 
     public struct Crumb: Equatable, Sendable { public let title: String, path: String }
 
-    /// The steps from Home, or from the disk, to a folder.
-    public static func crumbs(_ path: String, home: String, inFull: Bool = false) -> [Crumb] {
+    /// The steps from Home, or from the disk, to a folder. `isShort` leaves out the way to iCloud Drive.
+    public static func crumbs(_ path: String, home: String, inFull: Bool = false, isShort: Bool = false) -> [Crumb] {
         let start: Crumb = !inFull && isInside(path, home) ? Crumb(title: "Home", path: home) : Crumb(title: "/", path: "/")
         var all = [start]
         for part in parts(path).dropFirst(start.path == "/" ? 0 : parts(start.path).count) {
             all.append(Crumb(title: part == ".Trash" && all.last!.path == home ? "Trash" : part, path: join(all.last!.path, part)))
         }
+        let cloud = join(home, Places.iCloud.folder)
+        if isShort, !inFull, let i = all.firstIndex(where: { $0.path == cloud }) { all.replaceSubrange(1...i, with: [Crumb(title: Places.iCloud.title, path: cloud)]) }
         return all
     }
 

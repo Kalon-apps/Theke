@@ -94,8 +94,8 @@ public struct SettingRow: Sendable {
         flag("sidebar", "show", \.sidebar, "show the sidebar"),
         number("sidebar", "width", \.sidebarWidth, 140...400, "in points"),
         list("sidebar", "places", \.places, accepts: "a list of folders",
-             known: ["home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "trash"],
-             "\"home\", \"desktop\", \"documents\", \"downloads\", \"pictures\", \"music\", \"movies\", \"applications\", \"trash\" or any path"),
+             known: ["home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "icloud", "trash"],
+             "\"home\", \"desktop\", \"documents\", \"downloads\", \"pictures\", \"music\", \"movies\", \"applications\", \"icloud\", \"trash\" or any path"),
         flag("sidebar", "disks", \.disks, "show the disks"),
         choice("sidebar", "disk_images", \.diskImages, "mounted disk images such as installers: several folded into one row, all of them, or none"),
 

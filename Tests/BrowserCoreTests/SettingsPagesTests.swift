@@ -29,7 +29,7 @@ import Testing
         #expect(!size.take("99", into: &s) && !size.take("\"15\"", into: &s) && !size.take("1 5", into: &s) && s.fontSize == 15)
         let places = SettingRow.all.first { $0.key == "sidebar.places" }!
         #expect(places.take("[\"home\", \"~/a \\\"b\\\"\"]", into: &s) && places.texts(s) == ["home", "~/a \"b\""])
-        #expect(places.control == .list(["home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "trash"]))
+        #expect(places.control == .list(["home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "icloud", "trash"]))
     }
     @Test func theValueInTheFile() {
         #expect(ConfigEdit.value("\u{FEFF}[look]\r\nfont_size = 9 # x\r\n", "look", "font_size") == "9")

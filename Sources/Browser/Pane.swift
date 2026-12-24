@@ -75,7 +75,7 @@ import Foundation
     var folder: String { history.current.folder }
     /// The archive this folder is in, if it is in one.
     var archive: String? { if case .failed(.archive(let path, _)) = state { path } else { model.listing.archive } }
-    var title: String { folder == home ? "Home" : folder == home + "/.Trash" ? "Trash" : Paths.name(folder) }
+    var title: String { Places.title(folder, home: home) }
     /// What the views show: the folder, or the finds.
     var shown: FolderModel { found ?? model }
 

@@ -27,7 +27,13 @@ public enum Places {
         "home": ("Home", "", "house"), "desktop": ("Desktop", "Desktop", "menubar.dock.rectangle"), "documents": ("Documents", "Documents", "doc"),
         "downloads": ("Downloads", "Downloads", "arrow.down.circle"), "pictures": ("Pictures", "Pictures", "photo"), "music": ("Music", "Music", "music.note"),
         "movies": ("Movies", "Movies", "film"), "applications": ("Applications", "/Applications", "square.grid.2x2"), "trash": ("Trash", ".Trash", "trash"),
+        "icloud": (iCloud.title, iCloud.folder, "icloud"),
     ]
+    /// macOS keeps it deep in the Library, under a name nobody would look for.
+    static let iCloud = (title: "iCloud Drive", folder: "Library/Mobile Documents/com~apple~CloudDocs")
+    public static func title(_ path: String, home: String) -> String {
+        path == home ? "Home" : path == home + "/.Trash" ? "Trash" : path == home + "/" + iCloud.folder ? iCloud.title : Paths.name(path)
+    }
 
     /// Reads the setting. Whether the folders are there is not asked, because macOS would ask the user about some of them.
     public static func from(_ names: [String], home: String) -> [Place] {

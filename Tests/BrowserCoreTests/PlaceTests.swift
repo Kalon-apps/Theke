@@ -55,6 +55,16 @@ import Testing
         #expect(all.map(\.title) == ["Home", "Trash", "Work", "opt"])
         #expect(all.map(\.path) == ["/h", "/h/.Trash", "/h/Work", "/opt"])
     }
+    /// It says "iCloud Drive" everywhere, and one step above it is Home.
+    @Test func iCloudDrive() {
+        let folder = "/h/Library/Mobile Documents/com~apple~CloudDocs"
+        #expect(Places.from(["icloud"], home: "/h") == [Place(title: "iCloud Drive", path: folder, symbol: "icloud")])
+        #expect(Places.title(folder, home: "/h") == "iCloud Drive" && Places.title("/h", home: "/h") == "Home" && Places.title("/h/a", home: "/h") == "a")
+        let crumbs = Paths.crumbs(folder + "/Work", home: "/h", isShort: true)
+        #expect(crumbs.map(\.title) == ["Home", "iCloud Drive", "Work"] && crumbs.map(\.path) == ["/h", folder, folder + "/Work"])
+        #expect(Paths.crumbs(folder, home: "/h").count == 4 && Paths.crumbs(folder, home: "/h", inFull: true, isShort: true).count == 5)
+        #expect(Paths.crumbs("/h/Library/Mobile Documents", home: "/h", isShort: true).map(\.title) == ["Home", "Library", "Mobile Documents"])
+    }
     @Test func pinsSurviveEditingByHand() {
         var pins = Pins("# mine\n~/Projects\n/opt/tools | Tools\n")
         #expect(pins.places(home: "/h").map(\.path) == ["/h/Projects", "/opt/tools"])

@@ -116,7 +116,7 @@ public struct SettingsPage: Sendable {
         return SettingsPage(id: "sides", title: "Sidebar and preview", symbol: "sidebar.left", about: "What stands beside the files.", sections: ["sidebar", "preview"], groups: [
             Group(title: "Sidebar", items: [
                 item("sidebar.show", "Show the sidebar"),
-                item("sidebar.places", "Places", "In the order in which you switch them on.", words: "favourites folders", waits: sidebar),
+                item("sidebar.places", "Places", "In the order in which you switch them on.", names: ["icloud": "iCloud Drive"], words: "favourites folders cloud", waits: sidebar),
                 item("sidebar.disks", "Disks", words: "drives volumes", waits: sidebar),
                 item("sidebar.width", "Width of the sidebar", isRare: true, waits: sidebar),
                 item("sidebar.disk_images", "Mounted disk images", "Such as installers.", isRare: true, names: ["folded": "In one row"], waits: unless({ $0.sidebar && $0.disks }, "Disks are not shown.")),

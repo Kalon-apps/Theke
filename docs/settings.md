@@ -97,7 +97,7 @@ Places at the left.
 | --- | --- | --- | --- |
 | `show` | `true` | true or false | show the sidebar |
 | `width` | `200` | a number from 140 to 400 | in points |
-| `places` | `["home", "desktop", "documents", "downloads", "pictures", "trash"]` | a list of folders | "home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "trash" or any path |
+| `places` | `["home", "desktop", "documents", "downloads", "pictures", "trash"]` | a list of folders | "home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "icloud", "trash" or any path |
 | `disks` | `true` | true or false | show the disks |
 | `disk_images` | `"folded"` | "folded" or "all" or "none" | mounted disk images such as installers: several folded into one row, all of them, or none |
 
