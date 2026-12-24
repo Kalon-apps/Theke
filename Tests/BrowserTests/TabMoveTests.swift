@@ -111,4 +111,39 @@ import Testing
         for _ in 1...3 { window.run(.reopen_tab) }
         #expect(window.panes.count == 4)
     }
+    /// With its last tab a window closes, and that would stop what it still does.
+    @Test func theLastTabStaysWhileItsWindowIsBusy() async {
+        let home = TestFolder.ordinary()
+        for n in 0..<800 { home.file("Big/\(n).txt", "x") }
+        let s = await Stage.changing(home, vim: false); s.window.run(.new_window); await s.settle()
+        let other = s.app.windows.last!, there = NSPoint(x: 5100, y: 5100)
+        s.window.window.setFrameOrigin(.zero); other.window.setFrameOrigin(NSPoint(x: 5000, y: 5000))
+        s.window.start(.move((0..<800).map { home.path + "/Big/\($0).txt" }, to: home.path + "/Empty"))
+        #expect(s.app.changes.isBusy)
+        s.window.letGo(0, at: there)
+        #expect(s.app.windows.count == 2 && s.window.said?.contains("still busy") == true)
+        #expect(await s.until { !s.app.changes.isBusy }); await s.settle()
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: home.path + "/Empty").count) == 800)
+        // A name that is being typed is not lost either.
+        s.window.go(home.path + "/Documents"); await s.settle()
+        s.pane.shown.setCursor(s.pane.shown.row(named: "plan.txt")!); await s.press("cmd+r n e w")
+        s.window.letGo(0, at: there); await s.settle()
+        #expect(s.has("Documents/new.txt"))
+        s.window.letGo(0, at: there); await s.settle()
+        #expect(s.app.windows.count == 1 && other.panes.count == 2)
+    }
+    /// ".." in a link goes up from where the folder really is, not from the way one came.
+    @Test func theOriginalBehindALinkedFolder() async {
+        let home = TestFolder.ordinary()
+        home.file("data/other/real.txt", "right"); home.folder("data/deep"); home.link("data/deep/up", to: "../other/real.txt")
+        home.link("short", to: "data/deep"); home.file("other/real.txt", "wrong")
+        let s = await Stage(home, at: "short", vim: false)
+        s.pane.shown.setCursor(s.pane.shown.row(named: "up")!); s.window.run(.show_original); await s.settle()
+        #expect(s.folder.hasSuffix("/data/other") && s.cursor == "real.txt", "\(s.folder)")
+    }
+    @Test func onlyAFolderOpensOnTheOtherSide() async {
+        let s = await Stage(.ordinary(), at: "Documents", vim: false)
+        s.pane.shown.setCursor(s.pane.shown.row(named: "plan.txt")!); s.window.run(.open_on_other_side); await s.settle()
+        #expect(s.window.pane.beside == nil && s.status.contains("Only a folder"), "\(s.status)")
+    }
 }
