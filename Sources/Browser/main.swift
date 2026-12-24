@@ -20,7 +20,7 @@ MainActor.assumeIsolated {
     let paths = arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { Paths.expand($0, from: FileManager.default.currentDirectoryPath, home: surroundings.home) }
     // One program for all windows: a second start from the Terminal gives its folders to the first.
     let same = Bundle.main.bundleIdentifier.map(NSRunningApplication.runningApplications(withBundleIdentifier:)) ?? []
-    let isHidden = arguments.contains("--snapshot") || arguments.contains("--measure")
+    let isHidden = arguments.contains("--snapshot") || arguments.contains("--measure") || arguments.contains("--trial")
     if !isHidden, same.contains(where: { $0 != .current }) {
         let how = NSWorkspace.OpenConfiguration(), urls = (paths.isEmpty ? [surroundings.home] : paths).map { URL(fileURLWithPath: $0) }
         NSWorkspace.shared.open(urls, withApplicationAt: Bundle.main.bundleURL, configuration: how) { _, error in exit(error == nil ? 0 : 1) }
@@ -35,6 +35,13 @@ MainActor.assumeIsolated {
         Snapshot.run(arguments, program)
         #endif
         print("pictures are made by a debug build only")
+        exit(2)
+    }
+    if arguments.contains("--trial") {
+        #if MEASURING
+        Trial.run(arguments, program)
+        #endif
+        print("only in a build for measuring, see scripts/measure-window.sh")
         exit(2)
     }
     if arguments.contains("--measure") { Measure.run(arguments, program) }
