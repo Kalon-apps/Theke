@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import UniformTypeIdentifiers
 
 /// A line of a menu that does something of ours.
 @MainActor final class MenuLine: NSMenuItem {
@@ -105,11 +106,12 @@ extension BrowserController {
 
     /// The programs that can open the selected files, the usual one first.
     func openWithMenu() -> NSMenu {
-        let urls = pane.chosenPaths.prefix(20).map { URL(fileURLWithPath: $0) }
-        guard let first = urls.first else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
-        let usual = NSWorkspace.shared.urlForApplication(toOpen: first)
+        // Asked by the ending, so that a disk that doesn't answer can't hold up the menu.
+        let shown = pane.shown, types = Array(Set(shown.selectedRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
+        guard let first = types.first else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
+        let usual = types.count == 1 ? NSWorkspace.shared.urlForApplication(toOpen: first) : nil
         var programs = NSWorkspace.shared.urlsForApplications(toOpen: first)
-        for url in urls.dropFirst() { let others = Set(NSWorkspace.shared.urlsForApplications(toOpen: url)); programs.removeAll { !others.contains($0) } }
+        for type in types.dropFirst() { let others = Set(NSWorkspace.shared.urlsForApplications(toOpen: type)); programs.removeAll { !others.contains($0) } }
         programs.sort { ($0 == usual ? "" : $0.lastPathComponent.lowercased()) < ($1 == usual ? "" : $1.lastPathComponent.lowercased()) }
         guard !programs.isEmpty else { return .make("", [MenuLine("No program for this", isEnabled: false) {}]) }
         var items: [NSMenuItem?] = programs.map { program in
@@ -124,6 +126,7 @@ extension BrowserController {
     }
 
     func menu(for row: SidebarView.Row) -> NSMenu? {
+        guard row.isFolder else { return nil }
         let path = row.place.path
         var items: [NSMenuItem?] = [MenuLine("Open") { [weak self] in self?.go(path) }, MenuLine("Open in a New Tab") { [weak self] in self?.openTab(path) },
                                     MenuLine("Open in a New Window") { [weak app] in app?.openWindow([path]) }]

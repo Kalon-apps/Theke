@@ -142,7 +142,6 @@ import Testing
         try await Task.sleep(for: .milliseconds(300))
         var calls = 0
         let watcher = FolderWatcher([folder.path], latency: 0.05) { calls += 1 }
-        #expect(watcher != nil)
         try await Task.sleep(for: .milliseconds(300))
         calls = 0
         folder.file("sub/deep/x")

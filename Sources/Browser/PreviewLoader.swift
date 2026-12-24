@@ -50,7 +50,7 @@ import QuickLookThumbnailing
     }
 
     private func picture(_ item: Item, side: CGFloat, _ stop: StopSign, _ preview: Preview, _ show: @escaping (Preview) -> Void) {
-        let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: item.path), size: CGSize(width: side, height: side * 1.35), scale: 2, representationTypes: .thumbnail)
+        let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: item.path, isDirectory: false), size: CGSize(width: side, height: side * 1.35), scale: 2, representationTypes: .thumbnail)
         self.request = request
         // The words come first only if the picture takes its time; both at once is calmer.
         var isShown = false
@@ -99,7 +99,7 @@ import QuickLookThumbnailing
         if e.flags.contains(.onlyInCloud) { p.note = "Only in iCloud, so there is no preview."; p.facts += dates(e, wording); return p }
         if e.isReadableFile {
             if item.kind.family == .picture { p.facts += pictureFacts(item.path) }
-            if item.kind.family == .pdf, let pages = CGPDFDocument(URL(fileURLWithPath: item.path) as CFURL)?.numberOfPages { p.facts.append(("Pages", Wording.grouped(pages))) }
+            if item.kind.family == .pdf, let pages = CGPDFDocument(URL(fileURLWithPath: item.path, isDirectory: false) as CFURL)?.numberOfPages { p.facts.append(("Pages", Wording.grouped(pages))) }
             if settings.previewText, mayBeText(item), let text = TextReader.lines(item.path) {
                 p.text = text
                 p.isMarkdown = ["md", "markdown"].contains(item.ending)

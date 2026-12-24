@@ -23,7 +23,7 @@ import BrowserCore
         let how = NSWorkspace.OpenConfiguration()
         if let program { NSWorkspace.shared.open([file], withApplicationAt: program, configuration: how, completionHandler: done) } else { NSWorkspace.shared.open(file, configuration: how, completionHandler: done) }
     }
-    override func reveal(_ paths: [String]) { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) }) }
+    override func reveal(_ paths: [String]) { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0, isDirectory: false) }) }
     override func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -31,7 +31,7 @@ import BrowserCore
     /// Other programs can paste the files, or their paths where only text fits.
     override func copyFiles(_ paths: [String]) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(paths.map { NSURL(fileURLWithPath: $0) })
+        NSPasteboard.general.writeObjects(paths.map { NSURL(fileURLWithPath: $0, isDirectory: false) })
     }
     override func openTerminal(_ folder: String, _ settings: Settings, failed: @escaping @MainActor (String) -> Void) { Terminal.open(folder, settings, failed: failed) }
     override func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { menu.popUp(positioning: nil, at: point, in: view) }

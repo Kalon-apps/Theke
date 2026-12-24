@@ -189,11 +189,7 @@ import Foundation
         let gone = folder
         owner?.pane(self, says: "“\(title)” is no longer there")
         DispatchQueue.global(qos: .userInitiated).async {
-            var parent = gone, s = stat()
-            while let up = Paths.parent(parent) {
-                parent = up
-                if stat(parent, &s) == 0 { break }
-            }
+            let parent = AskDisk.nearestFolder(above: gone)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated { if let self, self.folder == gone { self.go(parent) } }
             }

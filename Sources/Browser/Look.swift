@@ -106,7 +106,7 @@ struct Fonts {
     private var kept: [Key: (CGImage, CGSize)] = [:]
     private var icons: [String: CGImage] = [:]
     /// Pixels for one point; one picture serves both kinds of screen.
-    static let scale: CGFloat = 2
+    nonisolated static let scale: CGFloat = 2
 
     init(_ palette: Palette) { self.palette = palette }
 
@@ -132,14 +132,28 @@ struct Fonts {
     }
 
     /// The icon of one program, which has its own.
-    func icon(path: String, size: CGFloat) -> CGImage? {
+    /// It is read in the background; until then there is none, and `ready` tells when to draw again.
+    func icon(path: String, size: CGFloat, ready: @escaping @MainActor () -> Void) -> CGImage? {
         if let found = icons[path] { return found }
-        if icons.count > 300 { icons.removeAll() }
-        icons[path] = Symbols.draw(NSWorkspace.shared.icon(forFile: path), CGSize(width: size, height: size), tint: nil)
-        return icons[path]
+        guard asked.insert(path).inserted else { return nil }
+        if icons.count > 300 { icons.removeAll(); asked = [path] }
+        Work.begin()
+        Symbols.queue.async {
+            let image = Symbols.draw(AskDisk.icon(path), CGSize(width: size, height: size), tint: nil)
+            DispatchQueue.main.async {
+                Work.end()
+                MainActor.assumeIsolated { [weak self] in
+                    self?.icons[path] = image
+                    ready()
+                }
+            }
+        }
+        return nil
     }
+    private var asked: Set<String> = []
+    private static let queue = DispatchQueue(label: "icons", qos: .userInitiated)
 
-    private static func draw(_ image: NSImage, _ size: CGSize, tint: NSColor?) -> CGImage? {
+    private nonisolated static func draw(_ image: NSImage, _ size: CGSize, tint: NSColor?) -> CGImage? {
         let wide = Int((size.width * scale).rounded(.up)), high = Int((size.height * scale).rounded(.up))
         guard wide > 0, high > 0, let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -236,4 +250,12 @@ extension Kind {
         }
     }
     var role: Palette.Role { family == .folder ? .folder : family == .link ? .warning : .file }
+}
+
+extension AskDisk {
+    /// The icon macOS shows for one item.
+    static func icon(_ path: String) -> NSImage {
+        _ = what(path)
+        return NSWorkspace.shared.icon(forFile: path)
+    }
 }

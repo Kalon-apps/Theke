@@ -27,7 +27,7 @@ import QuickLookUI
 
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { paths.count }
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
-        paths.indices.contains(index) ? NSURL(fileURLWithPath: paths[index]) : nil
+        paths.indices.contains(index) ? NSURL(fileURLWithPath: paths[index], isDirectory: false) : nil
     }
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool { event.type == .keyDown && onKey(event) }
 }

@@ -11,12 +11,47 @@ public final class FolderWatcher {
         init(_ folders: Set<String>, _ onChange: @escaping () -> Void) { self.folders = folders; self.onChange = onChange }
     }
 
-    private var stream: FSEventStreamRef?
+    /// The stream is made in the background, since finding the real path can take as long as the disk likes.
+    private final class Stream: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stream: FSEventStreamRef?
+        private var isEnded = false
+        func begin(_ new: FSEventStreamRef) {
+            lock.lock(); defer { lock.unlock() }
+            guard !isEnded else { FSEventStreamInvalidate(new); FSEventStreamRelease(new); return }
+            if FSEventStreamStart(new) { stream = new } else { FSEventStreamInvalidate(new); FSEventStreamRelease(new) }
+        }
+        func end() {
+            lock.lock(); defer { lock.unlock() }
+            isEnded = true
+            guard let stream else { return }
+            FSEventStreamStop(stream)
+            FSEventStreamInvalidate(stream)
+            FSEventStreamRelease(stream)
+            self.stream = nil
+        }
+    }
+
+    private let stream = Stream()
     private static let queue = DispatchQueue(label: "folders.watch", qos: .utility)
 
-    public init?(_ folders: [String], latency: TimeInterval = 0.15, onChange: @escaping () -> Void) {
+    public init(_ folders: [String], latency: TimeInterval = 0.15, onChange: @escaping () -> Void) {
+        // What happens from now on counts, also while the stream is still being made.
+        let since = FSEventsGetCurrentEventId(), stream = stream
+        nonisolated(unsafe) let onChange = onChange
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let new = FolderWatcher.make(folders, since, latency, onChange) { stream.begin(new) }
+        }
+    }
+
+    deinit {
+        // Ending waits for a stream that is just being made, but never for a disk.
+        stream.end()
+    }
+
+    private static func make(_ folders: [String], _ since: FSEventStreamEventId, _ latency: TimeInterval, _ onChange: @escaping () -> Void) -> FSEventStreamRef? {
         // macOS reports the real path, without links.
-        let real = folders.compactMap(FolderWatcher.realPath)
+        let real = folders.compactMap(AskDisk.realPath)
         guard !real.isEmpty else { return nil }
         let handler = Handler(Set(real), onChange)
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(handler).toOpaque(), retain: { info in
@@ -41,27 +76,8 @@ public final class FolderWatcher {
             }
         }
         let how = FSEventStreamCreateFlags(kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer)
-        guard let stream = FSEventStreamCreate(nil, callback, &context, real as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency, how)
-        else { return nil }
-        FSEventStreamSetDispatchQueue(stream, FolderWatcher.queue)
-        guard FSEventStreamStart(stream) else {
-            FSEventStreamInvalidate(stream)
-            FSEventStreamRelease(stream)
-            return nil
-        }
-        self.stream = stream
-    }
-
-    deinit {
-        guard let stream else { return }
-        FSEventStreamStop(stream)
-        FSEventStreamInvalidate(stream)
-        FSEventStreamRelease(stream)
-    }
-
-    static func realPath(_ path: String) -> String? {
-        guard let real = realpath(path, nil) else { return nil }
-        defer { free(real) }
-        return String(cString: real)
+        guard let stream = FSEventStreamCreate(nil, callback, &context, real as CFArray, since, latency, how) else { return nil }
+        FSEventStreamSetDispatchQueue(stream, queue)
+        return stream
     }
 }
