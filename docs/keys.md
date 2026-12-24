@@ -33,7 +33,9 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Documents | `cmd+shift+o` | `g o` | `go_documents` |
 | Downloads | `cmd+alt+l` | `g d` | `go_downloads` |
 | Applications | `cmd+shift+a` | `g a` | `go_applications` |
+| The Trash |  | `g x` | `go_trash` |
 | The whole disk | `cmd+shift+c` | `g /` | `go_root` |
+| Recent places | `cmd+ctrl+r` | `g r` | `recent_places` |
 | Type a path | `cmd+l` `cmd+shift+g` | `:` | `edit_path` |
 | Connect to a server | `cmd+k` | `g s` | `connect_server` |
 | Eject the disk | `cmd+e` | `g E` | `eject` |
@@ -71,6 +73,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | View as list | `cmd+shift+1` `cmd+alt+1` | `z l` | `view_list` |
 | View as columns | `cmd+shift+2` `cmd+alt+2` | `z c` | `view_columns` |
 | View as grid | `cmd+alt+3` | `z g` | `view_grid` |
+| Two folders side by side | `f3` | `z 2` | `two_panes` |
 | Full screen | `cmd+ctrl+f` |  | `full_screen` |
 | Bigger | `cmd++` `cmd+=` |  | `bigger` |
 | Smaller | `cmd+-` |  | `smaller` |
@@ -139,15 +142,22 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Cut, to move it with Paste | `cmd+x` | `x` | `cut_files` |
 | Paste | `cmd+v` | `p` | `paste` |
 | Move here what was copied | `cmd+alt+v` | `P` | `move_here` |
+| Copy to the other side | `f6` | `c o` | `copy_to_other` |
+| Move to the other side | `shift+f6` | `c O` | `move_to_other` |
 | Duplicate | `cmd+d` | `c c` | `duplicate` |
 | Make an alias | `cmd+ctrl+a` | `c l` | `make_alias` |
 | Make a link |  | `c L` | `make_link` |
 | Rename | `cmd+r` `f2` | `r` | `rename` |
+| Rename many | `cmd+shift+r` `shift+f2` | `c r` | `rename_many` |
 | New folder | `cmd+shift+n` | `a` | `new_folder` |
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
+| Compress | `cmd+alt+z` | `c z` | `compress` |
+| Extract here | `cmd+alt+x` | `c x` | `extract` |
 | Tags |  | `c t` | `edit_tags` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
+| Put back |  | `d p` | `put_back` |
+| Empty the Trash | `cmd+shift+backspace` | `d E` | `empty_trash` |
 | Delete for good | `cmd+alt+backspace` | `d D` | `delete_for_good` |
 | Undo | `cmd+z` | `u` | `undo` |
 | Do it again | `cmd+shift+z` | `U` `ctrl+r` | `redo` |

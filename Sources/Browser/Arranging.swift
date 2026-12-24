@@ -14,6 +14,9 @@ extension BrowserController {
         case .bigger: resize(1)
         case .smaller: resize(-1)
         case .usual_zoom: resize(0)
+        case .recent_places: showPlaces()
+        case .two_panes: pane.beside == nil ? openSide() : closeSide()
+        case .copy_to_other, .move_to_other: sendOver(command)
         default: break
         }
     }
@@ -25,46 +28,169 @@ extension BrowserController {
         if pane.view == .columns, grouping != .none { say("Columns have no groups; list and grid show them") }
     }
 
-    // MARK: List and grid
+    // MARK: Two folders side by side
 
-    /// The view of the tab in front, unless it shows columns.
-    var flat: RowsView? {
-        switch pane.view {
-        case .list: return list
-        case .grid: return grid ?? makeGrid()
-        case .columns: return nil
+    /// The least a side needs to be of use.
+    static let sideWidth: CGFloat = 250
+
+    private func openSide() {
+        guard root.bounds.width - 16 >= 2 * BrowserController.sideWidth + 1 else { return say("The window is too narrow for two folders side by side") }
+        top.stopEditing()
+        keepScroll()
+        let other = Pane(pane.folder, app.settings, home: app.surroundings.home)
+        other.view = pane.view
+        other.grouping = pane.grouping
+        other.setSort(pane.shown.sort)
+        other.setShowHidden(pane.model.showHidden)
+        other.onRight = true
+        other.owner = self
+        pane.beside = other
+        other.go(pane.folder, item: pane.cursorPath.map(Paths.name))
+        layout()
+        showPane()
+    }
+
+    /// The side in use stays.
+    private func closeSide() {
+        keepScroll()
+        pane.beside?.close()
+        pane.beside = nil
+        pane.onRight = false
+        layout()
+        showPane()
+    }
+
+    /// The other side of the tab is drawn again.
+    func showBeside(moved: Bool) {
+        guard let other = pane.beside, let area = otherArea else { return }
+        area.show(other, noRows(other))
+        area.name.title = Paths.short(other.folder, home: app.surroundings.home)
+        area.showSelection(other, isActive: false)
+        guard moved else { return }
+        layout()
+        if let view = area.flat(other) {
+            view.scrollTo(other.scroll)
+            other.shown.cursor.map(view.reveal)
         }
     }
 
-    private func makeGrid() -> GridView {
-        let view = GridView(look, pane.shown)
-        view.owner = self
-        view.iconFromMac = { [weak self, weak view] row in
-            guard let self, let view else { return nil }
-            return look.symbols.icon(path: pane.path(row), size: view.side) { [weak view] in view?.needsDisplay = true }
+    /// Puts the side in use, and the other one if there is room for it, into the space for the files.
+    func placeSides(_ files: CGRect) {
+        let pane = pane, isTwo = pane.beside != nil && files.width >= 2 * BrowserController.sideWidth + 1
+        if let other = pane.beside, isTwo {
+            let isNew = otherArea == nil
+            if isNew { otherArea = FileArea(self, in: card, over: status) }
+            let width = ((files.width - 1) / 2).rounded(.down)
+            let left = CGRect(x: files.minX, y: files.minY, width: width, height: files.height)
+            let right = CGRect(x: left.maxX + 1, y: files.minY, width: files.width - width - 1, height: files.height)
+            area.name.title = Paths.short(pane.folder, home: app.surroundings.home)
+            area.name.isInUse = true
+            otherArea!.name.isInUse = false
+            area.name.isHidden = false
+            otherArea!.name.isHidden = false
+            area.place(pane, in: pane.onRight ? right : left)
+            otherArea!.place(other, in: pane.onRight ? left : right)
+            if divider == nil {
+                let line = PlainView(look.color(.line))
+                card.addSubview(line)
+                divider = line
+            }
+            divider!.frame = CGRect(x: left.maxX, y: files.minY, width: 1, height: files.height)
+            if isNew { showBeside(moved: true) }
+        } else {
+            otherArea?.remove()
+            divider?.removeFromSuperview()
+            (otherArea, divider) = (nil, nil)
+            area.name.isHidden = true
+            area.place(pane, in: files)
         }
-        message.superview?.addSubview(view.scroll, positioned: .below, relativeTo: message)
-        view.showPictures { [weak self] in self?.pane.path($0) ?? "" }
-        grid = view
-        return view
     }
 
-    func showGrid() {
-        guard let view = flat as? GridView else { return }
-        view.dots.folder = pane.folder
-        if view.model !== pane.shown { view.model = pane.shown } else { view.relayout() }
-        view.spokenName = "Items in \(pane.title)"
+    /// The pane whose rows a view shows, and its views.
+    func side(of view: RowsView) -> (pane: Pane, area: FileArea) {
+        if let other = pane.beside, let otherArea, otherArea.holds(view) { return (other, otherArea) }
+        return (pane, area)
     }
 
-    func placeGrid(_ frame: CGRect) {
-        guard pane.view == .grid, let view = flat else {
-            grid?.hidePictures()
-            grid?.scroll.removeFromSuperview()
-            grid = nil
-            return
+    func turn(to view: RowsView) { if otherArea?.holds(view) == true { changeSides() } }
+    func turn(to side: FileArea) { if side === otherArea { changeSides() } }
+
+    /// The other side becomes the one in use. The views stay where they are.
+    func changeSides() {
+        guard let other = pane.beside, let next = otherArea else { return }
+        renaming?.field.finish()
+        top.stopEditing()
+        keepScroll()
+        let before = pane
+        before.beside = nil
+        other.beside = before
+        panes[front] = other
+        otherArea = area
+        area = next
+        isInSidebar = false
+        sidebar.cursor = nil
+        showAround()
+        showRows()
+        layout()
+        showBeside(moved: false)
+    }
+
+    /// Tab goes from the sidebar to the left side, to the right one and round again. False without two sides,
+    /// and for the step into the sidebar.
+    func switchSide(backwards: Bool) -> Bool {
+        guard otherArea != nil else { return false }
+        let isLast = pane.onRight != backwards
+        if isInSidebar {
+            isInSidebar = false
+            sidebar.cursor = nil
+            if pane.onRight != backwards { changeSides() } else { showSelection() }
+        } else if isLast && !sidebar.scroll.isHidden { return false } else { changeSides() }
+        return true
+    }
+
+    /// Copies or moves what is chosen into the folder of the other side.
+    private func sendOver(_ command: Command) {
+        guard let other = pane.beside else { return say("There is no other side. \(app.keyMap.keys(for: .two_panes).first?.symbols ?? "The View menu") shows two folders") }
+        guard question == nil, !isKeyHeld, let paths = chosen() else { return }
+        guard other.folder != pane.folder else { return say("Both sides show the same folder") }
+        guard other.state == .ready else { return say("The other folder can't be opened") }
+        start(command == .copy_to_other ? .copy(paths, to: other.folder) : .move(paths, to: other.folder))
+    }
+
+    // MARK: Recent places
+
+    private func showPlaces() {
+        let lines = places(besides: pane.folder)
+        let view = ChoiceView(look, hint: "Where do you want to go?", nothing: lines.isEmpty ? "You have not been anywhere else yet" : "No place is called that", lines)
+        view.opener = .recent_places
+        show(view)
+    }
+
+    /// The folders visited lately, then the pinned ones and the disks, each once.
+    private func places(besides here: String) -> [Choice] {
+        let home = app.surroundings.home
+        var seen: Set<String> = [here], lines: [Choice] = []
+        func leave(_ view: BrowserController?) { view?.closeOverlays(); view?.isInSidebar = false }
+        func add(_ path: String, _ title: String, _ symbol: String) {
+            guard seen.insert(path).inserted else { return }
+            // "~" alone beside a name says nothing.
+            let above = path == home ? "" : Paths.parent(path).map { $0 == home ? "" : Paths.short($0, home: home) } ?? ""
+            var line = Choice(id: path, title: title, detail: above, words: [Paths.short(path, home: home)], sign: .symbol(symbol)) { [weak self] in leave(self); self?.go(path) }
+            line.inTab = { [weak self] in leave(self); self?.openTab(path, inFront: true) }
+            lines.append(line)
         }
-        view.scroll.frame = frame
-        view.relayout()
+        let recent = app.recent
+        for path in recent { add(path, path == home ? "Home" : Paths.name(path), "clock") }
+        for pin in app.pins.places(home: home) { add(pin.path, pin.title, "pin.fill") }
+        for disk in app.disks where !disk.isImage { add(disk.path, disk.name, disk.canEject ? "externaldrive" : "internaldrive") }
+        if !recent.isEmpty {
+            lines.append(Choice(id: "forget", title: "Forget all recent places", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
+                leave(self)
+                self?.app.forgetRecent()
+                self?.say("The list of recent places is empty now")
+            })
+        }
+        return lines
     }
 
     // MARK: Moving

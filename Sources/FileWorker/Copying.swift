@@ -66,7 +66,7 @@ extension Hand {
         guard now(source) == facts else { throw Trouble.changedMeanwhile }
         if course.isCareful { beforeChange?("sync"); if fsync(target) != 0 { throw Trouble(errno) } }
     }
-    private func now(_ file: Int32) -> Facts? { var s = stat(); return fstat(file, &s) == 0 ? Facts(s) : nil }
+    func now(_ file: Int32) -> Facts? { var s = stat(); return fstat(file, &s) == 0 ? Facts(s) : nil }
 
     private func copyBytes(_ source: Int32, _ target: Int32, _ facts: Facts, hasHoles: Bool, _ course: Course) throws {
         let size = 1 << 20
@@ -98,12 +98,12 @@ extension Hand {
         // The number of COPYFILE_XATTR.
         if fcopyfile(source, target, nil, copyfile_flags_t(1 << 2)) != 0, [ENOSPC, EIO, EDQUOT, ENXIO].contains(errno) { throw Trouble(errno) }
         fchmod(target, facts.mode)
-        setDates(facts) { fsetattrlist(target, $0, $1, $2, 0) }
+        setDates(facts.created, facts.changed) { fsetattrlist(target, $0, $1, $2, 0) }
         let flags = facts.flags & UInt32(UF_HIDDEN | UF_NODUMP | UF_IMMUTABLE | UF_APPEND)
         if flags != 0 { fchflags(target, flags) }
     }
-    private func setDates(_ facts: Facts, _ set: (UnsafeMutableRawPointer, UnsafeMutableRawPointer, Int) -> Int32) {
-        var list = attrlist(), dates = [facts.created, facts.changed]
+    func setDates(_ created: timespec, _ changed: timespec, _ set: (UnsafeMutableRawPointer, UnsafeMutableRawPointer, Int) -> Int32) {
+        var list = attrlist(), dates = [created, changed]
         list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         list.commonattr = attrgroup_t(ATTR_CMN_CRTIME | ATTR_CMN_MODTIME)
         _ = withUnsafeMutablePointer(to: &list) { l in dates.withUnsafeMutableBytes { set(l, $0.baseAddress!, $0.count) } }
@@ -121,10 +121,8 @@ extension Hand {
     private func copyLink(_ from: Folder, _ name: String, _ facts: Facts, to: Folder, _ new: String) throws {
         try check(to, new, "link")
         if clonefileat(from.descriptor, name, to.descriptor, new, UInt32(CLONE_NOFOLLOW)) == 0 { return }
-        var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
-        guard readlinkat(from.descriptor, name, &goal, Int(MAXPATHLEN)) >= 0 else { throw Trouble(errno) }
-        guard symlinkat(goal, to.descriptor, new) == 0 else { throw Trouble(errno) }
-        setDates(facts) { setattrlistat(to.descriptor, new, $0, $1, $2, UInt32(FSOPT_NOFOLLOW)) }
+        guard symlinkat(try from.goal(ofLink: name), to.descriptor, new) == 0 else { throw Trouble(errno) }
+        setDates(facts.created, facts.changed) { setattrlistat(to.descriptor, new, $0, $1, $2, UInt32(FSOPT_NOFOLLOW)) }
     }
 
     /// Everything written so far leaves the memory of the disk itself.
@@ -136,23 +134,19 @@ extension Hand {
     // MARK: Comparing
 
     /// Reads both and throws at the first difference. `b` is read from the disk and not from memory.
-    func compare(_ a: Folder, _ name: String, _ b: Folder, _ other: String, _ course: Course) throws {
+    /// `isExact`: `b` may not have marks either that `a` has not, such as a tag it got later.
+    func compare(_ a: Folder, _ name: String, _ b: Folder, _ other: String, _ course: Course, isExact: Bool = false) throws {
         try naming(name) {
             guard let x = try a.facts(name), let y = try b.facts(other), x.kind == y.kind else { throw Trouble.differs }
             try course.add(1)
             switch x.kind {
             case .special: throw Trouble.differs
             case .link:
-                func goal(_ f: Folder, _ n: String) -> [CChar] {
-                    var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
-                    return readlinkat(f.descriptor, n, &goal, Int(MAXPATHLEN)) >= 0 ? goal : []
-                }
-                let first = goal(a, name)
-                guard !first.isEmpty, first == goal(b, other) else { throw Trouble.differs }
+                guard try a.goal(ofLink: name) == b.goal(ofLink: other) else { throw Trouble.differs }
             case .folder:
                 let one = try Folder(name, in: a), two = try Folder(other, in: b), names = try one.items()
-                try compareMarks(one.descriptor, two.descriptor)
-                for child in names { try compare(one, child, two, child, course) }
+                try compareMarks(one.descriptor, two.descriptor, isExact)
+                for child in names { try compare(one, child, two, child, course, isExact: isExact) }
                 guard try two.items().count == names.count else { throw Trouble.differs }
             case .file:
                 guard x.size == y.size else { throw Trouble.differs }
@@ -172,28 +166,35 @@ extension Hand {
                     place += off_t(wanted)
                     try course.add(Int64(wanted))
                 }
-                try compareMarks(one, two)
+                try compareMarks(one, two, isExact)
                 guard now(one) == x else { throw Trouble.changedMeanwhile }
             }
         }
     }
-    /// Those that macOS gives each file by itself don't count.
-    private func compareMarks(_ a: Int32, _ b: Int32) throws {
-        let own: Set = ["com.apple.provenance", "com.apple.quarantine", "com.apple.macl", "com.apple.rootless", "com.apple.lastuseddate#PS", "com.apple.FinderInfo"]
-        let size = flistxattr(a, nil, 0, 0)
-        guard size > 0 else { return }
-        var names = [CChar](repeating: 0, count: size)
-        let got = flistxattr(a, &names, size, 0)
-        for name in names.prefix(max(0, got)).split(separator: 0).map({ String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }) where !own.contains(name) {
-            func value(_ file: Int32) -> [UInt8]? {
-                let size = fgetxattr(file, name, nil, 0, 0, 0)
-                guard size >= 0 else { return nil }
-                var bytes = [UInt8](repeating: 0, count: size)
-                return size == 0 || fgetxattr(file, name, &bytes, size, 0, 0) == size ? bytes : nil
-            }
-            guard let one = value(a), one == value(b) else { throw Trouble.losesMarks }
+    private func compareMarks(_ a: Int32, _ b: Int32, _ isExact: Bool) throws {
+        for name in markNames(a) where !Hand.ownMarks.contains(name) && name != "com.apple.FinderInfo" {
+            guard let one = mark(a, name), one == mark(b, name) else { throw isExact ? Trouble.changedSince : .losesMarks }
         }
+        guard isExact else { return }
+        for name in markNames(b) where !Hand.ownMarks.contains(name) && mark(a, name) != mark(b, name) { throw Trouble.changedSince }
     }
+    /// Those that macOS gives each file by itself.
+    static let ownMarks: Set = ["com.apple.provenance", "com.apple.quarantine", "com.apple.macl", "com.apple.rootless", "com.apple.lastuseddate#PS"]
+    private func markNames(_ file: Int32) -> [String] {
+        let size = flistxattr(file, nil, 0, 0)
+        guard size > 0 else { return [] }
+        var names = [CChar](repeating: 0, count: size)
+        let got = flistxattr(file, &names, size, 0)
+        return names.prefix(max(0, got)).split(separator: 0).map { String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }
+    }
+    private func mark(_ file: Int32, _ name: String) -> [UInt8]? {
+        let size = fgetxattr(file, name, nil, 0, 0, 0)
+        guard size >= 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size)
+        return size == 0 || fgetxattr(file, name, &bytes, size, 0, 0) == size ? bytes : nil
+    }
+    /// The tags and other marks of an open file, with what they say.
+    func marks(_ file: Int32) -> [(name: String, value: [UInt8])] { markNames(file).compactMap { name in mark(file, name).map { (name, $0) } } }
     private func fill(_ file: Int32, _ buffer: UnsafeMutableRawPointer, _ wanted: Int, _ place: off_t) throws {
         var got = 0
         while got < wanted {

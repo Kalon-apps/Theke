@@ -123,6 +123,7 @@ extension BrowserController {
         case .toggle_hidden: return pane.model.showHidden
         case .toggle_sidebar: return showsSidebar
         case .toggle_preview: return showsPreview
+        case .two_panes: return pane.beside != nil
         default: return false
         }
     }

@@ -6,37 +6,45 @@ import FileWorker
 @MainActor final class BrowserController: NSObject, NSWindowDelegate, PaneOwner, RowsOwner {
     unowned let app: App
     let window: BrowserWindow
-    private(set) var panes: [Pane] = []
+    var panes: [Pane] = []
     private(set) var front = 0
     var pane: Pane { panes[front] }
     var look: Look { app.look }
 
     let root: PlainView
-    private let card: PlainView
+    let card: PlainView
     let top: TopBar
     let sidebar: SidebarView
     let tabs: TabsView
-    let header: HeaderView
-    let list: RowsView
-    let columns: ColumnsView
-    /// Made when it is first shown, and let go with its pictures when another view is.
-    var grid: GridView?
+    /// Only while the window is transparent.
+    private var glass: GlassView?
     let status: StatusView
     let preview: PreviewView
-    let message: MessageView
+    /// The views of the side in use, and those of the other one while two folders are side by side.
+    var area: FileArea!
+    var otherArea: FileArea?
+    var divider: PlainView?
+    var header: HeaderView { area.header }
+    var list: RowsView { area.list }
+    var columns: ColumnsView { area.columns }
+    var message: MessageView { area.message }
+    var grid: GridView? { area.grid }
     private let suggestions: SuggestionsView
     private let grip = GripView()
     private(set) var keysView: KeysView?
     private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
     private(set) var info: InfoView?
+    var renameSheet: RenameView?
+    var isLookingIntoTrash = false
     let quickLook = QuickLook()
+    private(set) lazy var spring = Spring(self)
     private let previewLoader = PreviewLoader()
 
     /// This window's own; new windows begin with what was chosen last.
     private(set) var showsSidebar: Bool
     private(set) var showsPreview: Bool
-    private(set) var isInSidebar = false
+    var isInSidebar = false
     /// The key that is being handled comes from macOS repeating it.
     private(set) var isKeyHeld = false
     var question: QuestionView?
@@ -53,6 +61,10 @@ import FileWorker
     private var reader = KeyReader()
     /// -1 or 1 while the key that is being handled points left or right.
     var sideways = 0
+    /// Shift+Tab goes round the other way.
+    private var isBackwards = false
+    /// What was asked about the items that are dragged, for pinning.
+    var draggedFolders: (paths: [String], areAll: Bool)?
     private var said: String?
     private var saidTimer: Timer?
 
@@ -70,33 +82,25 @@ import FileWorker
         top = TopBar(look)
         sidebar = SidebarView(look)
         tabs = TabsView(look)
-        list = RowsView(look, .list, FolderModel())
-        header = HeaderView(look, layout: { [weak list] in list?.layout })
         status = StatusView(look)
         preview = PreviewView(look)
-        message = MessageView(look)
         suggestions = SuggestionsView(look)
         showsSidebar = s.sidebar
         showsPreview = s.preview
-        columns = ColumnsView(look, home: app.surroundings.home)
         super.init()
 
         window.controller = self
         window.delegate = self
         window.contentView = root
-        window.appearance = look.appearance
-        window.backgroundColor = look.palette[.window].nsColor
+        showGround()
         [top, sidebar.scroll, card, grip].forEach(root.addSubview)
-        [tabs, header, list.scroll, columns, message, status, preview].forEach(card.addSubview)
+        [tabs, status, preview].forEach(card.addSubview)
+        area = FileArea(self, in: card, over: status)
         root.addSubview(suggestions)
         suggestions.isHidden = true
-        message.isHidden = true
-        list.owner = self
-        columns.owner = self
         panes.forEach { $0.owner = self }
         connect()
         root.onLayout = { [weak self] in self?.layout() }
-        columns.mayLook = { [weak app] in app?.mayLook(into: $0) ?? false }
         updatePlaces()
         showPane()
         layout()
@@ -112,10 +116,18 @@ import FileWorker
         suggestions.onChoose = { [weak self] in self?.leftField(.path, $0, .enter) }
         sidebar.onOpen = { [weak self] in self?.isInSidebar = false; self?.go($0.path) }
         sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
-        sidebar.onDragOver = { [weak self] place, info in self.map { $0.drop($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? [] }
-        sidebar.onDrop = { [weak self] place, info in
-            self.map { $0.dropped($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? false
-        }
+        sidebar.onDragOver = { [weak self] place, info in self?.dragOver(place?.path, info) ?? [] }
+        sidebar.onDrop = { [weak self] place, info in self?.dropped(on: place.path, info) ?? false }
+        sidebar.onDragLeft = { [weak self] in self?.dragLeft() }
+        sidebar.canPin = { [weak self] in self?.canPin($0) ?? false }
+        sidebar.onPin = { [weak self] in self?.pin($0, before: $1) ?? false }
+        sidebar.onMovePin = { [weak self] in self?.movePin($0, before: $1) }
+        tabs.onDragOver = { [weak self] i, info in self.flatMap { me in i.map { me.dragOver(me.panes[$0].folder, info, as: .tab($0)) } ?? me.dragOver(nil, info) } ?? [] }
+        tabs.onDrop = { [weak self] i, info in self.map { $0.dropped(on: $0.panes[i].folder, info) } ?? false }
+        tabs.onDragLeft = { [weak self] in self?.dragLeft() }
+        top.onDragOver = { [weak self] in self?.dragOver($0, $1) ?? [] }
+        top.onDrop = { [weak self] in self?.dropped(on: $0, $1) ?? false }
+        top.onDragLeft = { [weak self] in self?.dragLeft() }
         sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0.path, $0.title) }
         sidebar.onMenu = { [weak self] in self?.menu(for: $0) }
@@ -123,17 +135,8 @@ import FileWorker
         tabs.onClose = { [weak self] in self?.closeTab($0) }
         tabs.onNew = { [weak self] in self?.run(.new_tab) }
         tabs.onMove = { [weak self] in self?.moveTab($0, $1) }
-        header.onSort = { [weak self] in self?.sort(by: $0) }
-        header.onResize = { [weak app] column, width in app?.change { $0.widths[column] = width } }
-        columns.onResize = { [weak app] width in app?.change { $0.millerWidth = width } }
         preview.onResize = { [weak app] width in app?.change { $0.previewWidth = width } }
         grip.onDrag = { [weak app] x in app?.change { $0.sidebarWidth = min(400, max(140, Double(x))) } }
-        message.onButton = { [weak self] in self?.messageButton() }
-        list.iconFromMac = { [weak self] row in self.flatMap { me in me.look.symbols.icon(path: me.pane.path(row), size: me.look.settings.iconSize) { [weak me] in me?.list.needsDisplay = true } } }
-        columns.iconFromMac = { [weak self] view, row in
-            guard let self, let folder = self.columns.folder(of: view) else { return nil }
-            return self.look.symbols.icon(path: Paths.join(folder, view.model.name(row)), size: self.look.settings.iconSize) { [weak view] in view?.needsDisplay = true }
-        }
         quickLook.onKey = { [weak self] in self?.handle($0) ?? false }
     }
 
@@ -141,9 +144,9 @@ import FileWorker
 
     /// Too narrow for everything: first the preview goes, then the sidebar.
     private var room: (sidebar: Bool, preview: Bool) {
-        let width = root.bounds.width, s = look.settings, least: CGFloat = 380
+        let width = root.bounds.width, s = look.settings, least: CGFloat = pane.beside == nil ? 380 : 2 * BrowserController.sideWidth + 1
         var sidebar = showsSidebar, preview = showsPreview
-        func rest() -> CGFloat { width - (sidebar ? s.sidebarWidth : 8) - 8 - (preview ? s.previewWidth : 0) }
+        func rest() -> CGFloat { width - (sidebar ? s.sidebarWidth : s.spacing) - s.spacing - (preview ? s.previewWidth : 0) }
         if rest() < least { preview = false }
         if rest() < least { sidebar = false }
         return (sidebar, preview)
@@ -153,7 +156,7 @@ import FileWorker
         let size = root.bounds.size, s = look.settings, room = room
         guard size.width > 0, size.height > 0 else { return }
         window.placeButtons()
-        let left: CGFloat = room.sidebar ? s.sidebarWidth : 8
+        let left: CGFloat = room.sidebar ? s.sidebarWidth : s.spacing
         top.frame = CGRect(x: 0, y: 0, width: size.width, height: TopBar.height)
         top.content.left = room.sidebar ? max(90, left) : 90
         sidebar.scroll.isHidden = !room.sidebar
@@ -161,37 +164,42 @@ import FileWorker
         sidebar.relayout()
         grip.isHidden = !room.sidebar
         grip.frame = CGRect(x: left - 3, y: TopBar.height, width: 6, height: size.height - TopBar.height)
-        card.frame = CGRect(x: left, y: TopBar.height, width: size.width - left - 8, height: size.height - TopBar.height - 8)
+        card.frame = CGRect(x: left, y: TopBar.height, width: size.width - left - s.spacing, height: size.height - TopBar.height - s.spacing)
+        glass?.frame = root.bounds
 
         let inner = card.bounds, showsTabs = s.tabsAlways || panes.count > 1
         let above = showsTabs ? TabsView.height : 6, below = s.statusLine || app.warning != nil ? StatusView.height : 6
-        let filesWidth = inner.width - (room.preview ? s.previewWidth : 0)
+        let filesWidth = inner.width - (room.preview ? s.previewWidth : 0), isLeft = room.preview && s.previewSide == .left, x = isLeft ? s.previewWidth : 0
         tabs.isHidden = !showsTabs
-        tabs.frame = CGRect(x: 0, y: 0, width: filesWidth, height: TabsView.height)
+        tabs.frame = CGRect(x: x, y: 0, width: filesWidth, height: TabsView.height)
         status.isHidden = below < StatusView.height
         status.frame = CGRect(x: 0, y: inner.height - StatusView.height, width: inner.width, height: StatusView.height)
         preview.isHidden = !room.preview
-        preview.frame = CGRect(x: filesWidth, y: 0, width: s.previewWidth, height: inner.height - below)
+        preview.frame = CGRect(x: isLeft ? 0 : filesWidth, y: 0, width: s.previewWidth, height: inner.height - below)
 
-        let isList = pane.view == .list, flat = flat, files = CGRect(x: 0, y: above, width: filesWidth, height: max(0, inner.height - above - below))
-        header.isHidden = !isList || message.content != nil && pane.shown.listing.count == 0 && pane.state != .ready
-        list.scroll.isHidden = !isList
-        columns.isHidden = pane.view != .columns
-        placeGrid(files)
-        list.scroll.frame = CGRect(x: 0, y: files.minY + HeaderView.height, width: files.width, height: max(0, files.height - HeaderView.height))
-        list.relayout()
-        header.frame = CGRect(x: 0, y: files.minY, width: files.width, height: HeaderView.height)
-        header.rebuild()
-        columns.frame = files
-        message.frame = isList ? list.scroll.frame : files
-        if look.settings.listPictures, flat === list { list.showPictures { [weak self] in self?.pane.path($0) ?? "" } } else { list.hidePictures() }
+        placeSides(CGRect(x: x, y: above, width: filesWidth, height: max(0, inner.height - above - below)))
         placeSuggestions()
         keysView?.frame = root.bounds
         palette?.frame = root.bounds
         about?.frame = root.bounds
         info?.frame = root.bounds
+        renameSheet?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
+    }
+
+    /// What the window stands on: its colour, or that colour over what is behind the window.
+    private func showGround() {
+        let share = 1 - look.settings.transparency / 100, isSolid = share == 1
+        window.appearance = look.appearance
+        window.isOpaque = isSolid
+        window.backgroundColor = isSolid ? look.palette[.window].nsColor : .clear
+        root.color = isSolid ? look.color(.window) : .clear
+        if isSolid { glass?.removeFromSuperview(); glass = nil; return }
+        let glass = glass ?? GlassView()
+        glass.tint.color = look.color(.window).copy(alpha: share)!
+        root.addSubview(glass, positioned: .below, relativeTo: nil)
+        self.glass = glass
     }
 
     /// After a change of the settings or the colours.
@@ -200,7 +208,7 @@ import FileWorker
         if now.sidebar != before.sidebar { showsSidebar = now.sidebar }
         if now.preview != before.preview { showsPreview = now.preview }
         previewLoader.cancel()
-        for pane in panes {
+        for pane in panes.flatMap({ [$0] + ($0.beside.map { [$0] } ?? []) }) {
             pane.searchLimit = Int(now.searchLimit)
             if now.view != before.view { pane.view = now.view }
             if now.sort != before.sort { pane.setSort(now.sort) }
@@ -209,17 +217,16 @@ import FileWorker
         }
         if now.sort != before.sort { columns.setSort(now.sort) }
         if now.showHidden != before.showHidden { columns.setShowHidden(now.showHidden) }
-        root.color = look.color(.window)
+        showGround()
         card.color = look.color(.panel)
         card.radius = look.radius
-        window.appearance = look.appearance
-        window.backgroundColor = look.palette[.window].nsColor
         keepScroll()
-        for view in [top, sidebar, tabs, header, status, message, suggestions] as [ZonedView] { view.look = look }
-        list.look = look
+        for view in [top, sidebar, tabs, status, suggestions] as [ZonedView] { view.look = look }
         preview.look = look
-        grid?.look = look
-        columns.apply(look)
+        question?.look = look
+        divider?.color = look.color(.line)
+        area.apply(look)
+        otherArea?.apply(look)
         reader.reset()
         closeOverlays()
         updatePlaces()
@@ -230,12 +237,17 @@ import FileWorker
     /// Widths that were dragged; nothing else changed.
     func applyWidths() {
         columns.width = look.settings.millerWidth
+        otherArea?.columns.width = look.settings.millerWidth
         layout()
     }
 
     // MARK: Showing the tab in front
 
     func pane(_ pane: Pane, changed what: Pane.Change) {
+        if pane === self.pane.beside {
+            if what != .nothing { showBeside(moved: what == .folder) }
+            return lookAtTagsAgain()
+        }
         guard pane === self.pane else { if what == .folder { updateTabs() }; return }
         switch what {
         case .folder: showPane()
@@ -244,16 +256,32 @@ import FileWorker
         case .selection: showSelection()
         }
     }
-    func pane(_ pane: Pane, says message: String) { if pane === self.pane { say(message) } }
+    func pane(_ pane: Pane, says message: String) { if pane === self.pane || pane === self.pane.beside { say(message) } }
 
     private func updateTabs() {
         tabs.items = panes.map { .init(title: $0.title, path: $0.folder) }
         tabs.front = front
     }
 
-    private func showPane() {
+    func showPane() {
         let pane = pane
-        if pane.state == .ready { app.entered(pane.folder) }
+        if pane.state == .ready {
+            app.entered(pane.folder)
+            app.visited(pane.folder)
+        }
+        showAround()
+        showRows()
+        layout()
+        if let flat {
+            flat.scrollTo(pane.scroll)
+            pane.shown.cursor.map(flat.reveal)
+        }
+        showBeside(moved: true)
+    }
+
+    /// What stands around the files and tells of the side in use.
+    func showAround() {
+        let pane = pane
         updateTabs()
         window.title = pane.title
         window.representedURL = nil
@@ -262,57 +290,45 @@ import FileWorker
         top.content.canGoForward = pane.history.canGoForward
         top.content.view = pane.view
         sidebar.folder = pane.folder
-        list.spokenName = "Items in \(pane.title)"
-        showRows()
-        layout()
-        if let flat {
-            flat.scrollTo(pane.scroll)
-            pane.shown.cursor.map(flat.reveal)
-        }
     }
 
-    func redrawRows() { list.needsDisplay = true; grid?.needsDisplay = true; columns.redraw() }
+    func redrawRows() {
+        area.redraw()
+        otherArea?.redraw()
+    }
 
-    private func lookAtTagsAgain() { (pane.view == .columns ? columns.shownRows : [list, grid].compactMap { $0 }).forEach { $0.dots.lookAgain() } }
+    func lookAtTagsAgain() {
+        area.lookAtTagsAgain()
+        otherArea?.lookAtTagsAgain()
+    }
 
-    private func showRows() {
+    func showRows() {
         let pane = pane
-        list.dots.folder = pane.folder
-        if list.model !== pane.shown { list.model = pane.shown } else { list.relayout() }
-        list.showsPlaces = pane.found != nil
-        if pane.view == .grid { showGrid() }
-        header.sort = pane.shown.sort
-        header.rebuild()
         top.content.findText = pane.finding?.text ?? ""
         if let kind = pane.finding?.kind { top.content.findKind = kind }
         let before = message.content == nil
-        message.content = noRows()
+        area.show(pane, noRows(pane))
         if before != (message.content == nil) { layout() }
         placeNameField()
         showSelection()
     }
 
     func showSelection() {
-        let pane = pane
-        if pane.view == .columns { columns.show(pane, isActive: !isInSidebar) }
-        list.isActive = !isInSidebar
-        list.needsDisplay = true
-        grid?.isActive = !isInSidebar
-        grid?.needsDisplay = true
+        area.showSelection(pane, isActive: !isInSidebar)
         active?.tellScreenReader()
         showStatus()
         showPreview()
         quickLook.show(pane.chosenPaths)
     }
 
-    private func noRows() -> MessageView.Content? {
-        let pane = pane
+    func noRows(_ pane: Pane) -> MessageView.Content? {
         switch pane.state {
         case .failed(.noPermission):
             if pane.folder == app.surroundings.home + "/.Trash" {
                 return .init(symbol: "lock", title: "macOS keeps the Trash closed", text: "Allow “Full Disk Access” for \(Product.name) in System Settings,\nunder Privacy & Security, and start it again.", button: "Try again")
             }
             return .init(symbol: "lock", title: "This folder can't be opened", text: "Your user account or macOS doesn't allow it.", button: "Try again")
+        case .failed(.missing) where pane.folder == Trash.inHome(app.surroundings.home): return .init(symbol: "trash", title: "The Trash is empty")
         case .failed(.missing), .failed(.notAFolder): return .init(symbol: "questionmark.folder", title: "This folder is not there", button: "Try again")
         case .failed(let error):
             let reason = if case .other(let n) = error { String(cString: strerror(n)) } else { "" }
@@ -323,23 +339,28 @@ import FileWorker
         guard pane.shown.count == 0 else { return nil }
         if let finding = pane.finding, !finding.text.isEmpty {
             if pane.isSearching { return nil }
-            return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it" + (pane.searchLeftOut.isEmpty ? "" : ",\nwithout \(leftOut), where you have not been yet"),
+            return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it" + (pane.searchLeftOut.isEmpty ? "" : ",\nwithout \(leftOut(pane)), where you have not been yet"),
                          button: finding.kind == .filter ? "Search below this folder" : nil)
         }
         // In columns an empty folder is just an empty column.
         guard pane.view != .columns || pane.model.count > 0 else { return nil }
-        let hidden = pane.model.hiddenCount
+        let hidden = pane.model.hiddenCount, all = pane.model.listing
+        // The notes that macOS keeps there are not something that was thrown away.
+        if Trash.holds(pane.folder, home: app.surroundings.home), all.entries.indices.allSatisfy({ all.name($0) == ".DS_Store" }) {
+            return .init(symbol: "trash", title: "The Trash is empty")
+        }
         return .init(symbol: "folder", title: "Empty", text: hidden > 0 ? "\(Wording.count(hidden, "hidden item")) here" : "", button: hidden > 0 ? "Show hidden files" : nil)
     }
 
-    private var leftOut: String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
+    private func leftOut(_ pane: Pane) -> String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
 
-    private func messageButton() {
+    func messageButton() {
         if case .failed = pane.state { run(.refresh) } else if pane.finding != nil { beginFinding(.search) } else { run(.toggle_hidden) }
     }
 
     /// The view that shows the rows of this tab.
-    var active: RowsView? { flat ?? columns.active }
+    var active: RowsView? { area.active(pane) }
+    var flat: RowsView? { area.flat(pane) }
 
     // MARK: The line at the bottom
 
@@ -362,7 +383,7 @@ import FileWorker
             var parts: [String] = []
             if let finding = pane.finding, !finding.text.isEmpty {
                 if finding.kind == .filter { parts.append("\(Wording.grouped(shown.count)) of \(Wording.count(pane.model.listing.count - pane.model.hiddenCount, "item"))") } else {
-                    parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", still searching…" : pane.searchReachedLimit ? "; the search stopped there" : pane.searchLeftOut.isEmpty ? "" : ", without " + leftOut))
+                    parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", still searching…" : pane.searchReachedLimit ? "; the search stopped there" : pane.searchLeftOut.isEmpty ? "" : ", without " + leftOut(pane)))
                 }
             } else if pane.state == .reading { parts.append("Reading…") } else if pane.state == .ready { parts.append(Wording.count(shown.count, "item")) }
             if shown.selectedCount > 0 {
@@ -383,7 +404,7 @@ import FileWorker
     func say(_ text: String) {
         said = text
         saidTimer?.invalidate()
-        saidTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.unsay() } }
+        saidTimer = Timer.scheduledTimer(withTimeInterval: app.outside.readingTime, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.unsay() } }
         showStatus()
     }
     private func unsay() {
@@ -418,7 +439,10 @@ import FileWorker
         keepScroll()
         pane.go(folder, item: item, ready: pane.view == .columns ? columns.model(of: folder) : nil)
     }
-    func keepScroll() { if let flat, flat.superview != nil { pane.scroll = flat.scroll.contentView.bounds.minY } }
+    func keepScroll() {
+        if let flat, flat.superview != nil { pane.scroll = flat.scroll.contentView.bounds.minY }
+        if let other = pane.beside, let view = otherArea?.flat(other), view.superview != nil { other.scroll = view.scroll.contentView.bounds.minY }
+    }
 
     /// Opens a path that was typed or came from another program: a folder, or a file in its folder.
     func open(typed: String) {
@@ -492,11 +516,13 @@ import FileWorker
         front = i
         isInSidebar = false
         if pane.isUnread { pane.go(pane.folder, item: pane.history.current.item) } else { pane.refresh() }
+        pane.beside?.refresh()
         showPane()
     }
 
     func closeTab(_ i: Int) {
         guard panes.indices.contains(i) else { return }
+        guard panes.count > 1 || windowShouldClose(window) else { return }
         app.closedTabs.append(.init(panes[i].folder, item: panes[i].model.cursor.map(panes[i].model.name)))
         guard panes.count > 1 else { window.close(); return }
         top.stopEditing()
@@ -517,7 +543,7 @@ import FileWorker
 
     // MARK: Order and view
 
-    private func sort(by key: Sort.Key) {
+    func sort(by key: Sort.Key) {
         var sort = pane.shown.sort
         if sort.key == key { sort.reversed.toggle() } else {
             sort.key = key
@@ -642,6 +668,7 @@ import FileWorker
         defer { isKeyHeld = false; sideways = 0 }
         let chords = KeyChord.possible(event)
         sideways = BrowserController.sideways(chords)
+        isBackwards = chords.first?.modifiers.contains(.shift) == true
         if let until = deafUntil, !chords.contains(where: { $0.key == "escape" || !$0.modifiers.isDisjoint(with: [.command, .control]) }) {
             if DispatchTime.now() < until { ignoreLetters(); return true }
             deafUntil = nil
@@ -668,20 +695,27 @@ import FileWorker
             }
             return chords.contains(where: question.press)
         }
+        if let sheet = renameSheet {
+            if chords.contains(where: sheet.press) { return true }
+            guard let command = command(chords, with: [.command, .control]) else { return false }
+            if [.quit, .close_window].contains(command) { run(command); return true }
+            return command.yieldsToText ? leaveToText(event, command) : true
+        }
         guard keysView != nil || about != nil || palette != nil || info != nil else { return nil }
         let command = command(chords)
         if let info {
             guard let command else { chords.first.map(info.press); return true }
             if [.undo, .redo, .stop_change].contains(command) { run(command); return true }
         }
-        if palette != nil {
+        if let palette {
             guard let command else { return false }
             if command.yieldsToText { return leaveToText(event, command) }
+            if command == .open_in_tab, palette.openInTab() { return true }
         } else if command == nil, let keysView, let chord = chords.first {
             keysKey(keysView, chord)
             return true
         }
-        let isAgain = command == .command_palette && palette != nil || command == .show_info && info != nil
+        let isAgain = command != nil && command == palette?.opener || command == .show_info && info != nil
         closeOverlays()
         if let command, !isAgain { run(command) }
         return true
@@ -712,10 +746,12 @@ import FileWorker
 
     private func filesKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool {
         unsay()
+        if let jumped, DispatchTime.now() < jumped.until, chords.contains(KeyChord("space")!) { jump(" "); return true }
         switch reader.press(chords, app.keyMap) {
         case .command(let command):
             showStatus()
-            run(command)
+            // There it opens, also where it changes the name of a file.
+            run(isInSidebar && chords.contains { $0.key == "return" } ? .open : command)
             return true
         case .waiting, .dropped:
             showStatus()
@@ -735,20 +771,30 @@ import FileWorker
     private func typeName(_ event: NSEvent, _ chords: [KeyChord]) {
         let written = event.characters ?? "", text = pane.finding?.text ?? "", isBack = chords == [KeyChord("backspace")!]
         guard isBack ? !text.isEmpty : written.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }) else { return }
+        if look.settings.typing == .jump, pane.finding == nil { return jump(written) }
         beginFinding(pane.finding?.kind ?? (look.settings.typing == .search ? .search : .filter))
         isTypingName = true
         top.edit(.find, text, selectAll: false)
         (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
     }
 
+    /// What was typed to jump to a name, and until when more letters belong to it.
+    var jumped: (text: String, until: DispatchTime)?
+    private func jump(_ written: String) {
+        let text = (jumped.flatMap { DispatchTime.now() < $0.until ? $0.text : nil } ?? "") + written
+        jumped = (text, .now() + app.outside.typingTime)
+        if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("Nothing here begins with “\(text)”") }
+    }
+
     func closeOverlays() {
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()
         palette?.removeFromSuperview()
+        renameSheet?.removeFromSuperview()
         info?.stop()
         info?.removeFromSuperview()
-        if palette != nil { window.makeFirstResponder(nil) }
-        (keysView, about, palette, info) = (nil, nil, nil, nil)
+        if palette != nil || renameSheet != nil { window.makeFirstResponder(nil) }
+        (keysView, about, palette, renameSheet, info) = (nil, nil, nil, nil, nil)
     }
     func show(_ view: InfoView) {
         closeOverlays()
@@ -890,6 +936,7 @@ import FileWorker
         case .open_in_window: if let folder = folderHere() { app.openWindow([folder]) }
         case .close_window: if windowShouldClose(window) { window.close() }
         case .switch_area:
+            if switchSide(backwards: isBackwards) { return }
             guard room.sidebar || isInSidebar else { return }
             isInSidebar.toggle()
             sidebar.cursor = isInSidebar ? sidebar.rows.firstIndex { $0.place.path == pane.folder } ?? 0 : nil
@@ -1026,9 +1073,13 @@ import FileWorker
         unsay()
     }
     /// A column that isn't the tab's own folder becomes it.
-    private func other(_ view: RowsView) -> String? { view === list || view === grid || view === columns.active ? nil : columns.path(of: view) }
+    private func other(_ view: RowsView) -> String? {
+        turn(to: view)
+        return view === list || view === grid || view === columns.active ? nil : columns.path(of: view)
+    }
 
     func rows(_ view: RowsView, pressed row: Int, _ modifiers: NSEvent.ModifierFlags) {
+        turn(to: view)
         leaveOtherAreas()
         if let folder = other(view) { go(folder, item: view.model.name(row)); return }
         let shown = pane.shown
@@ -1049,17 +1100,20 @@ import FileWorker
         leaveOtherAreas()
         if let folder = other(view) {
             let entry = view.model.entry(row), path = Paths.join(folder, view.model.name(row))
-            if entry.opensAsFolder { go(path) } else { openFile(path, entry) }
+            if entry.opensAsFolder { opensTab ? openTab(path) : go(path) } else { openFile(path, entry) }
             return
         }
         pane.shown.setCursor(row)
+        if opensTab, pane.shown.entry(row).opensAsFolder { moved(); return openTab(pane.path(row)) }
         openChosen()
     }
+    private var opensTab: Bool { look.settings.doubleClick == .tab }
     func rows(_ view: RowsView, middleClicked row: Int) {
         let path = other(view).map { Paths.join($0, view.model.name(row)) } ?? pane.path(row)
         if view.model.entry(row).opensAsFolder { openTab(path) }
     }
     func rows(_ view: RowsView, dragged over: IndexSet) {
+        turn(to: view)
         leaveOtherAreas()
         guard other(view) == nil else { return }
         if over.isEmpty { pane.shown.deselect() } else { pane.shown.select(rows: over) }
@@ -1085,12 +1139,14 @@ import FileWorker
     func windowDidBecomeKey(_ notification: Notification) {
         // On network disks macOS doesn't tell of changes, so look again when the window comes back.
         pane.refresh()
+        pane.beside?.refresh()
         app.readDisks()
     }
     /// The first time a copy is still going on, the window only says so.
     func windowShouldClose(_ sender: NSWindow) -> Bool { changes.job(of: self) == nil || app.mayEnd() }
     func windowWillClose(_ notification: Notification) {
         isClosed = true
+        spring.stop()
         changes.stop(self)
         dropQuestions()
         saidTimer?.invalidate()

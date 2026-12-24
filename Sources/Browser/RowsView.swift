@@ -13,6 +13,7 @@ import BrowserCore
     /// The pressed row is dragged away.
     func rows(_ view: RowsView, drag row: Int, _ event: NSEvent)
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation
+    func rowsDragLeft()
     func rows(_ view: RowsView, dropAt row: Int?, _ info: NSDraggingInfo) -> Bool
     func rows(_ view: RowsView, draggedToTrash paths: [String])
     func isCut(_ view: RowsView, _ row: Int) -> Bool
@@ -418,7 +419,10 @@ import BrowserCore
         show(operation == [] ? nil : row, operation != [] && row == nil)
         return operation
     }
-    override func draggingExited(_ info: NSDraggingInfo?) { show(nil, false) }
+    override func draggingExited(_ info: NSDraggingInfo?) {
+        show(nil, false)
+        owner?.rowsDragLeft()
+    }
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
         let mark = dropMark, row = dropRow
         show(nil, false)

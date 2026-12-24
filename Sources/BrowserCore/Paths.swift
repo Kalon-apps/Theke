@@ -17,6 +17,7 @@ public struct Surroundings: Sendable {
 
     public var configFile: String { settingsFolder + "/config.toml" }
     public var colorsFile: String { settingsFolder + "/colors.toml" }
+    public var palettesFolder: String { settingsFolder + "/palettes" }
     public var pinsFile: String { settingsFolder + "/pins.txt" }
 }
 
@@ -63,7 +64,7 @@ public enum Paths {
         let start: Crumb = !inFull && isInside(path, home) ? Crumb(title: "Home", path: home) : Crumb(title: "/", path: "/")
         var all = [start]
         for part in parts(path).dropFirst(start.path == "/" ? 0 : parts(start.path).count) {
-            all.append(Crumb(title: part, path: join(all.last!.path, part)))
+            all.append(Crumb(title: part == ".Trash" && all.last!.path == home ? "Trash" : part, path: join(all.last!.path, part)))
         }
         return all
     }

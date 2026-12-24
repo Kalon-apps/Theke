@@ -62,6 +62,8 @@ public struct Wording: Equatable, Sendable {
 
     public static func count(_ n: Int, _ thing: String) -> String { "\(grouped(n)) \(thing)\(n == 1 ? "" : "s")" }
 
+    /// A long name with its middle left out: the beginning and the ending say most.
+    public static func brief(_ name: String) -> String { name.count <= 44 ? name : name.prefix(26) + "…" + name.suffix(15) }
     /// 100000 -> "100,000"
     public static func grouped(_ n: Int) -> String {
         var out = "", digits = 0

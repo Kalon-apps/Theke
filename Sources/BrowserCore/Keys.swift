@@ -124,10 +124,10 @@ public struct KeyMap: Sendable {
 
     /// `own` are the user's keys. They win over the usual ones; a command they name keeps none of its usual keys.
     /// Usually letters type a name; with `vim` they are keys as well.
-    public init(own: [Command: [KeySequence]] = [:], vim: Bool = false) {
+    public init(own: [Command: [KeySequence]] = [:], vim: Bool = false, returnRenames: Bool = false) {
         let taken = own.values.flatMap { $0 }
         for command in Command.all {
-            let keys = own[command] ?? KeyMap.usual(command, vim: vim).filter { key in !taken.contains { $0.collides(with: key) } }
+            let keys = own[command] ?? KeyMap.usual(command, vim: vim, returnRenames: returnRenames).filter { key in !taken.contains { $0.collides(with: key) } }
             sequences[command] = keys
             for key in keys {
                 commands[key] = command
@@ -137,7 +137,14 @@ public struct KeyMap: Sendable {
     }
 
     /// The keys a command has without any settings.
-    public static func usual(_ command: Command, vim: Bool) -> [KeySequence] { ((vim ? command.info.vim : []) + command.info.keys).map { KeySequence(keys: $0)! } }
+    static func usual(_ command: Command, vim: Bool, returnRenames: Bool = false) -> [KeySequence] {
+        var keys = (vim ? command.info.vim : []) + command.info.keys
+        if returnRenames {
+            if command == .open { keys.removeAll { $0 == "return" } }
+            if command == .rename { keys.append("return") }
+        }
+        return keys.map { KeySequence(keys: $0)! }
+    }
 
     public func command(for keys: KeySequence) -> Command? { commands[keys] }
     /// Commands that would lose a key if this one went to another.

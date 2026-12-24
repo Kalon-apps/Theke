@@ -36,7 +36,7 @@ import Testing
     }
 }
 
-/// Only the file worker can change files, and in it only the two files with the calls, the way to the Trash and the notes.
+/// Only the file worker can change files, and in it only the three files with the calls, the way to the Trash and the notes.
 @Suite struct ReadOnlyTests {
     static let changing = [
         "removeItem", "moveItem", "copyItem", "trashItem", "replaceItem", "createFile(", "createDirectory", "createSymbolicLink", "linkItem", "setAttributes",
@@ -48,7 +48,7 @@ import Testing
     static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Snapshot.swift": [".write(to"],
                           "Hand.swift": ["O_WRONLY", "O_CREAT", "renameat", "clonefile", "setxattr", "removexattr"], "Copying.swift": ["O_RDWR", "O_CREAT", "clonefile", "copyfile(", "chmod(", "chflags(", "symlink(", "symlinkat(", "truncate("],
                           "Tidying.swift": ["symlinkat(", "writeBookmarkData"],
-                          "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
+                          "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
 
     /// Pictures of the window are for making the program. The one that people get can't write them.
     @Test func picturesOnlyInADebugBuildAndNeverOverAFile() throws {

@@ -7,8 +7,8 @@ import Testing
 /// A folder "in" with things in it, an empty folder "out", a Trash and the notes. The worker refuses every path outside.
 final class Bench {
     let folder = TestFolder()
-    let trash: StandInTrash
-    let worker: Worker
+    var trash: StandInTrash { didSet { worker = Bench.worker(folder.path + "/notes", trash, folder.path); worker.home = folder.path } }
+    private(set) var worker: Worker
     var path: String { folder.path }
     init() {
         trash = StandInTrash(folder.path + "/trash")

@@ -86,6 +86,18 @@ public struct Pins: Equatable, Sendable {
 
     public func places(home: String) -> [Place] { lines.compactMap { Pins.parse($0, home: home) } }
 
+    /// Pins the folder before another pin, or behind the last. One that is pinned moves there with its line, and with it
+    /// its name; all other lines stay where they are.
+    public mutating func put(_ path: String, before: String?, home: String) {
+        guard before != path, before != nil || places(home: home).last?.path != path else { return }
+        func line(of folder: String) -> Int? { lines.firstIndex { Pins.parse($0, home: home)?.path == folder } }
+        let pin = line(of: path).map { lines.remove(at: $0) } ?? Pins.line(for: Paths.short(path, home: home))
+        if let at = before.flatMap(line) { return lines.insert(pin, at: at) }
+        if let last = lines.lastIndex(where: { Pins.parse($0, home: home) != nil }) { return lines.insert(pin, at: last + 1) }
+        while lines.last?.isEmpty == true { lines.removeLast() }
+        lines.append(pin)
+    }
+
     /// Adds the folder, or takes it out if it is there.
     public mutating func toggle(_ path: String, home: String) {
         let before = lines.count

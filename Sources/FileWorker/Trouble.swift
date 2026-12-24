@@ -21,7 +21,7 @@ public enum Trouble: Error, Equatable, Sendable {
     case losesMarks
     /// A pipe or the like, by its name.
     case special(String)
-    case badName, colon
+    case badName, slash, colon
     case noTrash
     /// macOS lets this program put things into the Trash, but not take them out.
     case trashClosed
@@ -47,6 +47,19 @@ public enum Trouble: Error, Equatable, Sendable {
     case diskGone
     /// Another copy of the program is changing files.
     case busy
+    /// No archive, or none of a kind that is known.
+    case noArchive, damaged
+    /// macOS has nothing to unpack it with.
+    case unknownPacking
+    case password(isWrong: Bool)
+    /// An archive without anything in it.
+    case nothingInside
+    /// Its name would put it outside of the folder everything is taken out to.
+    case leadsOut
+    /// The same file as another one, which was not taken out.
+    case needsOther(String)
+    /// So much comes out of it that it can only be meant to fill the disk.
+    case endless
     case other(Int32)
 
     public init(_ number: Int32) {
@@ -83,6 +96,7 @@ public enum Trouble: Error, Equatable, Sendable {
         case .losesMarks: return "the other disk can't keep its tags or other marks; copy it instead"
         case .special(let name): return "“\(name)” is no file that can be copied"
         case .badName: return "this can't be a name"
+        case .slash: return "a name can't have “/” in it"
         case .colon: return "the Finder shows “:” as “/”, so it can't be in a new name"
         case .noTrash: return "this disk has no Trash"
         case .trashClosed: return "macOS lets only programs with Full Disk Access take things out of the Trash. You can drag it out in the Finder"
@@ -97,6 +111,14 @@ public enum Trouble: Error, Equatable, Sendable {
         case .folderGone: return "the folder it was in is gone"
         case .diskGone: return "the disk is no longer there"
         case .busy: return "another copy of the program is changing files"
+        case .noArchive: return "it is no archive, or of a kind that is not known here"
+        case .damaged: return "it is damaged"
+        case .unknownPacking: return "macOS has nothing to unpack this kind with"
+        case .password(let isWrong): return isWrong ? "the password is not right" : "it is locked with a password"
+        case .nothingInside: return "there is nothing in it"
+        case .leadsOut: return "it would have ended up outside of its folder, so it was left out"
+        case .needsOther(let name): return "it is the same file as “\(name)”, which has to be taken out with it"
+        case .endless: return "far more comes out of it than its size allows, as if it were made to fill the disk"
         case .other(let number): return String(cString: strerror(number)).lowercased()
         }
     }

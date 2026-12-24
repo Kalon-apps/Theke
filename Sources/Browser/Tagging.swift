@@ -21,6 +21,7 @@ extension BrowserController {
                     }
                 }
             }
+            list.opener = .edit_tags
             show(list)
             if let then { list.onClose = { [weak self] in self?.closeOverlays(); then() } }
         }

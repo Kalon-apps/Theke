@@ -18,17 +18,24 @@ public enum Change: Equatable, Sendable {
     case alias([String], to: String)
     case link([String], to: String)
     /// Out of the Trash, to where they were.
-    case putBack([String])
-    /// Can't be undone. The window asks before.
-    case emptyTrash
+    case putBack([PutBack])
+    /// What was in the Trash when the window asked. Can't be undone.
+    case emptyTrash([String])
     case compress([String], to: String, ArchiveKind)
     /// `only`: names inside of the archive, or everything.
-    case extract(String, to: String, only: [String]?)
+    case extract([String], to: String, only: [String]? = nil, password: String? = nil)
     case attributes([String], Attributes)
 }
 public struct Renaming: Equatable, Sendable {
     public let path: String, name: String
     public init(_ path: String, to name: String) { (self.path, self.name) = (path, name) }
+}
+public struct PutBack: Equatable, Sendable {
+    /// Where it lies in a Trash, and where it goes, with its old name.
+    public let path: String, to: String
+    /// Whether the folder it was in may be made again.
+    public let makesFolder: Bool
+    public init(_ path: String, to: String, makesFolder: Bool) { (self.path, self.to, self.makesFolder) = (path, to, makesFolder) }
 }
 public enum ArchiveKind: String, CaseIterable, Sendable { case zip, tarGz = "tar.gz", tarXz = "tar.xz", tar }
 /// What is changed about files besides content and name, one thing at a time. All else about them stays, so many can be changed at once.
@@ -140,10 +147,7 @@ public final class Worker: @unchecked Sendable {
             case .copy(let paths, let folder): try self.bring(paths, folder, isCopy: true, &answers, &outcome)
             case .move(let paths, let folder): try self.bring(Worker.roots(paths), folder, isCopy: false, &answers, &outcome)
             case .trash(let paths): try self.each(Worker.roots(paths), &outcome) { path in try self.trash(path); return nil }
-            case .deleteForGood(let paths):
-                let paths = Worker.roots(paths)
-                for path in paths { let (parent, name) = Worker.split(path); if let folder = try? Folder(parent) { try? self.hand.walk(folder, name) { _, _ in self.course.total += 1 } } }
-                try self.each(paths, &outcome) { path in try self.delete(path); return nil }
+            case .deleteForGood(let paths): try self.deleteAll(Worker.roots(paths), &outcome)
             case .rename(let path, let name):
                 let folder = Worker.split(path).folder
                 if let real = try? Folder(folder).path { outcome.places[real] = folder }
@@ -154,10 +158,10 @@ public final class Worker: @unchecked Sendable {
             case .renameMany(let all): try self.renameMany(all, &outcome)
             case .gather(let paths, let folder, let name): try self.gather(Worker.roots(paths), folder, name, &outcome)
             case .alias(let paths, let folder), .link(let paths, let folder): try self.link(paths, folder, isAlias: { if case .alias = change { return true }; return false }(), &outcome)
-            case .putBack(let paths): try self.putBack(paths, &outcome)
-            case .emptyTrash: try self.emptyTrash(&outcome)
-            case .compress(let paths, let goal, let kind): try self.compress(Worker.roots(paths), goal, kind, &answers, &outcome)
-            case .extract(let archive, let folder, let only): try self.extract(archive, folder, only, &answers, &outcome)
+            case .putBack(let all): try self.putBack(all, &answers, &outcome)
+            case .emptyTrash(let paths): try self.emptyTrash(paths, &outcome)
+            case .compress(let paths, let goal, let kind): try self.compress(Worker.roots(paths), goal, kind, &outcome)
+            case .extract(let archives, let folder, let only, let password): try self.extract(archives, folder, only, password, &outcome)
             case .attributes(let paths, let attributes): try self.set(attributes, paths, &outcome)
             case .newFolder(let folder, let name), .newFile(let folder, let name): try self.each([Worker.join(folder, name)], &outcome) { path in
                 if let trouble = Names.check(name) { throw trouble }
@@ -228,6 +232,11 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
+    func deleteAll(_ paths: [String], _ outcome: inout Outcome) throws {
+        for path in paths { let (parent, name) = Worker.split(path); if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, _ in course.total += 1 } } }
+        try each(paths, &outcome) { path in try self.delete(path); return nil }
+    }
+
     static func isFinal(_ change: Change) -> Bool { switch change { case .deleteForGood, .emptyTrash: true; default: false } }
     public static func title(_ change: Change) -> String {
         func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(name(paths[0]))”" : "\(paths.count) items" }
@@ -243,10 +252,10 @@ public final class Worker: @unchecked Sendable {
         case .gather(let paths, _, let name): return "Move \(what(paths)) to the new folder “\(name)”"
         case .alias(let paths, _): return "Make an alias of \(what(paths))"
         case .link(let paths, _): return "Make a link to \(what(paths))"
-        case .putBack(let paths): return "Put \(what(paths)) back"
+        case .putBack(let all): return "Put \(what(all.map(\.to))) back"
         case .emptyTrash: return "Empty the Trash"
-        case .compress(let paths, let goal, _): return "Compress \(what(paths)) to “\(name(goal))”"
-        case .extract(let archive, let folder, _): return "Extract “\(name(archive))” to “\(name(folder))”"
+        case .compress(let paths, let goal, _): return "Compress \(what(paths)) into “\(name(goal))”"
+        case .extract(let archives, let folder, let only, _): return "Extract \(only.map(what).map { $0 + " from " } ?? "")\(what(archives)) to “\(name(folder))”"
         case .attributes(let paths, .permissions): return "Change the permissions of \(what(paths))"
         case .attributes(let paths, .tags): return "Change the tags of \(what(paths))"
         case .attributes(let paths, .lock(let isLocked)): return "\(isLocked ? "Lock" : "Unlock") \(what(paths))"
@@ -281,9 +290,15 @@ public final class Worker: @unchecked Sendable {
         /// What came with this change. It is not replaced by the next one without asking.
         var arrived: Set<String> = []
         init(_ ask: @escaping Ask) { self.ask = ask }
+        /// By itself, or in a folder.
+        private func hasArrived(_ path: String) -> Bool {
+            var up = path
+            while up.count > 1 { if arrived.contains(up) { return true }; up = (up as NSString).deletingLastPathComponent }
+            return false
+        }
         mutating func answer(_ conflict: Conflict) -> Conflict.Answer {
             let kinds = [conflict.sourceFacts, conflict.targetFacts].map { $0.kind == .folder }
-            if let known = kept[kinds], known != .replace || conflict.canReplace && !arrived.contains(conflict.target) { return known }
+            if let known = kept[kinds], known != .replace || conflict.canReplace && !hasArrived(conflict.target) { return known }
             let (answer, forAll) = ask(conflict)
             if forAll { kept[kinds] = answer }
             return answer
@@ -312,15 +327,11 @@ public final class Worker: @unchecked Sendable {
                 guard course.goOn() else { throw Trouble.stopped }
             }
         }
-        var s = statfs()
-        guard room > 0, fstatfs(target.descriptor, &s) == 0, Int64(s.f_bavail) * Int64(s.f_bsize) < room else { return }
-        // macOS makes room by itself, for example from its own copies of things in iCloud.
-        let more = try? URL(fileURLWithPath: target.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
-        if more ?? 0 < room { throw Trouble.full }
+        if room > 0, target.room < room, target.mostRoom < room { throw Trouble.full }
     }
 
     /// `isMerging`: it was said for the folder it is in that the two become one, so that holds for the folders in it too.
-    private func bring(_ path: String, _ target: Folder, isCopy: Bool, isMerging: Bool = false, _ answers: inout Answers, _ outcome: inout Outcome) throws {
+    func bring(_ path: String, _ target: Folder, isCopy: Bool, as wanted: String? = nil, isMerging: Bool = false, _ answers: inout Answers, _ outcome: inout Outcome) throws {
         guard course.goOn() else { throw Trouble.stopped }
         hand.culprit = []
         var name = Worker.name(path), parent: Folder?
@@ -332,23 +343,24 @@ public final class Worker: @unchecked Sendable {
             if facts.kind == .folder, try Worker.isInside(target, facts) { throw Trouble.intoItself }
             let isSamePlace = target.facts?.isSameItem(as: source.facts ?? facts) == true
             if isSamePlace, !isCopy { outcome.skipped += 1; return }
-            var goal = name, old: Facts?
-            if let taken = try target.facts(name) {
-                if isSamePlace { goal = try Names.free(name, in: target, isFolder: facts.kind == .folder, isCopy: true) } else {
+            var goal = wanted ?? name, old: Facts?
+            if let taken = try target.facts(goal) {
+                if isSamePlace { goal = try Names.free(goal, in: target, isFolder: facts.kind == .folder, isCopy: true) } else {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
-                    let conflict = Conflict(source: path, target: target.path(name), sourceFacts: facts, targetFacts: taken,
-                                            canReplace: !isAbove && Worker.canSwap(target), canMerge: facts.kind == .folder && taken.kind == .folder && !isAbove)
+                    let conflict = Conflict(source: path, target: target.path(goal), sourceFacts: facts, targetFacts: taken,
+                                            canReplace: !isAbove && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return
-                    case .keepBoth: goal = try Names.free(name, in: target, isFolder: facts.kind == .folder, isCopy: false)
+                    case .keepBoth: goal = try Names.free(goal, in: target, isFolder: facts.kind == .folder, isCopy: false)
                     case .replace:
                         guard conflict.canReplace else { throw Trouble.cannotReplace }
                         if taken.isLocked { throw Trouble.oldLocked }
+                        if Worker.holdsDisk(target.path(goal)) { throw Trouble.holdsDisk }
                         old = taken
                         // As the old one is spelled (ä in one letter or two, upper or lower case), so that undo gives that back.
-                        goal = target.stored(name)
+                        goal = target.stored(goal)
                     case .merge:
                         guard conflict.canMerge else { throw Trouble.taken }
                         return try merge(source, name, into: Folder(name, in: target), isCopy: isCopy, &answers, &outcome)
@@ -476,7 +488,8 @@ public final class Worker: @unchecked Sendable {
                 guard try hand.fingerprint(source, name) == before else { throw Trouble.changedMeanwhile }
             }
             if course.hasWritten { try journal.add(.written(at: Worker.now())) }
-            let ready = (mark: Mark(try work.facts(new)!), print: try hand.fingerprint(work, new))
+            guard let copied = try work.facts(new) else { throw Trouble.changedMeanwhile }
+            let ready = (mark: Mark(copied), print: try hand.fingerprint(work, new))
             try journal.add(.placing(ready.mark, print: ready.print))
             reached.placing = ready
             if let old {
@@ -524,7 +537,22 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
+    /// Whether a disk is mounted there or somewhere inside. Asks no disk, only the list of those that are there.
+    static func holdsDisk(_ path: String) -> Bool {
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return false }
+        // Some room for one that is mounted just now.
+        var all = Array(repeating: Darwin.statfs(), count: Int(count) + 4)
+        let got = getfsstat(&all, Int32(all.count * MemoryLayout<Darwin.statfs>.stride), MNT_NOWAIT)
+        return all.prefix(max(0, Int(got))).contains { disk in
+            let place = withUnsafeBytes(of: disk.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            return place == path || place.hasPrefix(path + "/")
+        }
+    }
+
     func putInTrash(_ folder: Folder, _ name: String) throws -> String {
+        // It would go along, and emptying the Trash would delete what is on it.
+        if Worker.holdsDisk(folder.path(name)) { throw Trouble.holdsDisk }
         hand.beforeChange?("trash")
         // The Trash wants a path. If a folder on the way was renamed at this very moment, the next one is right.
         do { return try trashCan.put(folder.path(name)) } catch Trouble.notThere where folder.facts(orNil: name) != nil { return try trashCan.put(folder.path(name)) } catch Trouble.noPermission {

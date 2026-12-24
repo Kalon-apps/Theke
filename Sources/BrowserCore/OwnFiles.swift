@@ -20,6 +20,17 @@ public struct OwnFiles: Sendable {
 
     public func read(_ file: File) -> Data? { FileManager.default.contents(atPath: path(file)) }
 
+    /// The names of the user's own palettes, and one of them.
+    public func palettes() -> [String] {
+        let all = (try? FileManager.default.contentsOfDirectory(atPath: surroundings.palettesFolder)) ?? []
+        return all.filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }.map { String($0.dropLast(5)) }.sorted()
+    }
+    public func palette(_ name: String) -> PalettePair? {
+        let path = surroundings.palettesFolder + "/" + name + ".json"
+        Fence.check(path)
+        return FileManager.default.contents(atPath: path).flatMap { PalettePair.read($0) }
+    }
+
     /// Writes a new file and puts it in place in one step, so a crash never leaves half a file.
     /// If the file is a link, as with settings kept in another folder, the link stays and its target is written.
     public func write(_ file: File, _ data: Data) throws {

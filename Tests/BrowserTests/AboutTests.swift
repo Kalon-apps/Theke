@@ -28,9 +28,8 @@ import TestFolders
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         s.window.run(.about)
         for zone in s.window.about!.zones { zone.action() }
-        #expect(s.outside.notes.contains { $0.contains("github.com") } == false, "a link is told by its path in the notes")
         #expect(s.window.about!.zones.map(\.name) == ["Project on GitHub", "Licence", "Credits"])
-        #expect(Product.home == "https://github.com/Kalon-apps/Theke" && s.outside.notes.first == "open /Kalon-apps/Theke")
+        #expect(Product.home == "https://github.com/Kalon-apps/Theke" && s.outside.notes.first == "open " + Product.home)
     }
     @Test func pictures() async {
         AboutView.icon = NSImage(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../assets/AppIcon.icns"))

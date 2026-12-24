@@ -4,7 +4,10 @@ import Foundation
 /// name in config.toml, a check and a help text.
 public struct Settings: Equatable, Sendable {
     public enum Keys: String, CaseIterable, Sendable { case normal, vim }
-    public enum Typing: String, CaseIterable, Sendable { case filter, search }
+    public enum Typing: String, CaseIterable, Sendable { case filter, search, jump }
+    public enum Return: String, CaseIterable, Sendable { case open, rename }
+    public enum DoubleClick: String, CaseIterable, Sendable { case here, tab }
+    public enum Side: String, CaseIterable, Sendable { case right, left }
     public enum Appearance: String, CaseIterable, Sendable { case auto, light, dark }
     public enum Icons: String, CaseIterable, Sendable { case simple, system }
     public enum View: String, CaseIterable, Codable, Sendable { case list, columns, grid }
@@ -19,16 +22,27 @@ public struct Settings: Equatable, Sendable {
     public var keyStyle = Keys.normal
     public var typing = Typing.filter
     public var singleClick = false
+    public var doubleClick = DoubleClick.here
+    public var returnKey = Return.open
     public var newTabInFront = true
+    public var recentPlaces = true
     public var terminal = "Terminal"
     public var terminalCommand: [String] = []
 
     public var appearance = Appearance.auto
+    /// "auto", "theke", or the name of a palette.
+    public var palette = "auto"
+    /// Empty, or a colour such as "#8fb8a8".
+    public var accent = ""
     public var font = ""
     public var fontSize = 13.0
     public var monoFont = ""
     public var icons = Icons.simple
     public var cornerRadius = 10.0
+    /// Around the panel with the files.
+    public var spacing = 8.0
+    /// Of the window around it, in percent.
+    public var transparency = 0.0
     public var tabsAlways = true
     public var statusLine = true
     public var pathInFull = false
@@ -64,8 +78,10 @@ public struct Settings: Equatable, Sendable {
 
     public var preview = true
     public var previewWidth = 290.0
+    public var previewSide = Side.right
     /// Off until the owner of the files wants it.
     public var fileChanges = false
+    public var askBeforeTrash = false
     /// For those commands, where they are shown.
     public static let whyOff = "Changing files waits for its safety check"
     public func isOff(_ command: Command) -> Bool { command.changesFiles && !fileChanges }
@@ -83,7 +99,10 @@ public struct Settings: Equatable, Sendable {
 
     public var sort: Sort { Sort(key: sortBy, reversed: sortReversed, foldersFirst: foldersFirst, hiddenLast: hiddenLast) }
     public var wording: Wording { Wording(dates: dates, clock24: clock == .h24, units: sizes) }
-    public var keyMap: KeyMap { KeyMap(own: keys, vim: keyStyle == .vim) }
+    public var keyMap: KeyMap { KeyMap(own: keys, vim: keyStyle == .vim, returnRenames: returnRenames) }
+    private var returnRenames: Bool { returnKey == .rename && fileChanges }
+    /// The keys a command has unless [keys] says something else.
+    public func usualKeys(_ command: Command) -> [KeySequence] { KeyMap.usual(command, vim: keyStyle == .vim, returnRenames: returnRenames) }
 
     /// Reads config.toml. One mistake anywhere and nothing of it counts, so the window never shows half a change.
     public static func parse(_ text: String) throws -> Settings {

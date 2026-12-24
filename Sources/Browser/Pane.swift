@@ -1,4 +1,5 @@
 import BrowserCore
+import FileWorker
 import Foundation
 
 @MainActor protocol PaneOwner: AnyObject {
@@ -17,6 +18,9 @@ import Foundation
     enum Finding { case filter, search }
 
     weak var owner: PaneOwner?
+    /// The other folder of the tab while two are side by side; only the one in use knows of the other.
+    var beside: Pane?
+    var onRight = false
     /// A tab from the last time is read when it first comes to the front.
     var isUnread: Bool { state == .reading && reading == nil }
     private(set) var history: History
@@ -64,7 +68,7 @@ import Foundation
     }
 
     var folder: String { history.current.folder }
-    var title: String { folder == home ? "Home" : Paths.name(folder) }
+    var title: String { folder == home ? "Home" : folder == home + "/.Trash" ? "Trash" : Paths.name(folder) }
     /// What the views show: the folder, or the finds.
     var shown: FolderModel { found ?? model }
 
@@ -106,14 +110,15 @@ import Foundation
         go(parent, item: Paths.name(folder), ready: ready)
     }
 
-    private func left() -> History {
+    /// The history as it is when one leaves the folder now.
+    func left() -> History {
         var h = history
         h.leave(item: model.cursor.map(model.name), scroll: scroll)
         return h
     }
 
     /// The old folder stays on the screen until the new one is read, but not longer than a moment.
-    private func travel(_ next: History, ready: FolderModel? = nil, step: Int = 0) {
+    func travel(_ next: History, ready: FolderModel? = nil, step: Int = 0) {
         reading?.raise()
         let visit = next.current
         if let ready {
@@ -139,7 +144,8 @@ import Foundation
                 self.arrive(hasArrived ? self.history : next, fresh, .ready)
             case .failure(.missing), .failure(.notAFolder):
                 // With nothing else to show, as at the start, the window says that it isn't there.
-                if hasArrived || self.state == .reading { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
+                // The Trash is there also before anything was ever thrown away.
+                if hasArrived || self.state == .reading || visit.folder == Trash.inHome(self.home) { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
                 self.reading = nil
                 self.owner?.pane(self, says: "There is no folder \(Paths.short(visit.folder, home: self.home))")
                 // On the way back a folder that is gone is passed over.
@@ -281,6 +287,8 @@ import Foundation
 
     /// The tab is gone: everything under way stops.
     func close() {
+        beside?.close()
+        beside = nil
         owner = nil
         reading?.raise()
         reading = nil

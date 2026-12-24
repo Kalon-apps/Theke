@@ -104,6 +104,7 @@ extension Worker {
             switch line {
             case .begin(let plan): open.append((plan, Reached()))
             case .placing(let mark, let print): if !open.isEmpty { open[open.count - 1].reached.placing = (mark, print) }
+            case .naming(let name): if !open.isEmpty { open[open.count - 1].reached.name = name }
             case .removing: if !open.isEmpty { open[open.count - 1].reached.isRemoving = true }
             case .done: _ = open.popLast()
             case .holding(let path, let from): if !open.isEmpty { open[open.count - 1].reached.holding = (path, from) }
@@ -115,6 +116,7 @@ extension Worker {
     private func sortOut(_ lines: [Line]) throws {
         for case .workFolder(let path, let disk, let number) in lines { workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk) }
         var late: Trouble?
+        try takeBackRenaming(lines)
         for (plan, reached) in Worker.open(lines).reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }
         guard cleanWorkFolders() else { throw Trouble.notThere }
     }
