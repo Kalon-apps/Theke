@@ -46,6 +46,19 @@ public struct TOMLParser {
         let values = try parser.document()
         return (values, parser.lines)
     }
+    /// Where things stand, counted in characters. For ConfigEdit, which changes a text that has no mistakes.
+    struct Places {
+        /// From the first letter of a key to the end of its value.
+        var keys: [String: (key: Int, value: Range<Int>)] = [:]
+        /// Behind the "]" of [section].
+        var sections: [(name: String, end: Int)] = []
+    }
+    static func places(_ chars: [Character]) throws -> (values: [String: TOMLValue], places: Places) {
+        var parser = TOMLParser(chars: chars)
+        let values = try parser.document()
+        return (values, parser.places)
+    }
+    private var places = Places()
 
     private init(chars: [Character]) { self.chars = chars }
 
@@ -100,14 +113,16 @@ public struct TOMLParser {
                 note(current)
                 skipInlineSpace()
                 try expect("]")
+                places.sections.append((current.joined(separator: "."), i))
                 try Self.insert(&root, current[...], nil, line: line)
             } else {
-                let path = try keyPath()
+                let start = i, path = try keyPath()
                 note(current + path)
                 skipInlineSpace()
                 try expect("=")
                 skipInlineSpace()
-                let v = try value()
+                let from = i, v = try value()
+                places.keys[(current + path).joined(separator: ".")] = (start, from..<i)
                 try Self.insert(&root, (current + path)[...], v, line: line)
             }
             try endOfLine()
