@@ -130,6 +130,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Make an alias | `cmd+ctrl+a` | `c l` | `make_alias` |
 | Make a link |  | `c L` | `make_link` |
 | Rename | `cmd+r` `f2` | `r` | `rename` |
+| Rename many | `cmd+shift+r` `shift+f2` | `c r` | `rename_many` |
 | New folder | `cmd+shift+n` | `a` | `new_folder` |
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |

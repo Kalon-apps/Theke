@@ -27,6 +27,7 @@ import FileWorker
     private(set) var keysView: KeysView?
     private(set) var palette: PaletteView?
     private(set) var about: AboutView?
+    var renameSheet: RenameView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
 
@@ -184,6 +185,7 @@ import FileWorker
         keysView?.frame = root.bounds
         palette?.frame = root.bounds
         about?.frame = root.bounds
+        renameSheet?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
     }
@@ -651,6 +653,12 @@ import FileWorker
             }
             return chords.contains(where: question.press)
         }
+        if let sheet = renameSheet {
+            if chords.contains(where: sheet.press) { return true }
+            guard let command = command(chords, with: [.command, .control]) else { return false }
+            if [.quit, .close_window].contains(command) { run(command); return true }
+            return command.yieldsToText ? leaveToText(event, command) : true
+        }
         guard keysView != nil || about != nil || palette != nil else { return nil }
         let command = command(chords)
         if palette != nil {
@@ -720,12 +728,13 @@ import FileWorker
         (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
     }
 
-    private func closeOverlays() {
+    func closeOverlays() {
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()
         palette?.removeFromSuperview()
-        if palette != nil { window.makeFirstResponder(nil) }
-        (keysView, about, palette) = (nil, nil, nil)
+        renameSheet?.removeFromSuperview()
+        if palette != nil || renameSheet != nil { window.makeFirstResponder(nil) }
+        (keysView, about, palette, renameSheet) = (nil, nil, nil, nil)
     }
 
     private func showAbout() {

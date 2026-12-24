@@ -84,6 +84,7 @@ extension BrowserController {
         switch change {
         case .move(let paths, _), .gather(let paths, _, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
         case .rename(let path, _): pane.willLeave([path])
+        case .renameMany(let all): pane.willLeave(all.map(\.path))
         default: break
         }
         changes.start(change, in: self) { [weak self] outcome in

@@ -163,7 +163,7 @@ import TestFolders
     @Test func whatIsSwitchedOffIsPaleAndSaysHow() async {
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         await s.press("cmd+shift+p"); await s.press("rename")
-        #expect(s.window.palette?.shown == [.rename] && s.window.palette?.isOff(.rename) == true && s.window.palette?.isOff(.copy_files) == false)
+        #expect(s.window.palette?.shown == [.rename, .rename_many] && s.window.palette?.isOff(.rename) == true && s.window.palette?.isOff(.copy_files) == false)
         await s.press("return")
         #expect(s.status.contains("file_changes = true") && s.window.renaming == nil)
     }

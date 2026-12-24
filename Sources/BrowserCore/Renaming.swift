@@ -27,6 +27,7 @@ public struct RenameRule: Equatable, Sendable {
     public struct Row: Equatable, Sendable {
         public let old: String, new: String
         public var problem: String?
+        public init(old: String, new: String, problem: String? = nil) { (self.old, self.new, self.problem) = (old, new, problem) }
         public var isChanged: Bool { !old.utf8.elementsEqual(new.utf8) }
     }
     public struct Preview: Equatable, Sendable {
