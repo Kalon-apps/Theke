@@ -66,6 +66,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | | Keys | More with `keys = "vim"` | Name in the settings |
 | --- | --- | --- | --- |
 | Quick preview | `space` `cmd+y` |  | `quick_preview` |
+| Info | `cmd+i` | `I` | `show_info` |
 | Preview at the side | `cmd+alt+p` `f8` | `i` | `toggle_preview` |
 | Sidebar | `cmd+b` `cmd+alt+s` `f9` | `b` | `toggle_sidebar` |
 | Hidden files | `cmd+shift+.` | `.` | `toggle_hidden` |
@@ -93,6 +94,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Group by kind |  | `, K` | `group_kind` |
 | Group by date changed |  | `, C` | `group_changed` |
 | Group by size |  | `, S` | `group_size` |
+| Forget this folder’s view |  | `, d` | `forget_view` |
 
 ## Tabs and windows
 
@@ -152,7 +154,9 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
 | Compress | `cmd+alt+z` | `c z` | `compress` |
+| Compress as… |  | `c Z` | `compress_as` |
 | Extract here | `cmd+alt+x` | `c x` | `extract` |
+| Extract to… |  | `c X` | `extract_to` |
 | Tags |  | `c t` | `edit_tags` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
 | Put back |  | `d p` | `put_back` |

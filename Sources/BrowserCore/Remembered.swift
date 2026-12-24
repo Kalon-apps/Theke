@@ -27,6 +27,29 @@ public struct Remembered: Codable, Equatable, Sendable {
     /// The user's own tags, as macOS writes them, the last one first.
     public var tags: [String]?
 
+    /// How one folder is shown, if each folder keeps its own.
+    public struct FolderView: Codable, Equatable, Sendable {
+        public var folder: String
+        public var view: Settings.View
+        public var sort: Sort.Key
+        public var reversed: Bool
+        public var group: Grouping
+        public init(_ folder: String, view: Settings.View, sort: Sort.Key, reversed: Bool, group: Grouping) {
+            (self.folder, self.view, self.sort, self.reversed, self.group) = (folder, view, sort, reversed, group)
+        }
+    }
+    /// The one that was changed last is at the end.
+    private var folders: [FolderView]?
+    public static let mostFolders = 300
+
+    public func view(of folder: String) -> FolderView? { folders?.last { $0.folder == folder } }
+    /// The oldest go when there are too many.
+    public mutating func keep(_ view: FolderView) {
+        forget(view.folder)
+        folders = Array((folders ?? []).suffix(Remembered.mostFolders - 1)) + [view]
+    }
+    public mutating func forget(_ folder: String) { folders?.removeAll { $0.folder == folder } }
+
     private var sidebar: Kept<Bool>?
     private var preview: Kept<Bool>?
     private var hidden: Kept<Bool>?

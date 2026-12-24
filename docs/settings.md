@@ -64,6 +64,7 @@ The list of files.
 | `folders_first` | `true` | true or false | folders before files |
 | `hidden_last` | `false` | true or false | hidden files after all others |
 | `show_hidden` | `false` | true or false | show hidden files |
+| `remember_per_folder` | `false` | true or false | each folder keeps the view, order and grouping chosen in it |
 | `long_names` | `"middle"` | "middle" or "end" | where a name that is too long is cut |
 | `dates` | `"friendly"` | "friendly" or "iso" or "relative" | "Yesterday 19:34", "2026-12-03 19:34" or "3 weeks ago" |
 | `clock` | `"24h"` | "24h" or "12h" | "19:34" or "7:34 pm" |

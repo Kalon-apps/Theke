@@ -4,10 +4,11 @@ import BrowserCore
 /// Folders that open by themselves while something is dragged over them, and the way back: when the drag
 /// ends without a drop in this window, one is where one was.
 @MainActor final class Spring {
-    enum Target: Equatable { case folder(String), tab(Int) }
+    /// `beside`: the folder is in the side that is not in use, which becomes the one in use.
+    enum Target: Equatable { case folder(String, beside: Bool), tab(Int) }
 
     private unowned let window: BrowserController
-    private(set) var armed: (target: Target, side: Pane, since: DispatchTime)?
+    private(set) var armed: (target: Target, since: DispatchTime)?
     /// The tab that was in front before the first folder opened, and the way of each tab that was changed.
     private var back: (front: Pane, ways: [(pane: Pane, way: History)])?
     private var timer: Timer?
@@ -16,38 +17,39 @@ import BrowserCore
 
     init(_ window: BrowserController) { self.window = window }
 
-    /// What the drag is over now; nil if over nothing that could open. `paths` are what is dragged, `side` is
-    /// the one of two folders side by side that the drag is over.
-    func over(_ target: Target?, dragging paths: [String], in side: Pane? = nil) {
-        let side = side ?? window.pane, new = target.flatMap { mayOpen($0, paths, side) ? $0 : nil }
-        guard new != armed?.target || new != nil && side !== armed?.side else { return }
-        armed = new.map { ($0, side, .now()) }
+    /// What the drag is over now; nil if over nothing that could open. `paths` are what is dragged.
+    func over(_ target: Target?, dragging paths: [String]) {
+        let new = target.flatMap { mayOpen($0, paths) ? $0 : nil }
+        guard new != armed?.target else { return }
+        armed = new.map { ($0, .now()) }
         listen(armed != nil)
         if armed != nil { watch() } else if back == nil { stop() }
     }
 
-    private func mayOpen(_ target: Target, _ paths: [String], _ side: Pane) -> Bool {
+    private func mayOpen(_ target: Target, _ paths: [String]) -> Bool {
         guard window.look.settings.fileChanges, !paths.isEmpty else { return false }
         switch target {
         case .tab(let i): return i != window.front && window.panes.indices.contains(i)
-        case .folder(let folder):
+        case .folder(let folder, let beside):
+            let shown = beside ? window.pane.beside?.folder : window.pane.folder
             // A look into some folders makes macOS ask the user, which the passing by of a drag must not do.
-            return folder != side.folder && !paths.contains { Paths.isInside(folder, $0) } && window.app.mayLook(into: folder)
+            return folder != shown && !paths.contains { Paths.isInside(folder, $0) } && window.app.mayLook(into: folder)
         }
     }
 
     /// The time is over, or Space was pressed.
     func openNow() {
-        guard let (target, side, _) = armed else { return }
+        guard let target = armed?.target else { return }
         armed = nil
         listen(false)
         window.keepScroll()
         if back == nil { back = (window.pane, []) }
         switch target {
         case .tab(let i): keepWay(window.panes[i]); window.selectTab(i)
-        case .folder(let folder):
-            keepWay(side)
-            if side === window.pane { window.go(folder) } else { side.go(folder) }
+        case .folder(let folder, let beside):
+            if beside { window.changeSides() }
+            keepWay(window.pane)
+            window.go(folder)
         }
     }
     private func keepWay(_ pane: Pane) {
@@ -72,9 +74,12 @@ import BrowserCore
 
     private func goBack() {
         guard let back else { return }
-        let all = window.panes.flatMap(\.sides)
-        if let i = window.panes.firstIndex(where: { $0.sides.contains { $0 === back.front } }) { window.selectTab(i) }
-        for (pane, way) in back.ways where all.contains(where: { $0 === pane }) && pane.folder != way.current.folder { pane.travel(way) }
+        if let i = window.panes.firstIndex(where: { $0 === back.front || $0.beside === back.front }) {
+            window.selectTab(i)
+            if window.pane !== back.front { window.changeSides() }
+        }
+        let open = window.panes.flatMap { [$0, $0.beside] }
+        for (pane, way) in back.ways where open.contains(where: { $0 === pane }) && pane.folder != way.current.folder { pane.travel(way) }
     }
 
     /// Runs only while a folder is about to open or has opened.
@@ -119,7 +124,7 @@ extension BrowserController {
     /// What would happen to a drop on a folder; and it may open, if the drag stays on it.
     func dragOver(_ folder: String?, _ info: NSDraggingInfo, as target: Spring.Target? = nil) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard)
-        spring.over(target ?? folder.map(Spring.Target.folder), dragging: paths)
+        spring.over(target ?? folder.map { .folder($0, beside: false) }, dragging: paths)
         return drop(paths, on: folder, info.draggingSourceOperationMask)
     }
     func dragLeft() { spring.over(nil, dragging: []) }

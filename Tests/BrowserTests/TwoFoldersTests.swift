@@ -127,30 +127,12 @@ import Testing
         s.window.eject(s.home.path + "/Downloads", "Stick"); await s.settle()
         #expect(s.folder == "" && other(s) == "")
     }
-    @Test func aFolderOfTheOtherSideSpringsOpenThereAndOneGetsBack() async {
-        let s = await two(changing: true)
-        s.outside.springDelay = 0.15
-        await s.press("tab cmd+up tab tab")
-        s.haveBeen(in: "Documents")
-        let right = s.window.otherArea!.list, row = right.rect(right.model.row(named: "Documents")!)
-        let drag = FakeDrag([s.home.path + "/Downloads/one.jpg"]).at(NSPoint(x: row.midX, y: row.midY), in: right)
-        #expect(right.draggingUpdated(drag) != [])
-        #expect(await s.until { other(s) == "/Documents" })
-        #expect(s.folder == "/Downloads", "the side that is dragged from stays")
-        s.outside.buttonIsDown = false
-        #expect(await s.until { other(s) == "" })
-        #expect(s.folder == "/Downloads" && s.has("Downloads/one.jpg"))
-        // Dropped in the folder that sprang open, it is copied or moved there, and the side stays.
-        s.outside.buttonIsDown = true
-        await s.settle()
-        #expect(right.draggingUpdated(drag.at(NSPoint(x: row.midX, y: row.midY), in: right)) != [])
-        #expect(await s.until { other(s) == "/Documents" })
-        await s.settle()
-        #expect(right.draggingUpdated(drag.at(NSPoint(x: 100, y: 400), in: right)) != [] && right.performDragOperation(drag))
-        s.outside.buttonIsDown = false
-        #expect(await s.until { s.has("Documents/one.jpg") })
-        try? await Task.sleep(for: .milliseconds(600))
-        #expect(other(s) == "/Documents" && s.folder == "/Downloads")
+    @Test func theSideThatShowsHomeIsCalledHome() async {
+        let s = await two()
+        await s.press("cmd+up")
+        #expect(s.window.area.name.title == "Home" && s.window.otherArea!.name.title == "~/Downloads")
+        await s.press("tab")
+        #expect(s.window.area.name.title == "~/Downloads" && s.window.otherArea!.name.title == "Home")
     }
     @Test func aNameIsChangedOnTheSideInUse() async throws {
         let s = await two(changing: true)

@@ -7,7 +7,7 @@ public enum Command: String, CaseIterable, Sendable {
     case select_down, select_up, toggle_selection, select_range, select_all, invert_selection, select_pattern, clear
     case quick_preview, show_info, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, view_grid, two_panes, folder_sizes, full_screen, bigger, smaller, usual_zoom
     case sort_name, sort_kind, sort_size, sort_changed, sort_created, sort_added, reverse_sort
-    case group_none, group_kind, group_changed, group_size
+    case group_none, group_kind, group_changed, group_size, forget_view
     case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
     case tab_1, tab_2, tab_3, tab_4, tab_5, tab_6, tab_7, tab_8, last_tab
     case new_window, open_in_window, close_window, switch_area
@@ -18,7 +18,7 @@ public enum Command: String, CaseIterable, Sendable {
 
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
-        .compress_as, .extract_to, .show_info, .folder_sizes,
+        .folder_sizes,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -97,6 +97,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .group_kind: return ("Group by kind", .sorting, [], [", K"])
         case .group_changed: return ("Group by date changed", .sorting, [], [", C"])
         case .group_size: return ("Group by size", .sorting, [], [", S"])
+        case .forget_view: return ("Forget this folder’s view", .sorting, [], [", d"])
 
         case .new_tab: return ("New tab", .tabs, ["cmd+t"], ["t"])
         case .close_tab: return ("Close tab", .tabs, ["cmd+w"], [])
@@ -179,7 +180,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .filter, .search: return ["Find"]
         case .open_settings: return ["Preferences", "Options", "Colours", "Theme"]
         case .open_settings_file: return ["config.toml", "Edit"]
-        case .toggle_preview: return ["Info", "Inspector"]
+        case .toggle_preview: return ["Pane"]
+        case .show_info: return ["Get Info", "Inspector", "Permissions", "Properties", "Checksum", "Lock"]
         case .new_folder: return ["Directory", "Create"]
         case .new_file: return ["Create"]
         case .refresh: return ["Reload", "Update"]
@@ -198,6 +200,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .smaller: return ["Zoom out", "Smaller text", "Smaller pictures"]
         case .usual_zoom: return ["Actual", "Reset"]
         case .view_grid: return ["Icons", "Thumbnails"]
+        case .forget_view: return ["Reset", "Usual view"]
         case .recent_places: return ["History", "Visited", "Pinned", "Disks"]
         default: return []
         }

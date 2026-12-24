@@ -183,3 +183,15 @@ func repository(_ path: String) -> String? {
         #expect(text.contains("{ from = \"\(Product.command)-colors.toml\", to = \"~/.config/\(Product.command)/colors.toml\" }"))
     }
 }
+
+@Suite struct FolderViewMemoryTests {
+    @Test func atMostSoManyAndTheOldestGo() {
+        var memory = Remembered()
+        for i in 0..<Remembered.mostFolders { memory.keep(.init("/\(i)", view: .grid, sort: .name, reversed: false, group: .none)) }
+        // Chosen again, so it is the newest now.
+        memory.keep(.init("/0", view: .list, sort: .size, reversed: true, group: .kind))
+        memory.keep(.init("/new", view: .grid, sort: .name, reversed: false, group: .none))
+        #expect(memory.view(of: "/1") == nil && memory.view(of: "/2") != nil && memory.view(of: "/0")?.sort == .size && memory.view(of: "/new") != nil)
+        #expect(Remembered.load(memory.data()) == memory)
+    }
+}

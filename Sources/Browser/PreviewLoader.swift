@@ -99,7 +99,7 @@ import QuickLookThumbnailing
         if !e.flags.contains(.package) { p.facts.append(("Size", wording.size(e.size))) }
         if e.flags.contains(.onlyInCloud) { p.note = "Only in iCloud, so there is no preview."; p.facts += dates(e, wording); return p }
         if e.isReadableFile {
-            if item.kind.family == .picture { p.facts += pictureFacts(item.path) }
+            if item.kind.family == .picture, let pixels = pixels(item.path) { p.facts.append(("Pixels", pixels)) }
             if item.kind.family == .pdf, let pages = CGPDFDocument(URL(fileURLWithPath: item.path, isDirectory: false) as CFURL)?.numberOfPages { p.facts.append(("Pages", Wording.grouped(pages))) }
             if settings.previewText, mayBeText(item), let text = TextReader.lines(item.path) {
                 p.text = text
@@ -126,14 +126,15 @@ import QuickLookThumbnailing
         [("Changed", wording.exactDate(e.modified)), ("Created", wording.exactDate(e.created))]
     }
 
-    /// Reads only the head of the file, not the picture.
-    private nonisolated static func pictureFacts(_ path: String) -> [(String, String)] {
+    /// Width and height. Reads only the head of the file, not the picture.
+    nonisolated static func pixels(_ path: String) -> String? {
+        Fence.check(path)
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let wide = all[kCGImagePropertyPixelWidth] as? Int, let high = all[kCGImagePropertyPixelHeight] as? Int else { return [] }
+              let wide = all[kCGImagePropertyPixelWidth] as? Int, let high = all[kCGImagePropertyPixelHeight] as? Int else { return nil }
         // Cameras turn the picture with a mark instead of its pixels; 5 to 8 lie on their side.
         let lies = (all[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
-        return [("Pixels", lies ? "\(high) × \(wide)" : "\(wide) × \(high)")]
+        return lies ? "\(high) × \(wide)" : "\(wide) × \(high)"
     }
 }
 

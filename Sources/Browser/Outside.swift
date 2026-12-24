@@ -18,6 +18,8 @@ import UniformTypeIdentifiers
     func eject(_ disk: String, done: @escaping @MainActor (Bool) -> Void) { notes.append("eject " + disk); done(true) }
     func reveal(_ paths: [String]) { notes.append("reveal " + paths.joined(separator: " ")) }
     func copy(_ text: String) { notes.append("copy " + text) }
+    /// What a test has put on the clipboard. The real one is read only when somebody asks for it.
+    var clipboardText: String?
     func copyFiles(_ paths: [String]) { clipboard = paths; notes.append("copy files " + paths.joined(separator: " ")) }
     func openTerminal(_ folder: String, _ settings: Settings, failed: @escaping @MainActor (String) -> Void) { notes.append("terminal " + folder) }
     func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { notes.append("menu " + menu.items.map(\.title).joined(separator: ",")) }
@@ -96,6 +98,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         }
     }
     override func reveal(_ paths: [String]) { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0, isDirectory: false) }) }
+    override var clipboardText: String? { get { NSPasteboard.general.string(forType: .string) } set {} }
     override func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
