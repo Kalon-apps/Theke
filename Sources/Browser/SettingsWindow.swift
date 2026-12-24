@@ -84,7 +84,9 @@ import BrowserCore
     }
     var height: CGFloat { 34 + look.settings.fontSize * 2 + 38 }
     private var searchBox: CGRect {
-        let width = min(220, max(150, bounds.width * 0.34))
+        // In a narrow window it gives way to the name of the page.
+        let left = bounds.width - 69 - look.lines.line(title, .init(font: .heading, role: .text)).width.rounded(.up)
+        let width = min(220, max(116, min(left, max(150, bounds.width * 0.34))))
         return CGRect(x: bounds.width - 26 - width, y: 30, width: width, height: look.settings.fontSize + 17)
     }
     private var clear: CGRect { CGRect(x: searchBox.maxX - 28, y: searchBox.minY, width: 28, height: searchBox.height) }
