@@ -16,7 +16,7 @@ import Testing
         }
         #expect(s.rows == ["Notes", "plan.txt"])
         #expect(s.window.dragsMove == false && s.window.drop([s.home.path + "/Downloads/one.jpg"], on: s.pane.folder, [.copy, .move]) == [])
-        #expect(!KeysView.groups(s.app.keyMap, false).contains { $0.title == Command.Group.changing.rawValue && $0.rows.count > 1 })
+        #expect(!KeysView.groups(s.app.keyMap, false).contains { $0.title.hasPrefix(Command.Group.changing.rawValue) && $0.rows.contains { !$0.isOff && $0.title != "Copy" } })
     }
     @Test func copyAndPaste() async {
         let s = await Stage.changing(at: "Documents")

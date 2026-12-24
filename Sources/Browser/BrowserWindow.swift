@@ -23,6 +23,9 @@ import QuickLookUI
         return super.performKeyEquivalent(with: event)
     }
     /// These of the menu, when no text field takes them.
+    @objc func undo(_ sender: Any?) { textUndo.map { $0.undo() } ?? controller?.run(.undo) }
+    @objc func redo(_ sender: Any?) { textUndo.map { $0.redo() } ?? controller?.run(.redo) }
+    private var textUndo: UndoManager? { (firstResponder as? NSTextView)?.undoManager }
     @objc func cut(_ sender: Any?) { controller?.run(.cut_files) }
     @objc func paste(_ sender: Any?) { controller?.run(.paste) }
     @objc func copy(_ sender: Any?) { controller?.run(.copy_files) }

@@ -115,7 +115,7 @@ import TestFolders
         let s = await Stage.changing(at: "Downloads", vim: vim)
         await s.press("cmd+shift+p")
         let palette = s.window.palette!
-        #expect(Set(palette.shown) == Set(Command.allCases).subtracting([.command_palette]))
+        #expect(Set(palette.shown) == Set(Command.allCases.filter { $0 != .command_palette && !$0.isOnlyAKey }))
         #expect(palette.keys(.rename) == (vim ? "r   ⌘R" : "⌘R   F2"))
         await s.press("escape")
         #expect(s.window.palette == nil && s.folder == "/Downloads")
@@ -127,7 +127,7 @@ import TestFolders
         await s.press("return")
         #expect(s.window.palette == nil && s.pane.shown.sort.key == .size && s.pane.finding == nil)
         await s.press("cmd+shift+p"); await s.press("ta b")
-        #expect(s.window.palette?.shown.first == .tab_1, "a title that starts with it comes first")
+        #expect(s.window.palette?.shown.first == .new_tab && s.window.palette?.shown.last == .last_tab, "what is only a key comes last")
         await s.press("escape")
         await s.press("cmd+shift+p"); await s.press("ta b"); await s.press("space"); await s.press("new")
         #expect(Set(s.window.palette!.shown) == [.new_tab, .open_in_tab])

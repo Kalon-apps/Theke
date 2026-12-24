@@ -77,7 +77,7 @@ Full Disk Access.
 | `Return` | open |
 | `Space` | a large preview |
 | `⌘⇧F` | search below this folder |
-| `⇧↓` `⇧↑`, `⌃Space` | select while moving, or one by one |
+| `⇧↓` `⇧↑`, `⌘` click | select while moving, or one by one |
 | `⌘T` `⌘W` `⌘1` to `⌘9` | new tab, close it, go to one |
 | `⇧⌘1` `⇧⌘2` | list, columns |
 | `⌃⌘T` | pin a folder in the sidebar |

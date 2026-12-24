@@ -53,12 +53,17 @@ extension NSTextField {
     func keys(_ command: Command) -> String { map.keys(for: command).prefix(2).map(\.symbols).joined(separator: "   ") }
     func isOff(_ command: Command) -> Bool { command.changesFiles && !look.settings.fileChanges }
 
+    private static let order: [Command.Group] = [.changing, .tabs, .files, .finding, .going, .looking, .selecting, .sorting, .moving]
     private func find(_ text: String) {
         let words = NameTest(words: text), start = NameTest(start: text)
-        let all = Command.allCases.filter { $0 != .command_palette && words.accepts($0.title + " " + $0.rawValue) }
-        // Nobody comes here to press an arrow, so moving stands at the end.
-        func place(_ c: Command) -> Int { !text.isEmpty && start.accepts(c.title) ? 0 : c.info.group == .moving ? 2 : 1 }
-        shown = (0...2).flatMap { i in all.filter { place($0) == i } }
+        let all = Command.allCases.filter { $0 != .command_palette && words.accepts(([$0.title, $0.rawValue] + $0.otherWords).joined(separator: " ")) && !(words.acceptsAll && $0.isOnlyAKey) }
+        // First what one does with files, and all that begins with the text; at the end what is only a key.
+        func place(_ c: Command) -> Int {
+            if c.isOnlyAKey { return 30 }
+            if !words.acceptsAll, ([c.title] + c.otherWords).contains(where: start.accepts) { return 0 }
+            return (isOff(c) ? 12 : 1) + (PaletteView.order.firstIndex(of: c.info.group) ?? 9)
+        }
+        shown = all.enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element)
         (chosen, top) = (0, 0)
         rebuild()
     }

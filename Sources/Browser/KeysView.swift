@@ -22,19 +22,19 @@ import BrowserCore
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
 
-    typealias Group = (title: String, rows: [(title: String, keys: [String])])
+    typealias Group = (title: String, rows: [(title: String, keys: [String], isOff: Bool)])
 
     static func groups(_ map: KeyMap, _ changes: Bool = true) -> [Group] {
         Command.Group.allCases.map { group in
-            var rows: [(title: String, keys: [String])] = []
-            for command in Command.allCases where command.info.group == group && (changes || !command.changesFiles) {
+            var rows: [(title: String, keys: [String], isOff: Bool)] = []
+            for command in Command.allCases where command.info.group == group {
                 let keys = map.keys(for: command).map(\.symbols)
                 // Eight lines that say the same would only fill the page.
-                if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "cmd+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "cmd+8")!] { rows.append(("Tab 1 to 8", ["⌘1 … ⌘8"])); continue }
+                if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "cmd+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "cmd+8")!] { rows.append(("Tab 1 to 8", ["⌘1 … ⌘8"], false)); continue }
                 if rows.contains(where: { $0.title == "Tab 1 to 8" }), command.rawValue.hasPrefix("tab_") { continue }
-                if !keys.isEmpty { rows.append((command.title, keys)) }
+                if !keys.isEmpty { rows.append((command.title, keys, command.changesFiles && !changes)) }
             }
-            return (group.rawValue, rows)
+            return (group.rawValue + (rows.contains { $0.isOff } ? " (switched off)" : ""), rows)
         }.filter { !$0.rows.isEmpty }
     }
 
@@ -119,7 +119,7 @@ import BrowserCore
                         let widths = row.keys.map { look.lines.line($0, .init(font: .small, role: .text)).width }
                         var count = row.keys.count
                         while count > 1, widths[..<count].reduce(0, +) + CGFloat(count - 1) * 10 > right - x - title - 12 { count -= 1 }
-                        for k in (0..<count).reversed() { at -= p.text(row.keys[k], .small, .text, x: at, middle: y, fromRight: true) + 10 }
+                        for k in (0..<count).reversed() { at -= p.text(row.keys[k], .small, row.isOff ? .muted : .text, x: at, middle: y, fromRight: true) + 10 }
                         y += step
                     }
                     y += 38 - step

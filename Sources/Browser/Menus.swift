@@ -61,12 +61,11 @@ extension App {
                                         command(.look_inside), command(.quick_preview), nil, command(.copy_path), command(.copy_name), command(.show_in_finder), command(.open_terminal), command(.pin_folder)]
                                         + changes + [nil, command(.close_tab), command(.close_window)])
         // These belong to the text field that is in use; macOS finds it.
-        let edit = NSMenu.make("Edit", (settings.fileChanges ? [command(.undo), command(.redo), nil] : []) + [system("Undo Typing", Selector(("undo:")), "z"), system("Redo Typing", Selector(("redo:")), "z", [.command, .shift]), nil,
+        let edit = NSMenu.make("Edit", [system("Undo", Selector(("undo:")), "z"), system("Redo", Selector(("redo:")), "z", [.command, .shift]), nil,
                                         system("Cut", #selector(NSText.cut(_:)), "x"), system("Copy", #selector(NSText.copy(_:)), "c"), system("Paste", #selector(NSText.paste(_:)), "v"),
                                         system("Select All", #selector(NSText.selectAll(_:)), "a"), nil, command(.invert_selection), command(.select_pattern), nil, command(.filter), command(.search)])
         edit.autoenablesItems = true
-        let view = NSMenu.make("View", all(.looking) + [nil, NSMenu.line("Sort", .make("Sort", all(.sorting))), command(.refresh), nil,
-                                                        system("Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
+        let view = NSMenu.make("View", all(.looking) + [nil, NSMenu.line("Sort", .make("Sort", all(.sorting))), command(.refresh)])
         let go = NSMenu.make("Go", all(.going).filter { $0?.title != Command.refresh.title } + [command(.parent_folder)])
         let window = NSMenu.make("Window", [system("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), system("Zoom", #selector(NSWindow.performZoom(_:)), ""), nil,
                                             command(.next_tab), command(.previous_tab)])

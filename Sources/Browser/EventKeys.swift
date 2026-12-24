@@ -48,6 +48,7 @@ extension KeyChord {
         if key.count == 1 { return (key, flags) }
         let special: [String: Int] = ["up": NSUpArrowFunctionKey, "down": NSDownArrowFunctionKey, "left": NSLeftArrowFunctionKey, "right": NSRightArrowFunctionKey]
         if key == "return" { return ("\r", flags) }
+        if key == "backspace" { return ("\u{8}", flags) }
         return special[key].map { (String(UnicodeScalar($0)!), flags) }
     }
 }

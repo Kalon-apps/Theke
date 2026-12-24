@@ -5,7 +5,7 @@ public enum Command: String, CaseIterable, Sendable {
     case back, forward, go_home, go_desktop, go_documents, go_downloads, go_root, edit_path, refresh
     case filter, search
     case select_down, select_up, toggle_selection, select_range, select_all, invert_selection, select_pattern, clear
-    case quick_preview, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns
+    case quick_preview, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, full_screen
     case sort_name, sort_kind, sort_size, sort_changed, sort_created, sort_added, reverse_sort
     case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
     case tab_1, tab_2, tab_3, tab_4, tab_5, tab_6, tab_7, tab_8, last_tab
@@ -62,6 +62,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .toggle_hidden: return ("Hidden files", .looking, ["cmd+shift+."], ["."])
         case .view_list: return ("View as list", .looking, ["cmd+shift+1"], ["z l"])
         case .view_columns: return ("View as columns", .looking, ["cmd+shift+2"], ["z c"])
+
+        case .full_screen: return ("Full screen", .looking, ["cmd+ctrl+f"], [])
 
         case .sort_name: return ("Sort by name", .sorting, [], [", n"])
         case .sort_kind: return ("Sort by kind", .sorting, [], [", k"])
@@ -130,6 +132,30 @@ public enum Command: String, CaseIterable, Sendable {
     /// While a text field is in use these keys belong to the text.
     public var yieldsToText: Bool { [.select_all, .copy_files, .cut_files, .paste, .undo, .redo, .parent_folder, .open, .trash].contains(self) }
 
+    /// Other words people look for.
+    public var otherWords: [String] {
+        switch self {
+        case .trash: return ["Delete", "Remove", "Bin"]
+        case .filter, .search: return ["Find"]
+        case .open_settings: return ["Preferences", "Options"]
+        case .toggle_preview: return ["Info", "Inspector"]
+        case .new_folder: return ["Directory", "Create"]
+        case .new_file: return ["Create"]
+        case .refresh: return ["Reload", "Update"]
+        case .show_keys: return ["Shortcuts", "Help"]
+        case .open_terminal: return ["Shell", "Console"]
+        case .toggle_hidden: return ["Show hidden"]
+        case .edit_path: return ["Go to"]
+        case .pin_folder: return ["Bookmark", "Favourite"]
+        case .full_screen: return ["Maximize"]
+        default: return []
+        }
+    }
+    /// One presses these, but nobody looks for them in a list.
+    public var isOnlyAKey: Bool { isArrow || [.half_page_down, .half_page_up, .last_tab].contains(self) || rawValue.hasPrefix("tab_") }
+
     /// These go to the files from a text that was typed there, where the arrows have nothing else to do.
     public var isArrow: Bool { [.up, .down, .page_up, .page_down, .first, .last, .select_up, .select_down, .parent_folder, .enter_folder].contains(self) }
+    /// The Edit menu does these for a text that is being written.
+    public var isOfEditMenu: Bool { [.select_all, .copy_files, .cut_files, .paste, .undo, .redo].contains(self) }
 }

@@ -9,7 +9,8 @@ extension BrowserController {
     /// Says why, if the switch in the settings is off.
     private func mayChange() -> Bool {
         if look.settings.fileChanges { return true }
-        say("Changing files is switched off. “file_changes = true” in the settings (⌘,) switches it on")
+        let title = "Changing files is switched off", how = "“file_changes = true” in the settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? "") switches it on"
+        if status.fits(title + ". " + how) { say(title + ". " + how) } else { tell(title, how) }
         return false
     }
     /// The selected items, but not while the keys belong to the sidebar.
@@ -91,7 +92,16 @@ extension BrowserController {
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
     private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime) {
         app.windows.forEach { $0.pane.refresh() }
-        if isAlone { pane.refresh(selecting: outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name)) }
+        if isAlone {
+            let made = outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name)
+            // What was just made is always seen, also when it doesn't fit what is being looked for.
+            if let finding = pane.finding {
+                let test = NameTest(words: finding.text)
+                if made.contains(where: { finding.kind == .search || !test.accepts($0) }) || isNormal && finding.kind == .filter { pane.stopFinding() }
+                else if finding.kind == .search, outcome.results.count == 1, let folder = Paths.parent(outcome.results[0]), !test.accepts(Paths.name(outcome.results[0])) { go(folder, item: Paths.name(outcome.results[0])) }
+            }
+            pane.refresh(selecting: made)
+        }
         showStatus()
         let done = outcome.count == 0 ? "" : outcome.count == 1 ? "1 item is done" : "\(Wording.grouped(outcome.count)) items are done"
         if outcome.problems.count > 1 {
@@ -320,6 +330,8 @@ extension BrowserController {
         editor.selectedRange = NSRange(location: 0, length: (Names.split(text.stringValue, isFolder: isFolder).stem as NSString).length)
     }
     func close() { done = nil; removeFromSuperview() }
+    /// As with Return.
+    func finish() { end(text.stringValue) }
     private func end(_ name: String?) { let d = done; done = nil; d?(name) }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

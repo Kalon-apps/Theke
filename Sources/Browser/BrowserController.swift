@@ -210,7 +210,7 @@ import FileWorker
         preview.look = look
         columns.apply(look)
         reader.reset()
-        closeKeys()
+        closeOverlays()
         updatePlaces()
         showPane()
         layout()
@@ -544,6 +544,8 @@ import FileWorker
             top.stopEditing()
             if how == .enter { open(typed: text) }
         case .find:
+            // Nothing is found yet: Return can be pressed again when something is.
+            if how == .enter, isNormal, !text.isEmpty, pane.shown.count == 0 { return }
             if how == .escape || text.isEmpty { pane.stopFinding() }
             top.stopEditing()
             if pane.shown.cursor == nil { pane.shown.setCursor(0) }
@@ -612,65 +614,71 @@ import FileWorker
     /// true if the key was used.
     func handle(_ event: NSEvent) -> Bool {
         let chords = KeyChord.possible(event)
-        guard !chords.isEmpty else { return false }
         if let until = deafUntil, !chords.contains(where: { $0.key == "escape" || !$0.modifiers.isDisjoint(with: [.command, .control]) }) {
             if DispatchTime.now() < until { ignoreLetters(); return true }
             deafUntil = nil
         }
         if question == nil { acts += 1 }
+        return overlayKey(event, chords) ?? fieldKey(event, chords) ?? filesKey(event, chords)
+    }
+    private func command(_ chords: [KeyChord], with modifiers: KeyChord.Modifiers = .command) -> Command? {
+        chords.lazy.filter { !$0.modifiers.isDisjoint(with: modifiers) }.compactMap { self.app.keyMap.command(for: [$0]) }.first
+    }
+    /// A key that belongs to the text that is being written, such as Cmd+Up, which goes to its beginning. It must not come to the menu, where it means the files.
+    private func leaveToText(_ event: NSEvent, _ command: Command) -> Bool {
+        if command.isOfEditMenu { return false }
+        if event.specialKey != nil || event.keyCode == 51 { (window.firstResponder as? NSTextView)?.interpretKeyEvents([event]) }
+        return true
+    }
+
+    /// Something lies over the window. Nil if nothing does.
+    private func overlayKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool? {
         if let question {
-            if let chord = chords.first(where: { !$0.modifiers.isDisjoint(with: [.command, .control]) }), let command = app.keyMap.command(for: [chord]) {
+            if let command = command(chords, with: [.command, .control]) {
                 if [.quit, .close_window, .stop_change].contains(command) { run(command); return true }
-                if question.content.field == nil || !command.yieldsToText { return true }
+                return question.content.field != nil && command.yieldsToText ? leaveToText(event, command) : true
             }
             return chords.contains(where: question.press)
         }
-        if renaming != nil {
-            guard let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]), !command.yieldsToText else { return false }
-            endRenaming()
+        guard keysView != nil || about != nil || palette != nil else { return nil }
+        let command = command(chords)
+        if palette != nil {
+            guard let command else { return false }
+            if command.yieldsToText { return leaveToText(event, command) }
+        } else if command == nil, let keysView, let chord = chords.first {
+            keysKey(keysView, chord)
+            return true
+        }
+        let isAgain = command == .command_palette && palette != nil
+        closeOverlays()
+        if let command, !isAgain { run(command) }
+        return true
+    }
+
+    /// A text is being written. Nil if none is, or if the key means the files.
+    private func fieldKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool? {
+        if let field = renaming?.field {
+            guard let command = command(chords) else { return false }
+            if command.yieldsToText { return leaveToText(event, command) }
+            // The new name counts, as after a click somewhere else.
+            field.finish()
             run(command)
             return true
         }
-        if let keysView {
-            if let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]) {
-                closeKeys()
-                run(command)
-            } else { keysKey(keysView, chords[0]) }
-            return true
+        guard let editing = top.editing else { return nil }
+        if editing == .find, isNormal, !top.isBusyWithText, !top.typed.isEmpty, let command = command(chords, with: [.command, .control, .shift]) ?? chords.lazy.compactMap({ self.app.keyMap.command(for: [$0]) }).first {
+            let ofFiles = isTypingName ? command.isArrow || [.copy_files, .cut_files, .trash].contains(command)
+                : [.up, .down, .page_up, .page_down, .select_up, .select_down, .copy_files, .cut_files].contains(command)
+            if ofFiles { top.stopEditing(); run(command); return true }
         }
-        if about != nil {
-            closeAbout()
-            // Only a key with Cmd does something as well.
-            if let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]) { run(command) }
-            return true
-        }
-        if let palette {
-            guard let chord = chords.first(where: { !$0.modifiers.isDisjoint(with: [.command, .control]) }), let command = app.keyMap.command(for: [chord]) else { return false }
-            if command.yieldsToText { return ![.select_all, .copy_files, .cut_files, .paste, .undo, .redo].contains(command) }
-            closePalette(palette)
-            if command != .command_palette { run(command) }
-            return true
-        }
-        if top.editing == .find, isNormal, !top.isBusyWithText, !top.typed.isEmpty,
-           let command = chords.lazy.compactMap({ self.app.keyMap.command(for: [$0]) }).first, command.isArrow || [.copy_files, .cut_files].contains(command),
-           isTypingName || ![.parent_folder, .enter_folder, .first, .last].contains(command) {
-            top.stopEditing()
-            run(command)
-            return true
-        }
-        if top.editing != nil {
-            guard let chord = chords.first(where: { $0.modifiers.contains(.command) || $0.key.count > 1 && $0.key.first == "f" && $0.key != "forwarddelete" }),
-                  let command = app.keyMap.command(for: [chord]) else { return false }
-            if command.yieldsToText {
-                // The Edit menu does these two for the text. The others would be taken by the menu for the files.
-                if [.select_all, .copy_files, .cut_files, .paste, .undo, .redo].contains(command) { return false }
-                if chord.key.count > 1 { top.giveToText(event) }
-                return true
-            }
-            if ![.filter, .search, .edit_path, .select_pattern].contains(command) { top.stopEditing(); suggestions.isHidden = true }
-            run(command)
-            return true
-        }
+        guard let command = command(chords) ?? chords.lazy.filter({ $0.key.count > 1 && $0.key.first == "f" && $0.key != "forwarddelete" }).compactMap({ self.app.keyMap.command(for: [$0]) }).first else { return false }
+        if command.yieldsToText { return leaveToText(event, command) }
+        if ![.filter, .search, .edit_path, .select_pattern].contains(command) { top.stopEditing(); suggestions.isHidden = true }
+        run(command)
+        return true
+    }
+
+    private func filesKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool {
         unsay()
         switch reader.press(chords, app.keyMap) {
         case .command(let command):
@@ -682,57 +690,55 @@ import FileWorker
             return true
         case .unknown:
             let isText = event.modifierFlags.isDisjoint(with: [.command, .control])
-            if isNormal, chords == [KeyChord("backspace")!], let text = pane.finding?.text, !text.isEmpty {
-                typeName(String(text.dropLast()))
-            } else if isText, isNormal, let text = event.characters, text.count == 1, text.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && $0.value < 0xF700 }) {
-                typeName((pane.finding?.text ?? "") + text)
-            }
+            if isText, isNormal { typeName(event, chords) }
             // A letter without a meaning does nothing, without the sound macOS makes for it.
             return isText
         }
     }
 
-    private var isNormal: Bool { look.settings.keyStyle == .normal }
+    var isNormal: Bool { look.settings.keyStyle == .normal }
     /// The text came from letters typed among the files, not into a field that was asked for.
     private var isTypingName = false
-    private func typeName(_ text: String) {
+    /// The field gets the key itself, so that accents and other scripts are put together as everywhere.
+    private func typeName(_ event: NSEvent, _ chords: [KeyChord]) {
+        let written = event.characters ?? "", text = pane.finding?.text ?? "", isBack = chords == [KeyChord("backspace")!]
+        guard isBack ? !text.isEmpty : written.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }) else { return }
         beginFinding(pane.finding?.kind ?? (look.settings.typing == .search ? .search : .filter))
         isTypingName = true
         top.edit(.find, text, selectAll: false)
-        typed(.find, text)
+        (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
+    }
+
+    private func closeOverlays() {
+        keysView?.removeFromSuperview()
+        about?.removeFromSuperview()
+        palette?.removeFromSuperview()
+        if palette != nil { window.makeFirstResponder(nil) }
+        (keysView, about, palette) = (nil, nil, nil)
     }
 
     private func showAbout() {
-        guard about == nil else { return }
+        closeOverlays()
         top.stopEditing()
         let view = AboutView(look, app.outside)
-        view.onClose = { [weak self] in self?.closeAbout() }
+        view.onClose = { [weak self] in self?.closeOverlays() }
         root.addSubview(view)
         about = view
         view.frame = root.bounds
     }
-    private func closeAbout() {
-        about?.removeFromSuperview()
-        about = nil
-    }
 
     private func showPalette() {
+        closeOverlays()
         top.stopEditing()
         let view = PaletteView(look, app.keyMap)
-        view.onDone = { [weak self, weak view] command in
-            guard let self, let view else { return }
-            self.closePalette(view)
-            if let command { self.run(command) }
+        view.onDone = { [weak self] command in
+            self?.closeOverlays()
+            if let command { self?.run(command) }
         }
         root.addSubview(view)
         palette = view
         view.frame = root.bounds
         view.takeKeys()
-    }
-    private func closePalette(_ view: PaletteView) {
-        palette = nil
-        window.makeFirstResponder(nil)
-        view.removeFromSuperview()
     }
 
     private func keysKey(_ view: KeysView, _ chord: KeyChord) {
@@ -741,14 +747,9 @@ import FileWorker
         case .up: view.scrollBy(-0.2)
         case .half_page_down, .page_down, .quick_preview: view.scrollBy(0.8)
         case .half_page_up, .page_up: view.scrollBy(-0.8)
-        default: closeKeys()
+        default: closeOverlays()
         }
     }
-    private func closeKeys() {
-        keysView?.removeFromSuperview()
-        keysView = nil
-    }
-
     // MARK: Commands
 
     func run(_ command: Command) {
@@ -826,6 +827,7 @@ import FileWorker
             say(show ? "Hidden files are shown" : "Hidden files are left out")
         case .view_list: set(Settings.View.list)
         case .view_columns: set(Settings.View.columns)
+        case .full_screen: if app.outside.showsWindows { window.toggleFullScreen(nil) }
         case .sort_name: sort(by: .name)
         case .sort_kind: sort(by: .kind)
         case .sort_size: sort(by: .size)
@@ -918,8 +920,9 @@ import FileWorker
     }
 
     private func showKeys() {
+        closeOverlays()
         let view = KeysView(look, app.keyMap)
-        view.onClose = { [weak self] in self?.closeKeys() }
+        view.onClose = { [weak self] in self?.closeOverlays() }
         root.addSubview(view)
         keysView = view
         view.frame = root.bounds
