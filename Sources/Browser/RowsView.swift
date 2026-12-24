@@ -99,6 +99,7 @@ import BrowserCore
         scroll.verticalScrollElasticity = .allowed
         scroll.horizontalScrollElasticity = .none
         NotificationCenter.default.addObserver(self, selector: #selector(scrollerChanged), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { nil }
@@ -107,11 +108,48 @@ import BrowserCore
     /// macOS goes back to wide scroll bars when a mouse is connected; they would cover the last column.
     @objc private func scrollerChanged() { scroll.scrollerStyle = .overlay }
 
+    // MARK: Small pictures
+
+    /// nil while this view shows icons only.
+    private(set) var thumbnails: Thumbnails?
+    /// The whole path of a row, for its picture.
+    private var path: (Int) -> String = { _ in "" }
+
+    func showPictures(_ path: @escaping (Int) -> String) {
+        self.path = path
+        guard thumbnails == nil else { return }
+        let new = Thumbnails()
+        new.onScreen = { [weak self] in self.map { view in view.visibleRows.compactMap { row in view.want(row, view.model.entry(row)).map { (row, $0) } } } ?? [] }
+        new.arrived = { [weak self] row in self.map { if row < $0.model.count { $0.setNeedsDisplay($0.rect(row)) } } }
+        thumbnails = new
+        needsDisplay = true
+    }
+    func hidePictures() {
+        guard thumbnails != nil else { return }
+        thumbnails?.close()
+        thumbnails = nil
+        needsDisplay = true
+    }
+    private func want(_ row: Int, _ entry: Entry) -> Thumbnails.Want? {
+        guard entry.isReadableFile, !entry.flags.contains(.link), model.kind(row).hasPicture else { return nil }
+        return Thumbnails.Want(path: path(row), modified: entry.modified, size: entry.size, side: iconSizeForMac)
+    }
+    /// The picture if it is there; if it is not, it will be asked for once the view rests.
+    func thumbnail(_ row: Int, _ entry: Entry) -> CGImage? {
+        guard let thumbnails, let want = want(row, entry) else { return nil }
+        let image = thumbnails.image(want)
+        if image == nil, !thumbnails.knows(want) { thumbnails.moved() }
+        return image
+    }
+    @objc private func scrolled() { thumbnails?.moved() }
+
     // MARK: Measures
 
     /// The height of one line.
-    var rowHeight: CGFloat { part == .list ? look.settings.rowHeight : look.settings.millerRowHeight }
+    var rowHeight: CGFloat { max(part == .list ? look.settings.rowHeight : look.settings.millerRowHeight, (look.settings.fontSize * 1.6).rounded()) }
     private var iconSize: CGFloat { min(look.settings.iconSize, rowHeight - 4) }
+    /// How large the icons are that come from macOS.
+    var iconSizeForMac: CGFloat { iconSize }
     /// Items side by side in one line, what each of them gets, and what is left free at both sides.
     var across: Int { 1 }
     var margin: CGFloat { 0 }
@@ -206,9 +244,10 @@ import BrowserCore
         }
         if isCursor, !strong, isActive, part != .trail, part != .peek { p.frame(r.insetBy(dx: 0, dy: 1), .accent, radius: look.radius * 0.7, width: 1.5) }
 
-        let faded = entry.flags.contains(.hidden) || entry.flags.contains(.onlyInCloud) || owner?.isCut(self, row) == true
+        let faded = isFaded(row, entry)
         if faded { p.context.saveGState(); p.context.setAlpha(0.6) }
-        drawIcon(row, entry, CGRect(x: layout.icon.minX, y: r.minY + layout.icon.minY, width: layout.icon.width, height: layout.icon.height), strong ? .on_accent : nil, p)
+        let icon = CGRect(x: layout.icon.minX, y: r.minY + layout.icon.minY, width: layout.icon.width, height: layout.icon.height)
+        if let image = thumbnail(row, entry) { p.image(image, image.fitted(in: icon)) } else { drawIcon(row, entry, icon, strong ? .on_accent : nil, p) }
         var width = layout.name.upperBound - layout.name.lowerBound
         if part != .list, entry.opensAsFolder {
             width -= 16
@@ -225,6 +264,8 @@ import BrowserCore
         }
         if faded { p.context.restoreGState() }
     }
+
+    func isFaded(_ row: Int, _ entry: Entry) -> Bool { entry.flags.contains(.hidden) || entry.flags.contains(.onlyInCloud) || owner?.isCut(self, row) == true }
 
     /// Selected rows that touch become one block.
     private func block(_ r: CGRect, joinsAbove: Bool, joinsBelow: Bool, _ p: Painter) {

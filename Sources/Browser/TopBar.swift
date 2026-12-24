@@ -4,6 +4,9 @@ import BrowserCore
 /// Back and forward, the path, the filter or search, and the kind of view.
 @MainActor final class TopBar: ZonedView, NSTextFieldDelegate {
     static let height: CGFloat = 54
+    private static let views: [Settings.View: (name: String, symbol: String, command: Command)] = [
+        .list: ("List", "list.bullet", .view_list), .columns: ("Columns", "rectangle.split.3x1", .view_columns), .grid: ("Grid", "square.grid.2x2", .view_grid),
+    ]
     enum Field: Equatable { case path, find, pattern }
     enum Leaving { case enter, escape, down }
 
@@ -44,7 +47,7 @@ import BrowserCore
     // MARK: Places
 
     private var viewRects: [(Settings.View, CGRect)] {
-        [(.list, CGRect(x: bounds.width - 84, y: 12, width: 34, height: 30)), (.columns, CGRect(x: bounds.width - 46, y: 12, width: 34, height: 30))]
+        [Settings.View.list, .columns, .grid].enumerated().map { ($1, CGRect(x: bounds.width - 122 + CGFloat($0) * 38, y: 12, width: 34, height: 30)) }
     }
     var findRect: CGRect {
         let end = viewRects[0].1.minX - 12, room = end - pathStart
@@ -100,7 +103,7 @@ import BrowserCore
                             action: does(content.findKind == .filter ? .search : .filter)))
         }
         if !content.findText.isEmpty, findRect.width > 40 { all.append(Zone(rect: CGRect(x: findRect.maxX - 26, y: 12, width: 26, height: 30), name: "Clear", action: does(.clear))) }
-        for (view, rect) in viewRects { all.append(Zone(rect: rect, name: view == .list ? "List" : "Columns", isOn: content.view == view, action: does(view == .list ? .view_list : .view_columns))) }
+        for (view, rect) in viewRects { all.append(Zone(rect: rect, name: TopBar.views[view]!.name, isOn: content.view == view, action: does(TopBar.views[view]!.command))) }
         return all
     }
 
@@ -142,7 +145,7 @@ import BrowserCore
         for (view, rect) in viewRects {
             let isOn = content.view == view
             if isOn { p.fill(rect, .accent, radius: radius) } else if isLit(rect) { p.fill(rect, .field, radius: radius) }
-            p.symbol(view == .list ? "list.bullet" : "rectangle.split.3x1", isOn ? .on_accent : .text, at: CGPoint(x: rect.midX, y: middle), size: 13)
+            p.symbol(TopBar.views[view]!.symbol, isOn ? .on_accent : .text, at: CGPoint(x: rect.midX, y: middle), size: 13)
         }
     }
 

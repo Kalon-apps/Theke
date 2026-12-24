@@ -66,7 +66,11 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Hidden files | `cmd+shift+.` | `.` | `toggle_hidden` |
 | View as list | `cmd+shift+1` `cmd+alt+1` | `z l` | `view_list` |
 | View as columns | `cmd+shift+2` `cmd+alt+2` | `z c` | `view_columns` |
+| View as grid | `cmd+alt+3` | `z g` | `view_grid` |
 | Full screen | `cmd+ctrl+f` |  | `full_screen` |
+| Bigger | `cmd++` `cmd+=` |  | `bigger` |
+| Smaller | `cmd+-` |  | `smaller` |
+| Usual zoom | `cmd+0` |  | `usual_zoom` |
 
 ## Sorting
 

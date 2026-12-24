@@ -64,6 +64,7 @@ struct Fonts {
     private let fonts: Fonts
     private let palette: Palette
     private var kept: [Key: Line] = [:]
+    private var keptWrapped: [Key: [Line]] = [:]
     private var attributes: [Style: CFDictionary] = [:]
     /// About four screens full. More would only cost memory.
     private static let limit = 500
@@ -89,6 +90,24 @@ struct Fonts {
         return made
     }
 
+    /// At most two lines, broken between words if there is a good place; of the second one the middle or the end is left out if need be.
+    func wrapped(_ text: String, _ style: Style, width: CGFloat, cutMiddle: Bool) -> [Line] {
+        let key = Key(text: text, style: style, width: max(1, Int(width)), middle: cutMiddle)
+        if let lines = keptWrapped[key] { return lines }
+        let whole = line(text, style)
+        var lines = [whole]
+        if whole.width > width {
+            let typesetter = CTTypesetterCreateWithAttributedString(string(text, style))
+            let count = CTTypesetterSuggestLineBreak(typesetter, 0, Double(max(1, width)))
+            let letters = text as NSString
+            let first = letters.substring(to: min(count, letters.length)), rest = letters.substring(from: min(count, letters.length))
+            lines = [line(first.trimmingCharacters(in: .whitespaces), style, width: width), line(rest, style, width: width, middle: cutMiddle)]
+        }
+        if keptWrapped.count >= TextLines.limit { keptWrapped.removeAll(keepingCapacity: true) }
+        keptWrapped[key] = lines
+        return lines
+    }
+
     func string(_ text: String, _ style: Style) -> CFAttributedString {
         // A line break in a name would end the line; it is shown as a sign instead.
         let text = text.contains(where: \.isNewline) ? String(text.map { $0.isNewline ? "␤" : $0 }) : text
@@ -104,7 +123,8 @@ struct Fonts {
     private struct Key: Hashable { let name: String, role: Palette.Role, size: Int, bold: Bool }
     private let palette: Palette
     private var kept: [Key: (CGImage, CGSize)] = [:]
-    private var icons: [String: CGImage] = [:]
+    private struct Icon: Hashable { let name: String, size: Int }
+    private var icons: [Icon: CGImage] = [:]
     /// Pixels for one point; one picture serves both kinds of screen.
     nonisolated static let scale: CGFloat = 2
 
@@ -123,7 +143,7 @@ struct Fonts {
 
     /// The icon macOS shows for this kind of file; one for each ending, so that files are not asked one by one.
     func icon(ending: String, isFolder: Bool, size: CGFloat) -> CGImage? {
-        let key = isFolder ? "/" : ending
+        let key = Icon(name: isFolder ? "/" : ending, size: Int(size))
         if let found = icons[key] { return found }
         let type = isFolder ? UTType.folder : UTType(filenameExtension: ending) ?? .data
         let image = NSWorkspace.shared.icon(for: type)
@@ -134,23 +154,24 @@ struct Fonts {
     /// The icon of one program, which has its own.
     /// It is read in the background; until then there is none, and `ready` tells when to draw again.
     func icon(path: String, size: CGFloat, ready: @escaping @MainActor () -> Void) -> CGImage? {
-        if let found = icons[path] { return found }
-        guard asked.insert(path).inserted else { return nil }
-        if icons.count > 300 { icons.removeAll(); asked = [path] }
+        let key = Icon(name: path, size: Int(size))
+        if let found = icons[key] { return found }
+        guard asked.insert(key).inserted else { return nil }
+        if icons.count > 300 { icons.removeAll(); asked = [key] }
         Work.begin()
         Symbols.queue.async {
             let image = Symbols.draw(AskDisk.icon(path), CGSize(width: size, height: size), tint: nil)
             DispatchQueue.main.async {
                 Work.end()
                 MainActor.assumeIsolated { [weak self] in
-                    self?.icons[path] = image
+                    self?.icons[key] = image
                     ready()
                 }
             }
         }
         return nil
     }
-    private var asked: Set<String> = []
+    private var asked: Set<Icon> = []
     private static let queue = DispatchQueue(label: "icons", qos: .userInitiated)
 
     private nonisolated static func draw(_ image: NSImage, _ size: CGSize, tint: NSColor?) -> CGImage? {
@@ -191,6 +212,12 @@ struct Fonts {
         context.textPosition = CGPoint(x: fromRight ? x - line.width : x, y: base)
         CTLineDraw(line.line, context)
         return line.width
+    }
+
+    /// A line that was laid out before.
+    func line(_ line: TextLines.Line, _ font: TextFont, x: CGFloat, middle: CGFloat) {
+        context.textPosition = CGPoint(x: x, y: ((middle + look.lines.font(font).capHeight / 2) * 2).rounded() / 2)
+        CTLineDraw(line.line, context)
     }
 
     func image(_ image: CGImage, _ rect: CGRect) {
