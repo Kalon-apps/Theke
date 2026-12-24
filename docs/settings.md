@@ -26,6 +26,8 @@ How it looks.
 | Name | Usual value | It can be | What it does |
 | --- | --- | --- | --- |
 | `appearance` | `"auto"` | "auto" or "light" or "dark" | auto follows macOS |
+| `palette` | `"auto"` | "auto", "theke" or the name of a palette | auto: the colours of Kalon if it is there, or else Theke's own; or "ayu", "catppuccin", "dracula", "eldritch", "gruvbox", "kanagawa", "noctalia", "nord", "rose-pine", "tokyo-night"; or the name of a file in palettes beside config.toml, without .json |
+| `accent` | `""` | a colour such as "#8fb8a8" | another accent for any palette, also for folders and what is selected; empty means its own |
 | `font` | `""` | the name of a font | empty means the font of macOS |
 | `font_size` | `13` | a number from 9 to 24 | in points |
 | `mono_font` | `""` | the name of a font | for the preview of texts; empty means the one of macOS |

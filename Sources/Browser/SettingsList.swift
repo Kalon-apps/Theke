@@ -11,6 +11,7 @@ import BrowserCore
             case slider(Double)
             /// Text that can be typed, and how wide its box is.
             case field(String, hint: String, width: CGFloat)
+            case swatch(RGBA, isOn: Bool), palette(PalettePair, String, isOn: Bool)
             case add, reset, more(String, isOpen: Bool)
         }
         let kind: Kind
@@ -79,8 +80,12 @@ import BrowserCore
     private var partHeight: CGFloat { (fontSize + 15).rounded() }
     private func wide(_ text: String, _ font: TextFont) -> CGFloat { look.lines.line(text, .init(font: font, role: .text)).width.rounded(.up) }
 
-    private func width(_ kind: Part.Kind) -> CGFloat {
+    private func width(_ kind: Part.Kind, _ room: CGFloat) -> CGFloat {
         switch kind {
+        case .palette:
+            let columns = max(2, (room / 150).rounded(.down))
+            return ((room - (columns - 1) * SettingsList.gap * 1.5) / columns).rounded(.down)
+        case .swatch: return 24
         case .flag: return 38
         case .segment(let text, _): return wide(text, .normal) + 24
         case .choice(let text): return wide(text, .normal) + 42
@@ -94,20 +99,23 @@ import BrowserCore
         }
     }
 
+    private func height(_ kind: Part.Kind) -> CGFloat { if case .palette = kind { return 66 + fontSize + 14 }; return partHeight }
+
     /// Parts beside each other, in as many rows as they need.
     private func flow(_ parts: [Part], _ room: CGFloat) -> (rects: [CGRect], width: CGFloat, height: CGFloat) {
         var x: CGFloat = 0, y: CGFloat = 0, widest: CGFloat = 0, rects: [CGRect] = []
         for (i, part) in parts.enumerated() {
-            let w = min(room, width(part.kind))
-            var joins = false
+            let w = min(room, width(part.kind, room)), high = height(part.kind)
+            var joins = false, gap = SettingsList.gap
+            if case .palette = part.kind { gap *= 1.5 }
             if i > 0, case .segment = part.kind, case .segment = parts[i - 1].kind { joins = true }
-            if x > 0 { x += joins ? 0 : SettingsList.gap }
-            if x > 0, x + w > room { x = 0; y += partHeight + 6 }
-            rects.append(CGRect(x: x, y: y, width: w, height: partHeight))
+            if x > 0 { x += joins ? 0 : gap }
+            if x > 0, x + w > room { x = 0; y += high + 6 }
+            rects.append(CGRect(x: x, y: y, width: w, height: high))
             x += w
             widest = max(widest, x)
         }
-        return (rects, widest, parts.isEmpty ? 0 : y + partHeight)
+        return (rects, widest, rects.last?.maxY ?? 0)
     }
 
     private func place(_ line: Line, _ y: CGFloat) -> Placed {
@@ -118,9 +126,12 @@ import BrowserCore
         }
         let room = max(40, right - left - SettingsList.resetWidth), text = complaint?.line == line.id ? complaint!.text : line.help
         let titleStyle = TextLines.Style(font: .normal, role: .text), helpStyle = TextLines.Style(font: .small, role: .muted)
-        let flowed = flow(line.parts, room), titleWidth = line.title.isEmpty ? 0 : wide(line.title, .normal)
+        var flowed = flow(line.parts, room)
+        let titleWidth = line.title.isEmpty ? 0 : wide(line.title, .normal)
         // Beside the title if both fit, or else below it.
         let isBeside = line.parts.isEmpty || flowed.height == partHeight && flowed.width + 20 + min(titleWidth, room * 0.6) <= room
+        // Below the title nothing is in the way of the button that takes a change back.
+        if !isBeside { flowed = flow(line.parts, right - left) }
         let textWidth = max(40, isBeside && !line.parts.isEmpty ? room - flowed.width - 20 : room)
         let title = line.title.isEmpty ? [] : look.lines.wrapped(line.title, titleStyle, width: textWidth), help = text.isEmpty ? [] : look.lines.wrapped(text, helpStyle, width: textWidth)
         let textHeight = CGFloat(title.count) * step + CGFloat(help.count) * (step - 1)
@@ -169,7 +180,7 @@ import BrowserCore
         placed.flatMap { p in p.parts.enumerated().map { i, one in
             var isOn = false
             switch one.part.kind {
-            case .flag(let on), .segment(_, let on), .chip(_, let on): isOn = on
+            case .flag(let on), .segment(_, let on), .chip(_, let on), .swatch(_, let on), .palette(_, _, let on): isOn = on
             default: break
             }
             return Zone(rect: one.rect, name: one.part.name, isOn: isOn, tip: one.part.tip, action: { [weak self] in self?.press(p.line.id, i) })
@@ -270,16 +281,27 @@ import BrowserCore
 
     /// Goes to the next line that has something to press. false if there is none.
     @discardableResult func move(line step: Int) -> Bool {
+        if abs(step) == 1, moveInside(step) { return true }
         let lines = placed.filter { !$0.parts.isEmpty }
         guard !lines.isEmpty else { return false }
         let now = lines.firstIndex { $0.line.id == focus?.line }
-        let next = now.map { $0 + step } ?? (step > 0 ? 0 : lines.count - 1)
+        let next = now.map { $0 + step } ?? (step > 0 ? step - 1 : lines.count + step)
         guard now == nil || lines.indices.contains(next) || abs(step) > 1 else { return false }
         let line = lines[min(lines.count - 1, max(0, next))]
         // Where one comes to a choice, the part that is on is the one to begin from.
-        let isOn = line.parts.firstIndex { if case .segment(_, true) = $0.part.kind { return true }; return false }
+        let isOn = line.parts.firstIndex { switch $0.part.kind { case .segment(_, true), .palette(_, _, true): true; default: false } }
         focus = (line.line.id, isOn ?? 0)
         reveal(line.box)
+        return true
+    }
+    /// Parts that stand in several rows are gone through row by row. false if there is no other row that way.
+    private func moveInside(_ step: Int) -> Bool {
+        guard let focus, let (_, now) = find(focus.line, focus.part), let line = placed.first(where: { $0.line.id == focus.line }) else { return false }
+        let others = line.parts.prefix(line.line.parts.count).enumerated().filter { CGFloat(step) * ($1.rect.minY - now.minY) > 0 }
+        guard let row = others.map(\.element.rect.minY).min(by: { abs($0 - now.minY) < abs($1 - now.minY) }),
+              let next = others.filter({ $0.element.rect.minY == row }).min(by: { abs($0.element.rect.midX - now.midX) < abs($1.element.rect.midX - now.midX) }) else { return false }
+        self.focus = (focus.line, next.offset)
+        reveal(next.element.rect)
         return true
     }
     func move(part step: Int) {
@@ -349,6 +371,34 @@ import BrowserCore
         for rect in rows.values { p.fill(rect, .field, radius: small) }
     }
 
+    /// A small window in these colours, light at the left and dark at the right.
+    private func draw(_ pair: PalettePair, _ r: CGRect, isOn: Bool, isLit: Bool, _ p: Painter) {
+        p.context.saveGState()
+        // A little smaller than the frame, or else the colours shine through at its corners.
+        p.context.addPath(Painter.rounded(r.insetBy(dx: 0.5, dy: 0.5), look.radius))
+        p.context.clip()
+        for (palette, x) in [(pair.light, r.minX), (pair.dark, r.midX)] {
+            func fill(_ rect: CGRect, _ role: Palette.Role, _ radius: CGFloat = 0) {
+                p.context.setFillColor(palette[role].cgColor)
+                p.context.addPath(Painter.rounded(rect, radius))
+                p.context.fillPath()
+            }
+            let half = CGRect(x: x, y: r.minY, width: r.width / 2, height: r.height), left = x + 9
+            fill(half, .panel)
+            fill(CGRect(x: x, y: r.minY, width: half.width, height: 13), .window)
+            fill(CGRect(x: left, y: r.minY + 4.5, width: 16, height: 4), .accent, 2)
+            // Three rows with an icon and a name, one of them selected.
+            fill(CGRect(x: x + 5, y: r.minY + 30, width: half.width - 10, height: 13), .selection, 4)
+            for (i, name) in [Palette.Role.text, .on_selection, .muted].enumerated() {
+                let middle = r.minY + 23 + CGFloat(i) * 13.5
+                fill(CGRect(x: left, y: middle - 3.5, width: 8, height: 7), i == 2 ? .file : .folder, 2)
+                fill(CGRect(x: left + 13, y: middle - 1.5, width: (half.width - 32) * [0.8, 0.95, 0.6][i], height: 3), name, 1.5)
+            }
+        }
+        p.context.restoreGState()
+        p.frame(r, isOn ? .accent : isLit ? .muted : .line, radius: look.radius, width: isOn ? 2 : 1)
+    }
+
     private func draw(_ kind: Part.Kind, _ r: CGRect, isLit: Bool, isEdited: Bool, _ p: Painter) {
         func label(_ text: String, _ role: Palette.Role) { p.text(text, .normal, role, x: r.midX - min(wide(text, .normal), r.width - 12) / 2, middle: r.midY, width: r.width - 10) }
         switch kind {
@@ -386,6 +436,16 @@ import BrowserCore
                 if isLit { p.frame(r, .muted, radius: small) }
                 p.text(text.isEmpty ? hint : text, .normal, text.isEmpty ? .muted : .text, x: r.minX + 10, middle: r.midY, width: r.width - 18, cutMiddle: true)
             }
+        case .swatch(let color, let isOn):
+            let circle = CGRect(x: r.midX - 10, y: r.midY - 10, width: 20, height: 20)
+            p.context.setFillColor(color.cgColor)
+            p.context.addPath(Painter.rounded(circle, min(10, look.radius)))
+            p.context.fillPath()
+            p.frame(circle, .line, radius: min(10, look.radius), width: 1)
+            if isOn || isLit { p.frame(circle.insetBy(dx: -3, dy: -3), isOn ? .text : .muted, radius: min(13, look.radius * 1.3), width: 1.5) }
+        case .palette(let pair, let name, let isOn):
+            draw(pair, CGRect(x: r.minX, y: r.minY, width: r.width, height: 66), isOn: isOn, isLit: isLit, p)
+            p.text(name, isOn ? .strong : .normal, .text, x: r.minX + 2, middle: r.minY + 66 + (fontSize + 14) / 2, width: r.width - 4)
         case .add:
             if isLit { p.fill(r, .field, radius: small) }
             p.symbol("plus", isLit ? .text : .muted, at: CGPoint(x: r.midX, y: r.midY), size: 11, bold: true)

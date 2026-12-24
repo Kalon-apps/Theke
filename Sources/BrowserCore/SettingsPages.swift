@@ -61,9 +61,11 @@ public struct SettingsPage: Sendable {
     }
 
     private static var colours: SettingsPage {
-        SettingsPage(id: "colours", title: "Colours", symbol: "swatchpalette", about: "Light, dark, or like the Mac.", sections: [], groups: [
+        SettingsPage(id: "colours", title: "Colours", symbol: "swatchpalette", about: "One palette for light and dark, and your own accent.", sections: [], groups: [
             Group(title: "", items: [
-                item("look.appearance", "Light or dark", names: ["auto": "Like the Mac"], words: "theme appearance night mode"),
+                item("look.palette", "Palette", names: ["auto": "Like Kalon", Product.command: Product.name], words: "theme palette kalon wallpaper colours \(PalettePair.names.joined(separator: " "))"),
+                item("look.appearance", "Light or dark", names: ["auto": "By itself"], words: "theme appearance night mode"),
+                item("look.accent", "Accent", "Where you are, folders and what is selected.", names: ["": "Its own"], words: "highlight colour"),
             ]),
         ])
     }

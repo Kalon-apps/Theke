@@ -41,6 +41,11 @@ public struct SettingRow: Sendable {
              "for terminals that need a command, such as [\"/opt/homebrew/bin/kitty\", \"--directory\", \"{folder}\"]; wins over terminal"),
 
         choice("look", "appearance", \.appearance, "auto follows macOS"),
+        text("look", "palette", \.palette, accepts: "\"auto\", \"\(Product.command)\" or the name of a palette",
+             "auto: the colours of Kalon if it is there, or else \(Product.name)'s own; or \(PalettePair.names.map(quoted).joined(separator: ", ")); or the name of a file in palettes beside config.toml, without .json") {
+            !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("/")
+        },
+        text("look", "accent", \.accent, accepts: "a colour such as \"#8fb8a8\"", "another accent for any palette, also for folders and what is selected; empty means its own") { $0.isEmpty || RGBA(hex: $0) != nil },
         text("look", "font", \.font, accepts: "the name of a font", "empty means the font of macOS") { _ in true },
         number("look", "font_size", \.fontSize, 9...24, "in points"),
         text("look", "mono_font", \.monoFont, accepts: "the name of a font", "for the preview of texts; empty means the one of macOS") { _ in true },

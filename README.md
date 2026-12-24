@@ -113,8 +113,11 @@ All of them: [settings](docs/settings.md), [keys](docs/keys.md). `theke --check`
 
 ## Colours from Kalon
 
-Copy the two files in [`kalon`](kalon) to `~/.config/kalon/themes` and choose Theke among Kalon's themes. If you have an
-`apps.toml` there already, add the lines to it.
+If Kalon is there, its colours are worn by themselves, and they change with it. Settings, Colours has other palettes and an
+accent of your own; palettes made for Kalon or Noctalia can be put into `~/.config/theke/palettes`.
+
+To choose every colour that is taken from Kalon, copy the two files in [`kalon`](kalon) to `~/.config/kalon/themes` and
+choose Theke among Kalon's themes. If you have an `apps.toml` there already, add the lines to it.
 
 ## For developers
 

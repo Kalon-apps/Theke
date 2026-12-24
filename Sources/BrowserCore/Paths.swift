@@ -17,6 +17,7 @@ public struct Surroundings: Sendable {
 
     public var configFile: String { settingsFolder + "/config.toml" }
     public var colorsFile: String { settingsFolder + "/colors.toml" }
+    public var palettesFolder: String { settingsFolder + "/palettes" }
     public var pinsFile: String { settingsFolder + "/pins.txt" }
 }
 

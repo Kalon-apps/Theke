@@ -11,7 +11,10 @@ import BrowserCore
     private var isFileKnown = false
     /// With everything on top that was changed by hand.
     private(set) var settings = Settings()
-    private var colorsFile = ColorChoice()
+    private(set) var colorsFile = ColorChoice()
+    /// Only read while its colours are worn.
+    private(set) var kalon: Kalon?
+    private var palette = PalettePair.own
     private(set) var keyMap = KeyMap()
     private(set) var look: Look
     private(set) var pins = Pins()
@@ -167,22 +170,38 @@ import BrowserCore
         pins = Pins(text(surroundings.pinsFile) ?? "")
         settings = remembered.apply(to: file)
         keyMap = settings.keyMap
+        readPalette()
         look = makeLook()
     }
+
+    private func readPalette() {
+        if settings.palette == "auto" { kalon = readKalon() } else { kalon = nil }
+        switch settings.palette {
+        case "auto": palette = kalon?.palette ?? .own
+        case Product.command: palette = .own
+        case let name:
+            if let found = findPalette(name) { palette = found } else { palette = .own; warning = warning ?? "config.toml, there is no palette “\(name)”" }
+        }
+    }
+    func readKalon() -> Kalon? { do { return try Kalon.read(home: surroundings.home) } catch { return kalon } }
+    func findPalette(_ name: String) -> PalettePair? { PalettePair.named(name) ?? own.palette(name) }
+    var ownPalettes: [String] { own.palettes() }
 
     private func makeLook() -> Look {
         let isDark: Bool
         switch settings.appearance {
         case .light: isDark = false
         case .dark: isDark = true
-        case .auto: isDark = forcedDark ?? colorsFile.isDark ?? (NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        case .auto: isDark = colorsFile.isDark ?? kalon?.isDark ?? forcedDark ?? (NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
         }
-        return Look(settings, settings.colors.apply(to: colorsFile.apply(to: isDark ? .dark : .light, dark: isDark), dark: isDark))
+        var colors = colorsFile.apply(to: isDark ? palette.dark : palette.light, dark: isDark)
+        if let accent = RGBA(hex: settings.accent) { colors.wear(accent) }
+        return Look(settings, settings.colors.apply(to: colors, dark: isDark))
     }
 
     /// Reads the files again and shows what is different.
     func filesChanged() {
-        let before = (settings, look.palette, pins, warning, file.keys)
+        let before = (settings, look.palette, pins, warning, file.keys), watched = watched
         readFiles()
         if before.0 == settings, before.1 == look.palette, before.4 == file.keys {
             if before.2 != pins { windows.forEach { $0.updatePlaces() } }
@@ -192,6 +211,7 @@ import BrowserCore
             windows.forEach { $0.apply(before.0) }
         }
         settingsWindow?.show()
+        if watcher != nil, watched != self.watched { watchFiles() }
     }
 
     /// macOS went from light to dark or back.
@@ -204,15 +224,17 @@ import BrowserCore
         settingsWindow?.show()
     }
 
+    /// The files that say how everything looks.
+    private var watched: [String] {
+        [surroundings.configFile, surroundings.colorsFile, surroundings.pinsFile, surroundings.palettesFolder + "/x.json"] + (settings.palette == "auto" ? Kalon.files(home: surroundings.home, kalon) : [])
+    }
     func watchFiles() {
         // The folder may not be there yet, so the nearest one above it that exists is watched, too.
         var folder = surroundings.settingsFolder
         if AskDisk.what(folder) == .nothing { folder = AskDisk.nearestFolder(above: folder) }
         var folders = [folder]
         // Settings are often links into another folder; a change there counts as well.
-        for path in [surroundings.configFile, surroundings.colorsFile, surroundings.pinsFile] {
-            if let real = AskDisk.realPath(path) { folders.append(Paths.parent(real) ?? "/") }
-        }
+        for path in watched { folders += [Paths.parent(path)!] + (AskDisk.realPath(path).flatMap(Paths.parent).map { [$0] } ?? []) }
         let isComplete = folder == surroundings.settingsFolder
         watcher = FolderWatcher(Array(Set(folders)), latency: 0.1) { [weak self] in
             MainActor.assumeIsolated {

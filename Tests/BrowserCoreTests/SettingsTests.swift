@@ -45,6 +45,8 @@ import Testing
             let usual = row.write(Settings())
             let other: String
             switch usual {
+            case _ where row.name == "palette": other = "\"nord\""
+            case _ where row.name == "accent": other = "\"#123456\""
             case "true": other = "false"
             case "false": other = "true"
             case _ where Double(usual) != nil: other = String(Int(Double(usual)! + 1))

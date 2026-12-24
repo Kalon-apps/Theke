@@ -24,6 +24,10 @@ public struct Settings: Equatable, Sendable {
     public var terminalCommand: [String] = []
 
     public var appearance = Appearance.auto
+    /// "auto", "theke", or the name of a palette.
+    public var palette = "auto"
+    /// Empty, or a colour such as "#8fb8a8".
+    public var accent = ""
     public var font = ""
     public var fontSize = 13.0
     public var monoFont = ""
