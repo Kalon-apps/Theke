@@ -38,6 +38,13 @@ import Testing
         #expect(s.folder == "/Documents/photos.zip/holiday")
         #expect(!s.has("Documents/holiday") && s.outside.notes.isEmpty)
     }
+    @Test func aDoubleClickLooksInsideToo() async {
+        for (config, tabs) in [("", 1), ("[general]\ndouble_click = \"tab\"\n", 2)] {
+            let s = await Stage(home(), config: config, at: "Documents", vim: false)
+            s.window.rows(s.window.list, opened: s.rows.firstIndex(of: "photos.zip")!); await s.settle()
+            #expect(s.window.panes.count == tabs && s.window.panes.contains { $0.folder.hasSuffix("/Documents/photos.zip") } && s.outside.notes.isEmpty, "\(s.outside.notes)")
+        }
+    }
     @Test func itWorksWhileChangingIsOff() async {
         let s = await Stage(home(), at: "Documents", vim: false)
         s.window.go(s.home.path + "/Documents", item: "photos.zip"); await s.settle()
