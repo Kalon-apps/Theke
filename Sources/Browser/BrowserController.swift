@@ -734,6 +734,7 @@ import FileWorker
     private func filesKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool {
         unsay()
         if let jumped, DispatchTime.now() < jumped.until, chords.contains(KeyChord("space")!) { jump(" "); return true }
+        if let own = app.ownCommands.first(where: { $0.key.map(chords.contains) == true }) { run(own); return true }
         switch reader.press(chords, app.keyMap) {
         case .command(let command):
             showStatus()
@@ -992,7 +993,7 @@ import FileWorker
 
     private func showKeys() {
         closeOverlays()
-        let view = KeysView(look, app.keyMap)
+        let view = KeysView(look, app.keyMap, app.ownCommands)
         view.onClose = { [weak self] in self?.closeOverlays() }
         root.addSubview(view)
         keysView = view

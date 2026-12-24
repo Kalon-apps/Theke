@@ -16,6 +16,8 @@ enum Check {
         }
         let config = check(surroundings.configFile) { _ = try Settings.parse($0) }
         let colors = check(surroundings.colorsFile) { _ = try ColorChoice.parse($0) }
-        return config && colors
+        let keys = (try? Settings.parse(String(decoding: FileManager.default.contents(atPath: surroundings.configFile) ?? Data(), as: UTF8.self)))?.keyMap
+        let commands = check(surroundings.commandsFile) { _ = try OwnCommand.parse($0, home: surroundings.home, taken: keys ?? KeyMap()) }
+        return config && colors && commands
     }
 }

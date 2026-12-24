@@ -150,8 +150,15 @@ extension BrowserController {
         items += [nil] + app.whyOff + all(.trash, .delete_for_good, nil) + looking + all(one == nil ? .rename_many : .rename, .duplicate, .make_alias) + (one == nil ? all(.folder_with_selection) : [])
         items += all(nil, .compress, .compress_as) + (areArchives ? all(.extract, .extract_to) : [])
         items += [nil, line(.cut_files, "Cut"), line(.copy_files), line(.paste), line(.copy_path, one == nil ? "Copy the paths" : nil)] + all(nil, .edit_tags, .share)
-        let more = [line(.copy_name, one == nil ? "Copy the names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other)
+        let more = [line(.copy_name, one == nil ? "Copy the names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other) + ownLines(for: paths)
         return .make("", items + [nil, NSMenu.line("More", .make("", more))])
+    }
+
+    /// The user's own commands, for the items the menu was opened for.
+    private func ownLines(for paths: [String]) -> [NSMenuItem?] {
+        [nil] + app.ownCommands.map { c in MenuLine(c.name) { [weak self] in
+            if paths.isEmpty { self?.run(c) } else { self?.ifStillChosen(paths) { self?.run(c) } }
+        } }
     }
 
     /// For the folder itself.
@@ -160,7 +167,8 @@ extension BrowserController {
         let changes = isInTrash ? all(.empty_trash) : all(.new_folder, .new_file, .paste, .move_here)
         return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + (app.hasOwnView(pane.folder) ? all(.forget_view) : []) + all(.toggle_hidden, .folder_sizes, nil) + [
             MenuLine(.open_terminal, app), MenuLine("Copy the path of this folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
-            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } }] + all(nil, .select_all, .refresh))
+            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } }] + all(nil, .select_all, .refresh)
+            + (app.ownCommands.isEmpty ? [] : [NSMenu.line("More", .make("", ownLines(for: [])))]))
     }
 
     /// The programs that can open the selected files, the usual one first.

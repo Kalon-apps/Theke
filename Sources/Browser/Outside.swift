@@ -41,6 +41,12 @@ import UniformTypeIdentifiers
     func pastedFiles() -> [String] { clipboard }
     /// A picture or a text on the clipboard.
     var content: Clip?
+    /// What was asked to be started. Nothing is, in tests.
+    private(set) var started: [(program: String, arguments: [String], folder: String)] = []
+    func run(_ program: String, _ arguments: [String], in folder: String, done: @escaping @MainActor @Sendable (String?) -> Void) {
+        started.append((program, arguments, folder))
+        done(nil)
+    }
     func pastedContent() -> Clip? { content }
     /// Asked for with every move of the pointer while something is dragged, so the last answer is kept.
     func files(on board: NSPasteboard) -> [String] {
@@ -71,6 +77,9 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
     override var isDragging: Bool { NSEvent.pressedMouseButtons != 0 }
     override func pastedFiles() -> [String] { files(on: .general) }
     override func pastedContent() -> Clip? { Clip(.general) }
+    override func run(_ program: String, _ arguments: [String], in folder: String, done: @escaping @MainActor @Sendable (String?) -> Void) {
+        Running.start(program, arguments, in: folder, done: done)
+    }
     override func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) {
         // More pictures than fit on the screen would only cost time.
         let items = paths.enumerated().map { i, path in

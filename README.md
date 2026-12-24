@@ -18,6 +18,15 @@ window, every key and colour yours, nothing in the way.
 - **Vim keys** for those who want them: `keys = "vim"` in the settings.
 - **Settings in a calm window**, and all of them in one text file that is read again as you save it. A mistake changes nothing, and the program says in
   which line it is.
+- **Commands of your own** in `~/.config/theke/commands.toml`, in the list of commands, the menu under “More” and on keys. A program is started
+  directly, without a shell, so no name of a file can turn into a command:
+
+  ```toml
+  [shrink]
+  name = "Make smaller"
+  run = ["~/bin/shrink", "--into", "{folder}", "{files}"]   # or "{file}" for exactly one
+  key = "cmd+shift+y"                                       # if you like
+  ```
 - **Colours** of its own for light and dark, or the colours of your wallpaper through Kalon.
 
 As it comes, it can only show files, and drag or copy them to other programs.

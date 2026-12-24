@@ -16,6 +16,8 @@ import BrowserCore
     private(set) var kalon: Kalon?
     private var palette = PalettePair.own
     private(set) var keyMap = KeyMap()
+    /// From commands.toml; with a mistake in it, what it said before.
+    private(set) var ownCommands: [OwnCommand] = []
     private(set) var look: Look
     private(set) var pins = Pins()
     private(set) var disks: [Disk] = []
@@ -176,6 +178,9 @@ import BrowserCore
         keyMap = settings.keyMap
         readPalette()
         look = makeLook()
+        do { ownCommands = try OwnCommand.parse(text(surroundings.commandsFile) ?? "", home: surroundings.home, taken: keyMap) } catch {
+            warning = warning ?? "commands.toml, \(error)"
+        }
     }
 
     private func readPalette() {
@@ -230,7 +235,7 @@ import BrowserCore
 
     /// The files that say how everything looks.
     private var watched: [String] {
-        [surroundings.configFile, surroundings.colorsFile, surroundings.pinsFile, surroundings.palettesFolder + "/x.json"] + (settings.palette == "auto" ? Kalon.files(home: surroundings.home, kalon) : [])
+        [surroundings.configFile, surroundings.colorsFile, surroundings.pinsFile, surroundings.commandsFile, surroundings.palettesFolder + "/x.json"] + (settings.palette == "auto" ? Kalon.files(home: surroundings.home, kalon) : [])
     }
     func watchFiles() {
         // The folder may not be there yet, so the nearest one above it that exists is watched, too.
