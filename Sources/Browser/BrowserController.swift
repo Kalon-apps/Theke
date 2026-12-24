@@ -376,7 +376,10 @@ import FileWorker
             let next = changes.jobs.dropFirst().first { $0.window === self }
             content.left = (next.map { "Then: \($0.title)  ·  Now: " } ?? "") + job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
             content.progress = job.progress?.part ?? -1
-        } else if let said { content.left = said } else if let warning = app.warning {
+        } else if let said { content.left = said } else if let measuring = pane.measuring {
+            content.left = "Measuring the folders" + (measuring.bytes > 0 ? ", \(look.settings.wording.size(measuring.bytes)) so far" : "")
+            content.progress = -1
+        } else if let warning = app.warning {
             content.left = warning
             content.isWarning = true
         } else {
@@ -422,7 +425,7 @@ import FileWorker
         if shown.selectedCount > 1 {
             previewLoader.cancel()
             let size = shown.selectedSize
-            preview.preview = Preview(name: "\(Wording.grouped(shown.selectedCount)) selected", symbol: "square.on.square", facts: size > 0 ? [("Files", look.settings.wording.size(size))] : [])
+            preview.preview = Preview(name: "\(Wording.grouped(shown.selectedCount)) selected", symbol: "square.on.square", facts: size > 0 ? [("Size", look.settings.wording.size(size))] : [])
             return
         }
         guard let row = shown.cursor else { previewLoader.cancel(); preview.preview = nil; return }
@@ -993,7 +996,7 @@ import FileWorker
 
     /// One thing at a time, the nearest first.
     private func clear() {
-        if quickLook.isOpen { quickLook.close() } else if isInSidebar { leaveSidebar() } else if pane.moving == .range { pane.moving = .plain; showSelection() }
+        if quickLook.isOpen { quickLook.close() } else if pane.measuring != nil { run(.stop_change) } else if isInSidebar { leaveSidebar() } else if pane.moving == .range { pane.moving = .plain; showSelection() }
         else if pane.shown.selectedCount > 1 || pane.moving == .marks { pane.moving = .plain; pane.shown.setCursor(pane.shown.cursor); showSelection() }
         else if pane.finding != nil { pane.stopFinding(); top.stopEditing() }
         else if let c = pane.shown.cursor, !pane.shown.isSelected(c) { pane.shown.setCursor(c); showSelection() }

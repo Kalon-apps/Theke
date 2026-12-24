@@ -12,6 +12,7 @@ extension BrowserController {
             app.outside.share(pane.chosenPaths, at: pane.shown.cursor.map(view.rect) ?? view.visibleRect, in: view)
         case .show_info: showInfo()
         case .edit_tags: chosen().map { editTags(of: $0) }
+        case .folder_sizes: measureFolders()
         case .go_applications: go(app.outside.programFolders[0])
         case .connect_server: show(servers())
         case .eject:

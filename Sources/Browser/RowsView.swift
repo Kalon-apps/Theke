@@ -318,7 +318,7 @@ import BrowserCore
         let w = look.settings.wording
         switch column {
         case .kind: return model.kind(row).name
-        case .size: return entry.flags.contains(.folder) || entry.flags.contains(.linkToFolder) ? "–" : w.size(entry.size)
+        case .size: return model.size(row).map(w.size) ?? "–"
         case .changed: return w.date(entry.modified, now: now)
         case .created: return w.date(entry.created, now: now)
         case .added: return w.date(entry.added, now: now)

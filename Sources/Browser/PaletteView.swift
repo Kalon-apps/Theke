@@ -85,7 +85,8 @@ struct Choice {
     /// What begins with the text comes first.
     private func find(keepsPlace: Bool = false) {
         let text = field.stringValue, words = NameTest(words: text), start = NameTest(start: text), before = found.indices.contains(chosen) ? found[chosen].id : nil
-        func place(_ c: Choice) -> Int { c.isRare ? Int.max : !words.acceptsAll && ([c.title] + c.words).contains(where: start.accepts) ? Int.min : c.rank }
+        /// First what begins with the text, then what has it in its title, then what has it in another word.
+        func place(_ c: Choice) -> Int { c.isRare ? Int.max : !words.acceptsAll && ([c.title] + c.words).contains(where: start.accepts) ? Int.min : c.rank + (words.accepts(c.title) ? 0 : 1000) }
         found = all.filter { words.acceptsAll ? !$0.isRare : words.accepts(([$0.title] + $0.words).joined(separator: " ")) }
             .enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element) + (words.acceptsAll ? [] : offers(text.trimmingCharacters(in: .whitespaces)))
         (chosen, top) = keepsPlace ? (found.firstIndex { $0.id == before } ?? 0, top) : (0, 0)
