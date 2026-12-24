@@ -12,6 +12,11 @@ public struct Landing: Sendable {
         name = "theke-" + UUID().uuidString
         do { try hand.makeFolder(name, in: Folder(self.place), mode: 0o700) } catch { return nil }
     }
+    /// How many bytes have come so far.
+    public var size: Int {
+        let all = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: [.fileSizeKey])
+        return (all?.compactMap { try? ($0 as? URL)?.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? []).reduce(0, +)
+    }
     /// With what is in it. It is always the folder that was made here.
     public func takeAway() { if let parent = try? Folder(place) { try? hand.remove(name, in: parent, force: true) } }
 }

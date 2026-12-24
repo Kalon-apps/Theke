@@ -55,6 +55,21 @@ private final class Giver: NSObject, NSFilePromiseProviderDelegate {
         #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
         #expect(await s.until { s.has("Empty/one.txt") && s.status.contains("Not everything was handed over") }, "\(s.status)")
     }
+    /// One sees that it still waits, and is told when nothing comes. No half file stays, neither here nor on the way.
+    @Test func anOtherProgramThatNeverAnswers() async {
+        let s = await stage(), drag = promise(s, [("slow.bin", nil)])
+        (s.outside.isHandingOver, s.outside.handingOver) = (false, 0.6)
+        let hand = s.outside.handOver
+        s.outside.handOver = { folder in try! Data("half".utf8).write(to: URL(fileURLWithPath: folder + "/slow.bin")); return hand(folder) }
+        #expect(s.window.list.draggingUpdated(over(s, "Empty", drag)) == .copy && s.window.list.performDragOperation(over(s, "Empty", drag)))
+        #expect(s.status == "Waiting for a file from the other program…")
+        // As long as something comes, one goes on waiting.
+        let way = s.home.path + "/passing", folder = try! FileManager.default.contentsOfDirectory(atPath: way)[0]
+        for n in 1...4 { try? await Task.sleep(for: .milliseconds(500)); try? Data(String(repeating: "x", count: n * 100).utf8).write(to: URL(fileURLWithPath: way + "/" + folder + "/slow.bin")) }
+        #expect(s.status.hasPrefix("Waiting"))
+        #expect(await s.until { s.status.contains("did not hand anything over") }, "\(s.status)")
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: s.home.path + "/Empty")) == [] && (try? FileManager.default.contentsOfDirectory(atPath: s.home.path + "/passing")) == [])
+    }
     @Test func aTextAndAPictureBecomeFiles() async {
         let s = await stage(), drag = FakeDrag([])
         drag.board.clearContents(); drag.board.setString("some words", forType: .string)
@@ -63,7 +78,7 @@ private final class Giver: NSObject, NSFilePromiseProviderDelegate {
         // The address of a page is no text to keep.
         let link = FakeDrag([]); link.board.clearContents(); link.board.declareTypes([.URL, .string], owner: nil)
         link.board.setString("https://example.org", forType: .URL); link.board.setString("https://example.org", forType: .string)
-        _ = s.window.list.draggingUpdated(over(s, "Empty", link))
+        #expect(s.window.list.draggingUpdated(over(s, "Empty", link)) == [])
         #expect(!s.window.list.performDragOperation(over(s, "Empty", link)))
     }
     @Test func notWhereNothingMayChange() async {

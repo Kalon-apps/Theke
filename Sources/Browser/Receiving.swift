@@ -12,7 +12,9 @@ extension BrowserController {
         let paths = app.outside.files(on: info.draggingPasteboard)
         guard paths.isEmpty else { return drop(paths, on: folder, info.draggingSourceOperationMask) }
         guard look.settings.fileChanges, let folder, !isInArchive(folder), folder != app.surroundings.home + "/.Trash", info.draggingSourceOperationMask.contains(.copy),
-              info.draggingPasteboard.availableType(from: Self.taken) != nil else { return [] }
+              let board = Optional(info.draggingPasteboard), board.availableType(from: Self.taken) != nil else { return [] }
+        // A link that is dragged out of a browser is only its address.
+        if board.availableType(from: [.URL]) != nil, board.availableType(from: [.png, .tiff]) == nil, app.outside.promises(on: board).isEmpty { return [] }
         return .copy
     }
     func take(_ info: NSDraggingInfo, on folder: String) -> Bool {
@@ -21,21 +23,41 @@ extension BrowserController {
         guard offer(info, on: folder) != [] else { return false }
         let promises = app.outside.promises(on: board)
         if promises.isEmpty {
-            // A link that is dragged out of a browser is only its address.
-            guard board.availableType(from: [.URL]) == nil || board.availableType(from: [.png, .tiff]) != nil, let clip = Clip(board) else { return false }
+            guard let clip = Clip(board) else { say("What was dropped can't be kept as a file"); return false }
             spring.dropped()
             write(clip, in: folder)
             return true
         }
         guard let landing = Landing(in: app.outside.landingPlace) else { say("There is no place for passing files"); return false }
         spring.dropped()
-        say(promises.count == 1 ? "Waiting for the file…" : "Waiting for \(promises.count) files…")
+        awaited += promises.count
         Work.begin()
-        app.outside.receive(promises, into: landing.folder) { [weak self] files, isWhole in
+        // Whichever comes first: all of them, or a long time without an answer. What comes after that has no place to go.
+        var isOver = false
+        let end = { [weak self, weak app] (files: [String], isWhole: Bool) in
+            guard !isOver else { return }
+            isOver = true
             Work.end()
-            guard let self, !files.isEmpty else { landing.takeAway(); self?.say("The other program did not hand anything over"); return }
+            self?.awaited -= promises.count
+            guard let self, !self.isClosed, !files.isEmpty else {
+                landing.takeAway()
+                let window = self.flatMap { $0.isClosed ? nil : $0 } ?? app?.frontWindow
+                window?.say(files.isEmpty ? "The other program did not hand anything over" : "The window was closed before the files came; nothing was copied")
+                return
+            }
             start(.copy(files, to: folder), note: isWhole ? nil : "Not everything was handed over") { _ in landing.takeAway() }
         }
+        app.outside.receive(promises, into: landing.folder) { files, isWhole in end(files, isWhole) }
+        // A long film may take its time, but it grows.
+        var before = 0
+        func look(after time: Double) {
+            guard !isOver else { return }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + time) {
+                let now = landing.size
+                DispatchQueue.main.async { MainActor.assumeIsolated { if now == before { end([], false) } else { before = now; look(after: time) } } }
+            }
+        }
+        look(after: app.outside.handingOver)
         return true
     }
 }

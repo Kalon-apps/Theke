@@ -68,9 +68,13 @@ import UniformTypeIdentifiers
     /// Asks for the files, and tells when the last one is there. The other program writes them. macOS lets that happen only in a real drag, so tests write them here.
     func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) {
         let files = handOver(folder)
+        if !isHandingOver { return }
         DispatchQueue.main.async { MainActor.assumeIsolated { done(files, files.count == promises.count) } }
     }
+    /// How long the other program may write nothing at all before one is told so, in seconds.
+    var handingOver = 300.0
     var handOver: (_ folder: String) -> [String] = { _ in [] }
+    var isHandingOver = true
     private var known: (name: NSPasteboard.Name, change: Int, paths: [String])?
     func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) { notes.append("drag " + paths.joined(separator: " ")) }
     func quit() { notes.append("quit") }

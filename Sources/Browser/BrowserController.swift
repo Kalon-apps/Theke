@@ -68,6 +68,8 @@ import FileWorker
     /// What was asked about the items that are dragged, for pinning.
     var draggedFolders: (paths: [String], areAll: Bool)?
     var said: String?
+    /// Files that another program has promised and still writes.
+    var awaited = 0 { didSet { showStatus() } }
     private var saidTimer: Timer?
     var lastPath = ""
     /// The text came from letters typed among the files, not into a field that was asked for.
@@ -395,7 +397,10 @@ import FileWorker
             content.pause = job.isPaused
             content.pace = changes.pace(of: job) ?? ""
             content.waiting = changes.jobs.count - 1
-        } else if let said { content.left = said } else if let measuring = pane.measuring {
+        } else if let said { content.left = said } else if awaited > 0 {
+            content.left = "Waiting for \(awaited == 1 ? "a file" : "\(awaited) files") from the other program…"
+            content.progress = -1
+        } else if let measuring = pane.measuring {
             content.left = "Measuring the folders" + (measuring.bytes > 0 ? ", \(look.settings.wording.size(measuring.bytes)) so far" : "")
             content.progress = -1
         } else if let warning = app.warning {
