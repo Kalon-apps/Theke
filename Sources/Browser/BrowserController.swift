@@ -266,9 +266,10 @@ import FileWorker
 
     func showPane() {
         let pane = pane
+        app.forgetArchives()
         if pane.state == .ready {
             app.entered(pane.folder)
-            app.visited(pane.folder)
+            if pane.archive == nil { app.visited(pane.folder) }
         }
         showAround()
         showRows()
@@ -331,6 +332,8 @@ import FileWorker
             return .init(symbol: "lock", title: "This folder can't be opened", text: "Your user account or macOS doesn't allow it.", button: "Try again")
         case .failed(.missing) where pane.folder == Trash.inHome(app.surroundings.home): return .init(symbol: "trash", title: "The Trash is empty")
         case .failed(.missing), .failed(.notAFolder): return .init(symbol: "questionmark.folder", title: "This folder is not there", button: "Try again")
+        case .failed(.archive(let path, nil)): return .init(symbol: "lock", title: "“\(Paths.name(path))” is locked", text: "Even the names in it need the password.", button: "Extract")
+        case .failed(.archive(let path, let why?)): return .init(symbol: "exclamationmark.triangle", title: "“\(Paths.name(path))” can't be looked into", text: why.prefix(1).uppercased() + why.dropFirst(), button: "Try again")
         case .failed(let error):
             let reason = if case .other(let n) = error { String(cString: strerror(n)) } else { "" }
             return .init(symbol: "exclamationmark.triangle", title: "This folder can't be read", text: reason, button: "Try again")
@@ -356,7 +359,7 @@ import FileWorker
     private func leftOut(_ pane: Pane) -> String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
 
     func messageButton() {
-        if case .failed = pane.state { run(.refresh) } else if pane.finding != nil { beginFinding(.search) } else { run(.toggle_hidden) }
+        if case .failed(.archive(_, nil)) = pane.state { run(.extract) } else if case .failed = pane.state { run(.refresh) } else if pane.finding != nil { beginFinding(.search) } else { run(.toggle_hidden) }
     }
 
     /// The view that shows the rows of this tab.
@@ -432,7 +435,7 @@ import FileWorker
         guard let row = shown.cursor else { previewLoader.cancel(); preview.preview = nil; return }
         let kind = shown.kind(row), name = Paths.name(shown.name(row))
         let item = PreviewLoader.Item(path: pane.path(row), name: name, entry: shown.entry(row), kind: kind, ending: shown.listing.fileExtension(Int(shown.rows[row])),
-                                      mayLook: !shown.entry(row).flags.contains(.linkToFolder) && app.mayLook(into: pane.path(row)))
+                                      mayLook: !shown.entry(row).flags.contains(.linkToFolder) && app.mayLook(into: pane.path(row)), archive: pane.archive)
         previewLoader.load(item, side: look.settings.previewWidth - 40, look) { [weak self] in self?.preview.preview = $0 }
     }
 
@@ -460,10 +463,17 @@ import FileWorker
         }
     }
 
-    private func enter(_ row: Int, evenPackages: Bool = false) {
-        let shown = pane.shown, entry = shown.entry(row)
-        guard entry.opensAsFolder || evenPackages && entry.flags.contains(.package) else { return }
+    private func enter(_ row: Int, evenOthers: Bool = false) {
+        let entry = pane.shown.entry(row)
+        guard opensHere(pane.shown, row) || evenOthers && (entry.flags.contains(.package) || entry.isReadableFile) else { return }
+        // An archive in an archive has to come out first.
+        if pane.archive != nil, !entry.opensAsFolder { return sayTakeOut() }
         go(pane.path(row))
+    }
+    /// Folders, and archives as if they were folders.
+    private func opensHere(_ model: FolderModel, _ row: Int) -> Bool {
+        let entry = model.entry(row)
+        return entry.opensAsFolder || model.listing.archive == nil && Inside.opens(model.listing.fileExtension(Int(model.rows[row])), entry)
     }
 
     /// Folders open here, files with their program.
@@ -472,11 +482,11 @@ import FileWorker
         // Nothing is selected: first show where the cursor is, the next Return opens it.
         if shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
         let rows = shown.selectedRows
-        if rows.count == 1, shown.entry(rows[0]).opensAsFolder { enter(rows[0]); return }
+        if rows.count == 1, opensHere(shown, rows[0]) { enter(rows[0]); return }
         guard !isTooMuch(rows.count) else { return }
         for row in rows {
             let path = pane.path(row), entry = shown.entry(row)
-            if entry.opensAsFolder { openTab(path, inFront: false) } else { openFile(path, entry) }
+            if opensHere(shown, row) { openTab(path, inFront: false) } else { openFile(path, entry) }
         }
     }
     private func isTooMuch(_ count: Int) -> Bool {
@@ -484,6 +494,7 @@ import FileWorker
         return count > 30
     }
     private func openFile(_ path: String, _ entry: Entry, with program: URL? = nil) {
+        guard !isInArchive(path) else { return sayTakeOut() }
         let name = Paths.name(path), url = URL(fileURLWithPath: path, isDirectory: entry.opensAsFolder || entry.flags.contains(.package))
         if entry.flags.contains(.brokenLink) { return say("There is nothing where “\(name)” leads") }
         if entry.flags.contains(.special) { return say("“\(name)” is not a file that can be opened") }
@@ -844,6 +855,7 @@ import FileWorker
 
     func run(_ command: Command) {
         let pane = pane, shown = pane.shown
+        guard pane.archive == nil || isInSidebar || command.worksInArchive else { return sayTakeOut() }
         switch command {
         case .down: isInSidebar ? moveInSidebar(1) : moveLines(1)
         case .up: isInSidebar ? moveInSidebar(-1) : moveLines(-1)
@@ -861,7 +873,7 @@ import FileWorker
         case .enter_folder:
             if stepSideways(1) { return }
             if isInSidebar { openSidebarRow() } else if let row = shown.cursor { enter(row) }
-        case .look_inside: if let row = shown.cursor { enter(row, evenPackages: true) }
+        case .look_inside: if let row = shown.cursor { enter(row, evenOthers: true) }
         case .parent_folder:
             guard !isInSidebar, !stepSideways(-1) else { return }
             keepScroll()
@@ -1008,7 +1020,7 @@ import FileWorker
     /// The folder under the cursor, for "open in a new tab".
     private func folderHere() -> String? {
         if isInSidebar, let i = sidebar.cursor, sidebar.rows.indices.contains(i) { return sidebar.rows[i].isFolder ? sidebar.rows[i].place.path : nil }
-        guard let row = pane.shown.cursor, pane.shown.entry(row).opensAsFolder else { return nil }
+        guard let row = pane.shown.cursor, opensHere(pane.shown, row) else { return nil }
         return pane.path(row)
     }
 
@@ -1106,17 +1118,17 @@ import FileWorker
         leaveOtherAreas()
         if let folder = other(view) {
             let entry = view.model.entry(row), path = Paths.join(folder, view.model.name(row))
-            if entry.opensAsFolder { opensTab ? openTab(path) : go(path) } else { openFile(path, entry) }
+            if opensHere(view.model, row) { opensTab ? openTab(path) : go(path) } else { openFile(path, entry) }
             return
         }
         pane.shown.setCursor(row)
-        if opensTab, pane.shown.entry(row).opensAsFolder { moved(); return openTab(pane.path(row)) }
+        if opensTab, opensHere(pane.shown, row) { moved(); return openTab(pane.path(row)) }
         openChosen()
     }
     private var opensTab: Bool { look.settings.doubleClick == .tab }
     func rows(_ view: RowsView, middleClicked row: Int) {
         let path = other(view).map { Paths.join($0, view.model.name(row)) } ?? pane.path(row)
-        if view.model.entry(row).opensAsFolder { openTab(path) }
+        if opensHere(view.model, row) { openTab(path) }
     }
     func rows(_ view: RowsView, dragged over: IndexSet) {
         turn(to: view)
@@ -1162,5 +1174,6 @@ import FileWorker
         area.remove()
         otherArea?.remove()
         sidebar.leave()
+        app.forgetArchives()
     }
 }

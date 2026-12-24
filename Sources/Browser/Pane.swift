@@ -73,6 +73,8 @@ import Foundation
     }
 
     var folder: String { history.current.folder }
+    /// The archive this folder is in, if it is in one.
+    var archive: String? { if case .failed(.archive(let path, _)) = state { path } else { model.listing.archive } }
     var title: String { folder == home ? "Home" : folder == home + "/.Trash" ? "Trash" : Paths.name(folder) }
     /// What the views show: the folder, or the finds.
     var shown: FolderModel { found ?? model }
@@ -204,7 +206,7 @@ import Foundation
     // MARK: Staying up to date
 
     private func watch() {
-        watcher = FolderWatcher([folder]) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
+        watcher = FolderWatcher([archive.flatMap(Paths.parent) ?? folder]) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
     }
 
     /// A folder that changes all the time, or is slow to read, is not read all the time.
@@ -341,7 +343,7 @@ import Foundation
 
     /// `again` looks for the same once more: the finds stay until all is done, with cursor and selection.
     private func search(_ text: String, again: Bool = false) {
-        let stop = StopSign(), folder = folder, sort = model.sort, began = DispatchTime.now()
+        let stop = StopSign(), folder = folder, isInside = archive != nil, sort = model.sort, began = DispatchTime.now()
         searchStop = stop
         isSearching = true
         let results = again ? found! : FolderModel(sort: sort, showHidden: true)
@@ -371,7 +373,7 @@ import Foundation
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
             var shown = DispatchTime.now()
-            let result = TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
+            let result = isInside ? Inside.search(folder, NameTest(words: text), options) { !stop.isUp } : TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
                 guard !again, seconds(since: shown) > 0.12, result.found.count > 0 else { return }
                 shown = .now()
                 show(result, isLast: false)

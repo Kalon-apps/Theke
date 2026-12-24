@@ -285,7 +285,7 @@ extension BrowserController {
 
     /// Where something that is dropped would go, and what would happen to it.
     func drop(_ paths: [String], on folder: String?, _ offered: NSDragOperation) -> NSDragOperation {
-        guard look.settings.fileChanges, let folder, !paths.isEmpty, !paths.contains(where: { Paths.isInside(folder, $0) }) else { return [] }
+        guard look.settings.fileChanges, let folder, !isInArchive(folder), !paths.isEmpty, !paths.contains(where: { Paths.isInside(folder, $0) }) else { return [] }
         if folder == app.surroundings.home + "/.Trash" { return paths.contains(where: isInTrash) ? [] : offered.contains(.move) ? .move : offered.contains(.generic) ? .generic : [] }
         // With Option macOS offers only copying, with Command only moving.
         let isHere = paths.allSatisfy { Paths.parent($0) == folder }
@@ -332,6 +332,7 @@ extension BrowserController {
             rows = pane.shown.selectedRows
             paths = pane.chosenPaths
         } else { rows = [row]; paths = [Paths.join(columns.folder(of: view) ?? pane.folder, view.model.name(row))] }
+        guard !isInArchive(paths[0]) else { return sayTakeOut() }
         app.outside.drag(paths, view.pictures(rows), event, view)
     }
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {

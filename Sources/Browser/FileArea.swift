@@ -12,6 +12,8 @@ import BrowserCore
     private(set) var grid: GridView?
     /// Which folder this side shows; only with two sides.
     let name: SideName
+    /// Only while the files are in an archive.
+    private(set) var bar: ArchiveBar?
     private unowned let owner: BrowserController
     private let card: NSView
     /// The tab's side that is on show here.
@@ -98,9 +100,28 @@ import BrowserCore
             grid.spokenName = "Items in \(pane.title)"
         }
         message.content = said
+        fillBar(pane)
+    }
+
+    private func fillBar(_ pane: Pane) {
+        bar?.content = .init(name: Paths.name(pane.archive ?? ""), selected: pane.shown.selectedCount, key: owner.app.keyMap.keys(for: .extract).first?.map(\.symbols).joined(separator: " ") ?? "")
+    }
+    private func placeBar(_ pane: Pane, _ files: inout CGRect) {
+        // Where nothing can be seen there is nothing to choose either.
+        guard pane.archive != nil, pane.state == .ready else { bar?.removeFromSuperview(); bar = nil; return }
+        let bar = bar ?? ArchiveBar(owner.look)
+        if self.bar == nil {
+            bar.onExtract = { [weak self] all in self.map { $0.owner.turn(to: $0); $0.owner.takeOut(all: all) } }
+            card.addSubview(bar, positioned: .below, relativeTo: message)
+            self.bar = bar
+        }
+        fillBar(pane)
+        bar.frame = CGRect(x: files.minX, y: files.minY, width: files.width, height: ArchiveBar.height)
+        files = CGRect(x: files.minX, y: bar.frame.maxY, width: files.width, height: max(0, files.height - ArchiveBar.height))
     }
 
     func showSelection(_ pane: Pane, isActive: Bool) {
+        fillBar(pane)
         if pane.view == .columns { columns.show(pane, isActive: isActive) }
         for view in [list, grid].compactMap({ $0 }) {
             view.isActive = isActive
@@ -117,6 +138,7 @@ import BrowserCore
             name.frame = CGRect(x: files.minX, y: files.minY, width: files.width, height: SideName.height)
             files = CGRect(x: files.minX, y: name.frame.maxY, width: files.width, height: max(0, files.height - SideName.height))
         }
+        placeBar(pane, &files)
         let isList = pane.view == .list
         header.isHidden = !isList || message.content != nil && pane.shown.listing.count == 0 && pane.state != .ready
         list.scroll.isHidden = !isList
@@ -144,7 +166,7 @@ import BrowserCore
     func lookAtTagsAgain() { ([list, grid].compactMap { $0 } + columns.shownRows).forEach { $0.dots.lookAgain() } }
 
     func apply(_ look: Look) {
-        for view in [header, message, name] as [ZonedView] { view.look = look }
+        for view in [header, message, name, bar] as [ZonedView?] { view?.look = look }
         list.look = look
         grid?.look = look
         columns.apply(look)
@@ -155,7 +177,7 @@ import BrowserCore
         list.hidePictures()
         list.leave()
         columns.leave()
-        for view in [header, message, name] as [NSView] { view.removeFromSuperview() }
+        for view in [header, message, name, bar] as [NSView?] { view?.removeFromSuperview() }
     }
 }
 

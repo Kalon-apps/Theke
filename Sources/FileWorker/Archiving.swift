@@ -69,15 +69,7 @@ extension Worker {
     }
     /// What goes wrong in an archive, said in the words of this module.
     static func asTrouble(_ work: () throws -> Void) throws {
-        do { try work() } catch let trouble as ArchiveTrouble {
-            switch trouble {
-            case .noArchive: throw Trouble.noArchive
-            case .damaged: throw Trouble.damaged
-            case .unknownPacking: throw Trouble.unknownPacking
-            case .needsPassword: throw Trouble.password(isWrong: false)
-            case .wrongPassword: throw Trouble.password(isWrong: true)
-            }
-        } catch let error as SystemError { throw Trouble(error.number) }
+        do { try work() } catch let trouble as ArchiveTrouble { throw Trouble(trouble) } catch let error as SystemError { throw Trouble(error.number) }
     }
 
     // MARK: Something new
@@ -120,4 +112,16 @@ extension Worker {
         return [.made(goal.path, print: placing.print, twin: nil)]
     }
     private func isEmpty(_ box: Spot) throws -> Bool { try box.facts() == nil || Folder(box.name, in: box.folder).names().allSatisfy { $0 == ".DS_Store" || $0.hasPrefix("._") } }
+}
+
+extension Trouble {
+    public init(_ trouble: ArchiveTrouble) {
+        self = switch trouble {
+        case .noArchive: .noArchive
+        case .damaged: .damaged
+        case .unknownPacking: .unknownPacking
+        case .needsPassword: .password(isWrong: false)
+        case .wrongPassword: .password(isWrong: true)
+        }
+    }
 }
