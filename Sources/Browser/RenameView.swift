@@ -90,7 +90,7 @@ struct RenameItems: Sendable {
             var preview: RenameRule.Preview?
             if !stop.isUp {
                 let there = folder.of(renaming)
-                preview = rule.preview(renaming.items, others: there.others, ignoresCase: there.ignoresCase) { new, old in
+                preview = rule.preview(renaming.items, others: there.others, ignoresCase: there.ignoresCase, goOn: { !stop.isUp }) { new, old in
                     if new.hasPrefix("."), !old.hasPrefix(".") { return "it would be hidden" }
                     return Names.check(new, was: old)?.reason
                 }

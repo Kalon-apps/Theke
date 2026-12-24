@@ -9,7 +9,7 @@ extension BrowserController {
     /// Says why, if the switch in the settings is off.
     func mayChange() -> Bool {
         if look.settings.fileChanges { return true }
-        let title = Settings.whyOff, how = "The settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? "") switch it on already now, under Behaviour"
+        let title = Settings.whyOff, how = "The switch is in the settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? ""), under Behaviour"
         if status.fits(title + ". " + how) { say(title + ". " + how) } else { tell(title, how) }
         return false
     }
@@ -23,7 +23,13 @@ extension BrowserController {
     }
 
     private func trash(_ paths: [String]) {
-        guard look.settings.askBeforeTrash else { return start(.trash(paths)) }
+        guard look.settings.askBeforeTrash else {
+            // The key pressed twice.
+            guard changes.leaving != paths else { return }
+            let changes = changes
+            changes.leaving = paths
+            return start(.trash(paths)) { _ in changes.leaving = nil }
+        }
         ask(.init(title: "Move \(what(paths)) to the Trash?", lines: [], answers: [
             .init(title: "Move", key: "return") { [weak self] _ in self?.start(.trash(paths)) },
             .init(title: "Cancel", key: "escape") { _ in },
@@ -35,6 +41,7 @@ extension BrowserController {
         guard question == nil || command == .stop_change else { return }
         // A key that is held down must not go on through all files.
         guard !isKeyHeld else { return }
+        if [.paste, .move_here, .new_folder, .new_file].contains(command), look.settings.fileChanges, isInTrash(pane.folder + "/x") { return say("Nothing new is put into the Trash. Things get there with “Move to the Trash”") }
         switch command {
         case .cut_files:
             guard let paths = chosen() else { return }
@@ -150,7 +157,8 @@ extension BrowserController {
                              answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false)
         }
         if let problem = outcome.problems.first {
-            let what = problem.name.isEmpty ? problem.trouble.reason : "“\(problem.name)”: \(problem.trouble.reason)"
+            let reason = problem.trouble.reason
+            let what = problem.name.isEmpty ? reason.prefix(1).uppercased() + reason.dropFirst() : "“\(problem.name)”: \(problem.trouble.reason)"
             if [.restStays, .originalStays, .partDeleted].contains(problem.trouble), done.isEmpty { return report(outcome.title, what, since: began) }
             return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)") + (hint.isEmpty ? "" : ". " + hint), since: began)
         }
@@ -171,6 +179,10 @@ extension BrowserController {
             answer.action(view)
             self?.askNext()
         }
+        if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSTextField {
+            interrupted = (field, editor.selectedRange)
+            top.isInterrupted = true
+        }
         view.frame = root.bounds
         root.addSubview(view)
         question = view
@@ -181,7 +193,13 @@ extension BrowserController {
         question?.removeFromSuperview()
         question = nil
         window.makeFirstResponder(nil)
-        palette?.takeKeys()
+        top.isInterrupted = false
+        // The typing goes on where it was.
+        if let (field, selection) = interrupted, field.window === window {
+            field.takeKeys(look)
+            field.currentEditor()?.selectedRange = selection
+        } else { palette?.takeKeys() }
+        interrupted = nil
     }
     func askNext() {
         guard question == nil, renaming == nil, !waiting.isEmpty else { return }

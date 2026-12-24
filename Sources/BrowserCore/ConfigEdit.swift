@@ -8,8 +8,8 @@ public enum ConfigEdit {
     /// `name` in [section] becomes `value`, written as in the file. nil takes it out, so that the usual value counts again.
     /// Throws Mistakes if the text can't be read.
     public static func set(_ text: String, _ section: String, _ name: String, to value: String?) throws -> String {
-        let hasMark = text.hasPrefix("\u{FEFF}"), isWindows = text.contains("\r\n")
-        var chars = characters(text)
+        let hasMark = text.hasPrefix("\u{FEFF}"), original = Array(hasMark ? String(text.dropFirst()) : text), old = characters(text)
+        var chars = old
         let key = section + "." + name, before: (values: [String: TOMLValue], places: TOMLParser.Places)
         do { before = try TOMLParser.places(chars) } catch let error as TOMLError { throw Mistakes(error) }
 
@@ -59,8 +59,11 @@ public enum ConfigEdit {
         // Nothing but this one value may be different now.
         guard let after = try? TOMLParser.places(chars).values, let expected = changed(before.values, section.split(separator: ".").map(String.init) + [name], value), clean(after) == clean(expected)
         else { throw refusal }
-        let new = String(chars)
-        return (hasMark ? "\u{FEFF}" : "") + (isWindows ? new.replacingOccurrences(of: "\n", with: "\r\n") : new)
+        // All that is not touched keeps the ends of its lines, also where they are mixed. Each of them is one character.
+        let same = zip(old, chars).prefix { $0 == $1 }.count, rest = zip(old[same...].reversed(), chars[same...].reversed()).prefix { $0 == $1 }.count
+        let isWindows = original.first { $0.isNewline } == "\r\n"
+        let changed = chars[same..<(chars.count - rest)].map { $0 == "\n" && isWindows ? "\r\n" : $0 }
+        return (hasMark ? "\u{FEFF}" : "") + String(original[..<same] + changed + original[(old.count - rest)...])
     }
 
     /// The value as it is written there, for taking a change back; nil if it isn't.

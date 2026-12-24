@@ -9,7 +9,7 @@ extension BrowserController {
         if let archive = pane.archive { return takeOut(from: archive, all: pane.shown.selectedCount == 0, elsewhere: command == .extract_to) }
         guard let paths = chosen() else { return }
         switch command {
-        case .compress: start(.compress(paths, to: Paths.join(place(of: paths), archiveName(paths) + ".zip"), .zip))
+        case .compress: start(.compress(paths, to: Paths.join(place(of: paths), Names.join(archiveName(paths), ".zip")), .zip))
         case .compress_as: askHow(paths)
         case .extract: extract(paths, to: place(of: paths))
         case .extract_to: show(folders("Extract \(what(paths)) to…") { [weak self] in self?.extract(paths, to: $0) })
@@ -39,12 +39,12 @@ extension BrowserController {
         func goal(_ view: QuestionView) -> (name: String, kind: ArchiveKind) {
             let typed = view.typed.trimmingCharacters(in: .whitespaces), kind = ArchiveKind.allCases[view.way], ending = "." + kind.rawValue
             // The ending may be typed as well. The one of an archive that goes into another one doesn't count.
-            return (typed.isEmpty || typed != proposed && typed.lowercased().hasSuffix(ending) ? typed : typed + ending, kind)
+            return (typed.isEmpty || typed != proposed && typed.lowercased().hasSuffix(ending) ? typed : typed == proposed ? Names.join(typed, ending) : typed + ending, kind)
         }
         ask(.init(title: "Compress \(what(paths))", answers: [
             .init(title: "Compress", key: "return", check: { [weak self] view in
                 let name = goal(view).name
-                if let trouble = Names.check(name) { view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
+                if let trouble = Names.check(name, was: Paths.name(paths[0])) { view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
                 else if folder == self?.pane.folder, self?.pane.model.row(named: name) != nil { view.complaint = "There is already “\(name)” here" }
                 return view.complaint == nil
             }) { [weak self] view in if let view { self?.start(.compress(paths, to: Paths.join(folder, goal(view).name), goal(view).kind)) } },

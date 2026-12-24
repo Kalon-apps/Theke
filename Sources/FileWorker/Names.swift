@@ -17,10 +17,13 @@ public enum Names {
     static func next(_ name: String, isFolder: Bool, isCopy: Bool, _ n: Int) -> String {
         let (stem, ending) = split(name, isFolder: isFolder)
         let added = isCopy ? (n == 1 ? " copy" : " copy \(n)") : " \(n + 1)"
+        return join(stem, added + ending)
+    }
+    /// 255 is the most, counted as macOS does; whole letters are left out, never half of one.
+    public static func join(_ stem: String, _ ending: String) -> String {
         var short = stem
-        // 255 is the most, counted as macOS does; whole letters are left out, never half of one.
-        while short.utf16.count + added.utf16.count + ending.utf16.count > 255, !short.isEmpty { short.removeLast() }
-        return short + added + ending
+        while short.utf16.count + ending.utf16.count > 255, !short.isEmpty { short.removeLast() }
+        return short + ending
     }
     /// The ending is what follows the last dot, or the last two for ".tar.gz" and the like.
     public static func split(_ name: String, isFolder: Bool) -> (stem: String, ending: String) {

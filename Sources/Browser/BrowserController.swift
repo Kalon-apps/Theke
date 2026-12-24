@@ -48,6 +48,8 @@ import FileWorker
     /// The key that is being handled comes from macOS repeating it.
     private(set) var isKeyHeld = false
     var question: QuestionView?
+    /// The field that had the keys before a question came, and what was selected in it.
+    var interrupted: (field: NSTextField, selection: NSRange)?
     /// Questions that came while another one was open or a name was being typed.
     var waiting: [QuestionView.Content] = []
     /// Goes up with everything the user does here.

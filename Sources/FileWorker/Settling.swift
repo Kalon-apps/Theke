@@ -111,6 +111,13 @@ extension Worker {
     /// The original, if it waits to be removed, back to where it came from.
     private func comeBack(_ places: Places) throws { if let leaving = try places.leaving(), try leaving.facts() != nil { try show(leaving, at: places.source()) } }
 
+    /// On a disk without room for marks the system takes "._x" along when x is moved, and removes it with x. If it is a file of somebody's own, it goes back.
+    private func keepNeighbour(_ leaving: Spot, _ places: Places) throws {
+        let name = "._" + leaving.name
+        guard leaving.folder.facts(orNil: name) != nil, !leaving.folder.can(1, VOL_CAP_INT_EXTENDED_ATTR), !leaving.folder.isNotes(name) else { return }
+        try show(Spot(folder: leaving.folder, name: name), at: places.source().map { Spot(folder: $0.folder, name: name) })
+    }
+
     /// Compared with what the copy was like. The original waits in the hidden folder, or has come back already.
     private func isOriginalWhole(_ places: Places, _ print: UInt64?) throws -> Bool {
         for spot in [try places.leaving(), try places.source()] {
@@ -124,7 +131,7 @@ extension Worker {
         guard reached.isRemoving else { try comeBack(places); return [] }
         guard let leaving = try places.leaving() else { return [] }
         var removed = 0
-        do { if try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: places.plan.target.isEmpty ? nil : known(reached, places.plan.target)) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
+        do { if try leaving.facts() != nil { try keepNeighbour(leaving, places); try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: places.plan.target.isEmpty ? nil : known(reached, places.plan.target)) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
             if try leaving.facts() != nil {
                 // What can't be deleted, or was not when it was stopped, shows itself again.
                 try comeBack(places)
@@ -195,7 +202,7 @@ extension Worker {
                 do { try hand.compare(folder, name, Folder(above), other, course); return true } catch Trouble.stopped { throw Trouble.stopped } catch { return false }
             }
             // What the system itself has put beside a file on a disk without room for its marks is not among them.
-            guard let then = seen[path] else { return name.hasPrefix("._") && !folder.can(1, VOL_CAP_INT_EXTENDED_ATTR) }
+            guard let then = seen[path] else { return name.hasPrefix("._") && !folder.can(1, VOL_CAP_INT_EXTENDED_ATTR) && folder.isNotes(name) }
             return try folder.facts(name).map { $0.size == then.size && $0.modified == then.modified } ?? false
         }
     }
@@ -213,7 +220,7 @@ extension Worker {
             return [.partGone(from)]
         }
         var removed = 0
-        do { if let leaving, try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: known(reached, goal)) { removed += 1; try? course.add(1) } } } catch {
+        do { if let leaving, try leaving.facts() != nil { try keepNeighbour(leaving, places); try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: known(reached, goal)) { removed += 1; try? course.add(1) } } } catch {
             // Stopped while it was compared after a crash: the next start goes on.
             if error as? Trouble == .stopped { throw error }
             try comeBack(places)

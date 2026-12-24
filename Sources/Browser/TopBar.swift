@@ -21,6 +21,8 @@ import BrowserCore
     }
     var content = Content() { didSet { if content != oldValue { rebuild() } } }
     private(set) var editing: Field?
+    /// A question has the keys for a moment; the typing isn't over.
+    var isInterrupted = false
     private let field = NSTextField()
 
     var run: (Command) -> Void = { _ in }
@@ -268,7 +270,7 @@ import BrowserCore
     func controlTextDidEndEditing(_ note: Notification) {
         guard let editing, window?.firstResponder !== field.currentEditor() else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.editing == editing, self.field.currentEditor() == nil else { return }
+            guard let self, !self.isInterrupted, self.editing == editing, self.field.currentEditor() == nil else { return }
             self.onLeave(editing, self.field.stringValue, editing == .path || editing == .pattern ? .escape : .down)
         }
     }

@@ -39,17 +39,23 @@ public struct RenameRule: Equatable, Sendable {
         public init() {}
     }
 
-    /// `others` are the names in the folder that are not renamed. `check` says what is wrong with a new name.
-    public func preview(_ items: [Item], others: [String], ignoresCase: Bool, check: (_ new: String, _ old: String) -> String?) -> Preview {
+    /// `others` are the names in the folder that are not renamed. `check` says what is wrong with a new name. `goOn` is asked while a pattern is looked for.
+    public func preview(_ items: [Item], others: [String], ignoresCase: Bool, goOn: () -> Bool = { true }, check: (_ new: String, _ old: String) -> String?) -> Preview {
         var preview = Preview(), pattern: NSRegularExpression?
         if way == .replace, isPattern, !find.isEmpty {
             pattern = try? NSRegularExpression(pattern: find)
             if pattern == nil { preview.mistake = "This pattern is not complete" }
         }
+        // Some patterns would try for hours.
+        let end = DispatchTime.now() + 2
+        func isInTime() -> Bool { goOn() && DispatchTime.now() < end }
         preview.rows = items.enumerated().map { i, item in
             let whole = changesEnding || item.ending.isEmpty
             let part = whole ? item.name : String(item.name.dropLast(item.ending.count))
-            guard preview.mistake == nil, let new = changed(part, item, i, pattern) else { return Row(old: item.name, new: item.name, problem: way == .date && item.changed == 0 ? "its date is not known" : nil) }
+            var isLate = false
+            let new = preview.mistake == nil ? changed(part, item, i, pattern, isInTime, &isLate) : nil
+            if isLate { preview.mistake = "This pattern takes too long" }
+            guard let new else { return Row(old: item.name, new: item.name, problem: way == .date && item.changed == 0 ? "its date is not known" : nil) }
             return Row(old: item.name, new: whole ? new : new + item.ending)
         }
         func key(_ name: String) -> String { ignoresCase ? name.precomposedStringWithCanonicalMapping.lowercased() : name.precomposedStringWithCanonicalMapping }
@@ -66,13 +72,23 @@ public struct RenameRule: Equatable, Sendable {
     }
 
     /// The new form of the part that may change. Nil if it stays as it is.
-    private func changed(_ part: String, _ item: Item, _ index: Int, _ pattern: NSRegularExpression?) -> String? {
+    private func changed(_ part: String, _ item: Item, _ index: Int, _ pattern: NSRegularExpression?, _ isInTime: () -> Bool, _ isLate: inout Bool) -> String? {
         func placed(_ addition: String, to name: String) -> String { isBefore ? addition + " " + name : name + " " + addition }
         switch way {
         case .replace:
             guard !find.isEmpty else { return nil }
             guard let pattern else { return part.replacingOccurrences(of: find, with: with) }
-            return pattern.stringByReplacingMatches(in: part, range: NSRange(part.startIndex..., in: part), withTemplate: with)
+            var new = "", from = 0, gaveUp = false
+            let whole = part as NSString
+            pattern.enumerateMatches(in: part, options: .reportProgress, range: NSRange(location: 0, length: whole.length)) { match, flags, stop in
+                if let match {
+                    new += whole.substring(with: NSRange(location: from, length: match.range.location - from)) + pattern.replacementString(for: match, in: part, offset: 0, template: with)
+                    from = match.range.upperBound
+                }
+                if flags.contains(.internalError) || !isInTime() { gaveUp = true; stop.pointee = true }
+            }
+            isLate = gaveUp
+            return gaveUp ? nil : new + whole.substring(from: from)
         case .add: return added.isEmpty ? nil : isBefore ? added + part : part + added
         case .number:
             var number = String(start + index)

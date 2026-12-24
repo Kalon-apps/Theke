@@ -7,17 +7,22 @@ struct Mark: Codable, Equatable {
     let number: UInt64
     let seconds: Int
     let nanoseconds: Int
-    init(_ f: Facts) { (kind, number, seconds, nanoseconds) = (f.kind, f.number, f.created.tv_sec, f.created.tv_nsec) }
+    /// Not in the notes of older versions.
+    var wasEmpty: Bool?
+    init(_ f: Facts) { (kind, number, seconds, nanoseconds, wasEmpty) = (f.kind, f.number, f.created.tv_sec, f.created.tv_nsec, f.kind == .file && f.size == 0) }
+    static func == (a: Mark, b: Mark) -> Bool { a.kind == b.kind && a.number == b.number && a.seconds == b.seconds && a.nanoseconds == b.nanoseconds }
     /// Some disks (exFAT) give an empty file another number each time.
     func fits(_ f: Facts?) -> Bool {
         guard let f else { return false }
         let now = Mark(f)
-        return now == self || f.kind == .file && f.size == 0 && now.kind == kind && now.seconds == seconds && now.nanoseconds == nanoseconds
+        return now == self || wasEmpty != false && f.kind == .file && f.size == 0 && now.kind == kind && now.seconds == seconds && now.nanoseconds == nanoseconds
     }
 }
 
 /// One of many renamings that are done as a whole.
 struct Moved: Codable, Equatable { let from: String, to: String; let mark: Mark }
+/// A folder that is found again although it was renamed, or although its disk was away.
+struct Place: Codable, Equatable { let path: String, number: UInt64, disk: String }
 
 /// What was done with one item, told so that it can be turned around.
 enum Step: Codable, Equatable {
@@ -80,7 +85,7 @@ enum Line: Codable {
     case removing
     case done([Step])
     /// These renamings are about to be made, in this order. `done` follows when all of them are.
-    case renaming([Moved])
+    case renaming([Moved], in: [Place])
     /// Undo and redo: the item with this number is being turned around, by all steps up to `turned`; or it was turned back.
     case turning(Int)
     case turned
@@ -238,7 +243,7 @@ final class Journal {
     /// Whether an item in it was begun and not brought to an end.
     func isOpen(_ number: Int) -> Bool {
         var open = false
-        for line in lines(number) { switch line { case .begin: if open { return true }; open = true; case .done: open = false; default: break } }
+        for line in lines(number) { switch line { case .begin: if open { return true }; open = true; case .renaming: open = true; case .done: open = false; default: break } }
         return open
     }
     func forget(_ number: Int) { end(); unlink(path(number)); known[number] = nil; load() }

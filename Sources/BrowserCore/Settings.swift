@@ -85,7 +85,7 @@ public struct Settings: Equatable, Sendable {
     public var fileChanges = false
     public var askBeforeTrash = false
     /// For those commands, where they are shown.
-    public static let whyOff = "Changing files waits for its safety check"
+    public static let whyOff = "Changing files is new, and switched off until you want it"
     public func isOff(_ command: Command) -> Bool { command.changesFiles && !fileChanges }
     public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
     public var diskImages = DiskImages.folded

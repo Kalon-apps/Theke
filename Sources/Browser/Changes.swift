@@ -18,6 +18,8 @@ import FileWorker
     private let queue = DispatchQueue(label: "files.change", qos: .userInitiated)
     /// What is being pasted from a cut, until it is there.
     var arriving: [String]?
+    /// What is on its way to the Trash.
+    var leaving: [String]?
     /// The first one is being done.
     private(set) var jobs: [Job] = []
     /// What was cut, and the state of the clipboard at that time. Pasting moves it.

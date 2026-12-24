@@ -33,60 +33,107 @@ extension Worker {
     func renameAll(_ moves: [Moved]) throws -> [String] {
         hand.onHolding = { [journal] in try journal.add(.holding($0, from: $1)) }
         defer { hand.onHolding = nil }
-        try journal.add(.renaming(moves))
-        course.total += Int64(moves.count)
-        var folders: [String: Folder] = [:], done = 0
-        do {
-            for move in moves {
-                course.name = Worker.name(move.from)
-                try course.add(1)
-                try shift(move.from, move.to, &folders)
-                done += 1
-            }
-        } catch let trouble as Trouble {
-            for move in moves.prefix(done).reversed() { try? shift(move.to, move.from, &folders) }
-            try journal.add(.done([]))
-            if trouble == .stopped { throw trouble }
-            // Named as the user knows it.
-            let failed = moves[done], original = moves.prefix(done).first { $0.to == failed.from }?.from ?? failed.from
-            throw Refusal(name: Worker.name(original), trouble: trouble)
-        }
-        try journal.add(.done([.renamed(moves)]))
-        let targets = Set(moves.map(\.from))
-        return moves.map(\.to).filter { !targets.contains($0) || !Worker.name($0).hasPrefix(mark) }
-    }
-    private func shift(_ from: String, _ to: String, _ folders: inout [String: Folder]) throws {
-        let (parent, name) = Worker.split(from), (targetParent, new) = Worker.split(to)
+        var folders: [String: Folder] = [:]
         func folder(_ path: String) throws -> Folder {
             if let known = folders[path] { return known }
             let folder = try Folder(path)
             folders[path] = folder
             return folder
         }
-        try hand.relocate(folder(parent), name, to: folder(targetParent), new)
+        // One that is renamed here as well is not there yet under that path.
+        let places = Set(moves.flatMap { [Worker.split($0.from).folder, Worker.split($0.to).folder] }).compactMap { path in (try? Folder(path)).map { Place(path: path, number: $0.number, disk: $0.volume) } }
+        try journal.add(.renaming(moves, in: places))
+        course.total += Int64(moves.count)
+        var done = 0
+        do {
+            for move in moves {
+                course.name = Worker.name(move.from)
+                try course.add(1)
+                let (from, name) = Worker.split(move.from), (to, new) = Worker.split(move.to)
+                try hand.relocate(folder(from), name, to: folder(to), new)
+                done += 1
+            }
+        } catch let trouble as Trouble {
+            // Named as the user knows it.
+            let failed = moves[done], original = moves.prefix(done).first { $0.to == failed.from }?.from ?? failed.from
+            let isGone = folders.values.contains { $0.facts == nil }
+            // If some can't go back now, the note stays open and the next start tries again.
+            guard (try? takeBack(moves, places, notes: (0..<done).map { (moves[$0].to, moves[$0].from) })) != nil else { throw Refusal(name: Worker.name(original), trouble: isGone ? .diskGone : trouble) }
+            try journal.add(.done([]))
+            if trouble == .stopped { throw trouble }
+            throw Refusal(name: Worker.name(original), trouble: trouble)
+        }
+        try journal.add(.done([.renamed(moves)]))
+        let targets = Set(moves.map(\.from))
+        return moves.map(\.to).filter { !targets.contains($0) || !Worker.name($0).hasPrefix(mark) }
     }
 
-    /// After a crash: renamings that were not all made are taken back, the last first. Which were made is told by what
-    /// stands under the new name.
+    /// After a crash, or when the disk is there again: renamings that were not all made are taken back.
     func takeBackRenaming(_ lines: [Line]) throws {
-        guard let start = lines.lastIndex(where: { if case .renaming = $0 { return true }; return false }), case .renaming(let moves) = lines[start],
+        guard let start = lines.lastIndex(where: { if case .renaming = $0 { return true }; return false }), case .renaming(let moves, let places) = lines[start],
               !lines[start...].contains(where: { if case .done = $0 { return true }; return false }) else { return }
-        // Empty items that held a name on a disk that needs that.
-        for case .holding(let path, let from) in lines[start...] {
-            let (a, holder) = Worker.split(path), (b, name) = Worker.split(from)
-            if let held = try? Folder(a), (try? Folder(b))?.facts(orNil: name) != nil { try hand.removeHolder(holder, in: held) }
+        let holdings = lines[start...].compactMap { line -> (path: String, from: String)? in if case .holding(let path, let from) = line { return (path, from) }; return nil }
+        hand.onHolding = { [journal] in try journal.add(.holding($0, from: $1)) }
+        defer { hand.onHolding = nil }
+        try takeBack(moves, places, notes: holdings.isEmpty ? nil : holdings, isLastSure: false)
+        try journal.add(.done([]))
+    }
+
+    /// The last one first. All that can go back do, also if one can't.
+    /// `notes`: the renamings that were begun, one way or the other. Only the last one may not have been made, and then an empty item may
+    /// still hold its name. Disks that need that can't tell two empty files from each other. Without notes, what stands under the names tells
+    /// which were made.
+    private func takeBack(_ moves: [Moved], _ places: [Place], notes: [(path: String, from: String)]?, isLastSure: Bool = true) throws {
+        var open: [String: Folder?] = [:]
+        /// Each name leads to one renaming, from it and to it.
+        let to = Dictionary(moves.enumerated().map { ($1.to, $0) }) { $1 }, from = Dictionary(moves.enumerated().map { ($1.from, $0) }) { $1 }
+        /// A folder that is renamed here as well is known by its number.
+        func place(_ path: String) -> Place? {
+            if let known = places.first(where: { $0.path == path }) { return known }
+            guard path.count > 1, let i = to[path] ?? from[path], let above = place(Worker.split(path).folder) else { return nil }
+            return Place(path: path, number: moves[i].mark.number, disk: above.disk)
         }
-        var folders: [String: Folder] = [:]
-        for move in moves.reversed() {
-            let (parent, name) = Worker.split(move.to)
-            guard let there = try? Folder(parent), move.mark.fits(there.facts(orNil: name)) else { continue }
-            do { try shift(move.to, move.from, &folders) } catch Trouble.taken {
-                // Something new has the old name. It must not stay under a hidden one.
-                let (old, wanted) = Worker.split(move.from)
-                try shift(move.to, Worker.join(old, try Names.spare(wanted, in: Folder(old))), &folders)
+        func spot(_ path: String) throws -> Spot? {
+            let (parent, name) = Worker.split(path)
+            if let known = open[parent] { return known.map { Spot(folder: $0, name: name) } }
+            let folder = try place(parent).flatMap { try find($0.path, $0.number, $0.disk) }
+            open[parent] = folder
+            return folder.map { Spot(folder: $0, name: name) }
+        }
+        func stands(_ path: String, _ mark: Mark) throws -> Bool { mark.fits(try spot(path)?.facts()) }
+        /// By their new names.
+        var made: Set<String>?
+        if let notes {
+            made = []
+            for (i, note) in notes.enumerated() {
+                let isForth = to[note.path].map { moves[$0].from == note.from } == true
+                if !isLastSure, i == notes.count - 1, let mark = (from[note.from] ?? to[note.from]).map({ moves[$0].mark }), try stands(note.from, mark) {
+                    if let held = try spot(note.path) { try hand.removeHolder(held.name, in: held.folder) }
+                } else if isForth { made!.insert(note.path) } else { made!.remove(note.from) }
             }
         }
-        try journal.add(.done([]))
+        func isMade(_ move: Moved) throws -> Bool {
+            if let made { return made.contains(move.to) }
+            // It may be at its place still, or have come back there.
+            for path in [move.from] + (to[move.from].map { [moves[$0].from] } ?? []) {
+                guard let old = try spot(path), let here = try old.facts(), move.mark.fits(here) else { continue }
+                // Where only the spelling differs, both names lead to one item.
+                let new = Worker.name(move.to), isRespelled = Worker.split(path).folder == Worker.split(move.to).folder && !old.name.utf8.elementsEqual(new.utf8) && old.folder.stored(old.name).utf8.elementsEqual(new.utf8)
+                if !isRespelled { return false }
+            }
+            return true
+        }
+        var late: Error?
+        for move in moves.reversed() {
+            do {
+                guard let new = try spot(move.to), let old = try spot(move.from), let there = try new.facts(), move.mark.fits(there), try isMade(move) else { continue }
+                do { try hand.relocate(new.folder, new.name, to: old.folder, old.name) } catch Trouble.taken {
+                    // Something new has the old name. It must not stay under a hidden one.
+                    try hand.relocate(new.folder, new.name, to: old.folder, try Names.spare(old.name, in: old.folder))
+                }
+            } catch { late = late ?? error }
+        }
+        if let late { throw late }
     }
 
     private typealias Renamed = (folder: Folder, name: String, new: String, mark: Mark)
@@ -270,7 +317,13 @@ extension Worker {
         }
         for (parent, names) in folders where Trash.holds(parent, home: home) {
             let notes = Trash.notes(in: parent)
-            for name in names where found[Worker.join(parent, name)] == nil { found[Worker.join(parent, name)] = notes[name] }
+            for name in names where found[Worker.join(parent, name)] == nil {
+                // What was replaced went to the Trash out of a hidden folder beside its place.
+                found[Worker.join(parent, name)] = notes[name].map { place in
+                    let (folder, old) = Worker.split(place), (above, last) = Worker.split(folder)
+                    return last.hasPrefix(mark) ? Worker.join(above, old) : place
+                }
+            }
         }
         return found
     }

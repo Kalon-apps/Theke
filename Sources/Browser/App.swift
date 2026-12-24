@@ -346,7 +346,7 @@ import BrowserCore
     /// false if it couldn't be written.
     func changePins(_ change: (inout Pins) -> Void) -> Bool {
         // The file may have been changed by hand a moment ago. If it is there but can't be read, it must not be replaced.
-        let now = text(surroundings.pinsFile)
+        let now = FileManager.default.contents(atPath: surroundings.pinsFile).flatMap { String(data: $0, encoding: .utf8) }
         guard now != nil || !FileManager.default.fileExists(atPath: surroundings.pinsFile) else { return false }
         var new = Pins(now ?? "")
         change(&new)

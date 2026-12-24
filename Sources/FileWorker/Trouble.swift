@@ -91,7 +91,7 @@ public enum Trouble: Error, Equatable, Sendable {
         case .changedMeanwhile: return "it was changed while it was being copied"
         case .changedSince: return "it has changed since"
         case .differs: return "the copy is not the same as the original, which stays where it is"
-        case .originalStays: return "it was copied, but the original has been changed meanwhile and stays too"
+        case .originalStays: return "it was copied, but the original was changed meanwhile or may not be taken away, so it stays too"
         case .gone: return "what was deleted for good can't come back"
         case .losesMarks: return "the other disk can't keep its tags or other marks; copy it instead"
         case .special(let name): return "“\(name)” is no file that can be copied"

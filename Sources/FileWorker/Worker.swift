@@ -205,7 +205,7 @@ public final class Worker: @unchecked Sendable {
             try withLock {
                 let number = try journal.begin(note, makesRoom: makesRoom)
                 defer { journal.end() }
-                do { try work(&outcome) } catch Trouble.stopped { outcome.isStopped = true } catch let trouble as Trouble { outcome.problems.append(problem("", trouble)) }
+                do { try work(&outcome) } catch Trouble.stopped { outcome.isStopped = true } catch let trouble as Trouble { outcome.problems.append(problem("", trouble)) } catch let refusal as Refusal { outcome.problems.append(.init(name: refusal.name, trouble: refusal.trouble)) }
                 guard cleanWorkFolders(), !journal.isOpen(number) else { return }
                 if course.hasWritten { outcome.results.first.map { _ = sync_volume_np($0, SYNC_VOLUME_WAIT | SYNC_VOLUME_FULLSYNC) } }
                 try journal.add(.end)
@@ -233,7 +233,7 @@ public final class Worker: @unchecked Sendable {
                 outcome.count += 1
             } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble {
                 outcome.problems.append(problem(Worker.name(path), trouble))
-                if trouble == .full { return }
+                if trouble == .full { throw Trouble.stopped }
             }
         }
     }
@@ -355,7 +355,7 @@ public final class Worker: @unchecked Sendable {
                 if isSamePlace { goal = try Names.free(goal, in: target, isFolder: facts.kind == .folder, isCopy: true) } else {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
-                    let conflict = Conflict(source: path, target: target.path(goal), sourceFacts: facts, targetFacts: taken,
+                    let conflict = Conflict(source: path, target: target.path(target.stored(goal)), sourceFacts: facts, targetFacts: taken,
                                             canReplace: !isAbove && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
@@ -432,6 +432,8 @@ public final class Worker: @unchecked Sendable {
         defer { if !culprit.isEmpty { hand.culprit = culprit } }
         do { steps = try settle(plan, reached, isAfterCrash: false, late: &trouble) } catch { throw trouble ?? (error as? Trouble) ?? .other(EIO) }
         try journal.add(.done(steps))
+        // The copy is in its place already, whatever kept the original from going.
+        if plan.kind == .cross, trouble != nil, trouble != .restStays, !steps.isEmpty, !steps.contains(where: { if case .removed = $0 { return true }; return false }) { throw Trouble.originalStays }
         if let trouble { throw trouble }
         // Nothing is called done that can't be seen.
         guard !steps.isEmpty else { throw Trouble.changedMeanwhile }
@@ -479,6 +481,8 @@ public final class Worker: @unchecked Sendable {
         if isMove {
             // Everything that could keep the original from being taken away is looked at before the long copying.
             try lookBeforeRemoving(source, name, facts)
+            // A folder that can only be read says no here too, but its owner may move it.
+            if facts.kind == .file, access(source.path(name), _DELETE_OK) != 0 { throw Trouble.noPermission }
             leaving = try workFolder(in: source)
         }
         if isCareful { before = try hand.fingerprint(source, name) }

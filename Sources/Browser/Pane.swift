@@ -82,7 +82,6 @@ import Foundation
     func path(_ row: Int) -> String { Paths.join(folder, shown.relativePath(row)) }
     var cursorPath: String? { shown.cursor.map(path) }
     var selectedPaths: [String] { shown.selectedRows.map(path) }
-    /// The selected items, or else the one under the cursor.
     /// The selected rows, or the one with the cursor.
     var chosenPaths: [String] { shown.selectedRows.map(path) }
 

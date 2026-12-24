@@ -6,10 +6,10 @@ import Foundation
 extension Hand {
     // MARK: Files
 
-    /// Open for writing, and only for its owner until it is done.
-    func newFile(_ name: String, in folder: Folder) throws -> Int32 {
+    /// Open for writing, and only for its owner until it is done, unless it is hidden in a folder of ours anyway.
+    func newFile(_ name: String, in folder: Folder, mode: mode_t = 0o600) throws -> Int32 {
         try check(folder, name, "file")
-        let file = openat(folder.descriptor, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let file = openat(folder.descriptor, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
         guard file >= 0 else { throw Trouble(errno) }
         return file
     }

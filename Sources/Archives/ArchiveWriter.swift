@@ -8,13 +8,14 @@ public final class ArchiveWriter {
     private let entry: OpaquePointer
     private let write: (UnsafeRawBufferPointer) throws -> Void
     private var trouble: Error?
+    private let isZip: Bool
 
     /// `write` gets the bytes of the archive. A zip packs each file by itself; `packing` is for the other kind, tar, which is packed as a whole.
     public init(isZip: Bool, packing: Packing = .none, write: @escaping (UnsafeRawBufferPointer) throws -> Void) throws {
         guard let library = Library.shared else { throw ArchiveTrouble.unknownPacking }
         guard let archive = library.newWriter() else { throw SystemError(ENOMEM) }
         guard let entry = library.newEntry() else { _ = library.freeWriter(archive); throw SystemError(ENOMEM) }
-        (self.library, self.archive, self.entry, self.write) = (library, archive, entry, write)
+        (self.library, self.archive, self.entry, self.write, self.isZip) = (library, archive, entry, write, isZip)
         var isReady = library.allow(isZip ? "write_set_format_zip" : "write_set_format_pax", archive)
         switch packing {
         case .none: break
@@ -52,6 +53,9 @@ public final class ArchiveWriter {
         }
         library.setMode(entry, mode)
         library.setSize(entry, size)
+        // A zip has room for the years from 1970 to 2106; the nearest date is better than one in another century.
+        func fitting(_ t: timespec) -> timespec { isZip && (t.tv_sec < 0 || t.tv_sec > Int(UInt32.max)) ? timespec(tv_sec: t.tv_sec < 0 ? 0 : Int(UInt32.max), tv_nsec: 0) : t }
+        let modified = fitting(modified), created = fitting(created)
         library.setModified(entry, modified.tv_sec, modified.tv_nsec)
         library.setCreated(entry, created.tv_sec, created.tv_nsec)
         try check(library.writeHeader(archive, entry))

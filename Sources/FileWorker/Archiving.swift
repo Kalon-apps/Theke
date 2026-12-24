@@ -8,7 +8,8 @@ extension Worker {
 
     func compress(_ paths: [String], _ goal: String, _ kind: ArchiveKind, _ outcome: inout Outcome) throws {
         let (parent, name) = Worker.split(goal)
-        if let trouble = Names.check(name) { throw trouble }
+        // It is called after what is in it, and that may have a ":".
+        if let trouble = Names.check(name, was: paths.first.map(Worker.name) ?? "") { throw trouble }
         let target = try Folder(parent)
         outcome.places[target.path] = parent
         var items: [(folder: Folder, name: String, new: String)] = [], taken: Set<String> = [], leftOut: [Outcome.Problem] = []
@@ -25,7 +26,7 @@ extension Worker {
         guard let first = items.first else { throw Trouble.notThere }
         try each([goal], &outcome) { _ in
             try self.build(from: first.folder, first.name, in: target) { box in
-                let file = try self.hand.newFile(name, in: box)
+                let file = try self.hand.newFile(name, in: box, mode: 0o666)
                 defer { Darwin.close(file) }
                 try Worker.asTrouble {
                     let packer = try Packer(self.hand, self.course, kind, file)
@@ -58,7 +59,7 @@ extension Worker {
                 try Worker.asTrouble { try unpacker.takeOut(name: Worker.name(path), password: password) }
                 leftOut += unpacker.leftOut
                 // On a disk without room for marks, the system itself puts a "._x" beside each x.
-                let names = Set(try box.names()), tops = names.filter { $0 != ".DS_Store" && !($0.hasPrefix("._") && names.contains(String($0.dropFirst(2)))) }
+                let tops = try box.items().filter { $0 != ".DS_Store" }
                 guard !tops.isEmpty else { throw unpacker.leftOut.first?.trouble ?? Trouble.nothingInside }
                 // One that is hidden would seem to have got lost.
                 if tops.count == 1, let one = tops.first, !one.hasPrefix(".") { return (one, one) }

@@ -61,7 +61,8 @@ final class Folder {
         given = parent.path(name)
     }
     init(up folder: Folder) throws {
-        descriptor = openat(folder.descriptor, "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        // Some may be entered but not read.
+        descriptor = openat(folder.descriptor, "..", O_SEARCH | O_CLOEXEC)
         guard descriptor >= 0 else { throw Trouble(errno) }
         given = "/"
     }
@@ -129,11 +130,20 @@ final class Folder {
     }
 
     /// The names of the items in it. Disks that have no place for tags and other marks keep them in a file "._name" beside each item; those are part of it.
+    /// But a file of such a name can also be somebody's own.
     func items() throws -> [String] {
         let all = try names()
         guard all.contains(where: { $0.hasPrefix("._") }), !can(1, VOL_CAP_INT_EXTENDED_ATTR) else { return all }
         let known = Set(all)
-        return all.filter { !($0.hasPrefix("._") && known.contains(String($0.dropFirst(2)))) }
+        return all.filter { !($0.hasPrefix("._") && known.contains(String($0.dropFirst(2))) && isNotes($0)) }
+    }
+    /// Whether macOS wrote that file, by the way it begins.
+    func isNotes(_ name: String) -> Bool {
+        let file = openat(descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { return false }
+        defer { close(file) }
+        var start = [UInt8](repeating: 0, count: 8)
+        return read(file, &start, 8) == 8 && start == [0, 5, 0x16, 7, 0, 2, 0, 0]
     }
     /// Asks the disk for one of its abilities.
     func can(_ group: Int, _ ability: Int32) -> Bool {
@@ -232,6 +242,8 @@ final class Hand: @unchecked Sendable {
     /// For disks that can't refuse a taken name, such as some network disks: an empty item holds the name first.
     func renameByReserving(_ from: Folder, _ name: String, _ to: Folder, _ new: String) throws {
         guard let facts = try from.facts(name) else { throw Trouble.notThere }
+        // Seen before it is noted that the name is held. What has it now could be empty as well, and would be taken for ours after a crash.
+        guard try to.facts(new) == nil else { throw Trouble.taken }
         try onHolding?(to.path(new), from.path(name))
         if facts.kind == .folder { try succeed(mkdirat(to.descriptor, new, 0o700)) } else {
             let held = openat(to.descriptor, new, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)

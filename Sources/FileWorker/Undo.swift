@@ -38,10 +38,13 @@ extension Worker {
                     outcome.results += try self.turn(steps)
                     try self.journal.add(.turned)
                     outcome.count += 1
-                } catch let trouble as Trouble {
+                } catch {
+                    // Names that could not all go back wait for the next start.
+                    if error is Refusal, self.journal.isOpen(self.journal.number) { throw error }
                     try self.turnBack(self.journal.number)
-                    if trouble == .stopped { throw trouble }
-                    outcome.problems.append(.init(name: steps.first.map { Worker.name($0.place) } ?? "", trouble: trouble))
+                    if error as? Trouble == .stopped { throw error }
+                    let refusal = error as? Refusal
+                    outcome.problems.append(.init(name: refusal?.name ?? steps.first.map { Worker.name($0.place) } ?? "", trouble: refusal?.trouble ?? error as? Trouble ?? .other(EIO)))
                 }
             }
         }
