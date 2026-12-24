@@ -7,11 +7,22 @@ extension BrowserController {
     func arrange(_ command: Command) {
         switch command {
         case .view_grid: set(Settings.View.grid)
+        case .group_none: group(.none)
+        case .group_kind: group(.kind)
+        case .group_changed: group(.changed)
+        case .group_size: group(.size)
         case .bigger: resize(1)
         case .smaller: resize(-1)
         case .usual_zoom: resize(0)
         default: break
         }
+    }
+
+    private func group(_ grouping: Grouping) {
+        pane.grouping = grouping
+        app.prefer { $0.group = grouping }
+        if let cursor = pane.shown.cursor { active?.reveal(cursor) }
+        if pane.view == .columns, grouping != .none { say("Columns have no groups; list and grid show them") }
     }
 
     // MARK: List and grid

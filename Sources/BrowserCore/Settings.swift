@@ -42,6 +42,7 @@ public struct Settings: Equatable, Sendable {
     public var sortReversed = false
     public var foldersFirst = true
     public var hiddenLast = false
+    public var group = Grouping.none
     public var showHidden = false
     public var longNames = Cut.middle
     public var dates = Wording.Dates.friendly

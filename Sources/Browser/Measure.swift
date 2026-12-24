@@ -47,9 +47,19 @@ import BrowserCore
         let list = times(controller.list)
         Work.settle()
         let memory = footprint()
+        var groups: [String] = []
+        for command in [Command.group_kind, .group_changed, .group_size] {
+            let began = DispatchTime.now()
+            controller.run(command)
+            view.cacheDisplay(in: view.bounds, to: picture)
+            groups.append(String(format: "%@ %.0f ms", command.rawValue, seconds(since: began) * 1000))
+        }
+        times(controller.list).lines.forEach { groups.append("grouped: " + $0) }
+        controller.run(.group_none)
         print("items \(controller.pane.model.count)")
         print(String(format: "start to first picture %.0f ms", first))
         list.lines.forEach { print($0) }
+        groups.forEach { print($0) }
         print(String(format: "memory %.1f MB, of which the picture %.1f MB", memory, Double(picture.bytesPerRow * picture.pixelsHigh + list.bytes) / 1_048_576))
         // The same with the grid, which is only made now.
         controller.run(.view_grid)

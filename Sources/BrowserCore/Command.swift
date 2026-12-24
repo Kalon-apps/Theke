@@ -21,7 +21,7 @@ public enum Command: String, CaseIterable, Sendable {
         .compress, .compress_as, .extract, .extract_to,
         .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash,
         .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
-        .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places,
+        .two_panes, .copy_to_other, .move_to_other, .recent_places,
         .open_settings_file,
     ]
     public static let all = allCases.filter { !unfinished.contains($0) }

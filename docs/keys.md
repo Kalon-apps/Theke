@@ -83,6 +83,10 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Sort by date created |  | `, b` | `sort_created` |
 | Sort by date added |  | `, a` | `sort_added` |
 | Turn the order around |  | `, r` | `reverse_sort` |
+| Without groups |  | `, N` | `group_none` |
+| Group by kind |  | `, K` | `group_kind` |
+| Group by date changed |  | `, C` | `group_changed` |
+| Group by size |  | `, S` | `group_size` |
 
 ## Tabs and windows
 

@@ -171,7 +171,8 @@ import BrowserCore
         return all.lowerBound..<max(all.lowerBound, min(all.upperBound, model.count))
     }
 
-    private func makeFlow() -> Flow { Flow(count: model.count, across: across, line: rowHeight, top: RowsView.top) }
+    private var headingHeight: CGFloat { (look.settings.fontSize * 2.3).rounded() }
+    private func makeFlow() -> Flow { Flow(count: model.count, across: across, line: rowHeight, top: RowsView.top, starts: model.headings.map(\.row), heading: headingHeight) }
 
     /// To be called when rows, size or settings changed.
     func relayout() {
@@ -214,6 +215,11 @@ import BrowserCore
     override func draw(_ dirty: NSRect) {
         guard let p = Painter(look) else { return }
         p.fill(dirty, .panel)
+        for (group, heading) in model.headings.enumerated() where group < flow.starts.count {
+            let y = flow.headingY(group)
+            guard y < dirty.maxY, y + headingHeight > dirty.minY else { continue }
+            p.text(heading.title, .small, .muted, x: RowLayout.inset + 10, middle: y + headingHeight * 0.62)
+        }
         let seen = rows(from: dirty.minY, to: dirty.maxY)
         if !seen.isEmpty {
             now = Int(Date().timeIntervalSince1970)
@@ -238,7 +244,8 @@ import BrowserCore
         let strong = part == .column && isCursor && isSelected && isActive
         var textRole = Palette.Role.text
         if isSelected {
-            let above = row > 0 && model.isSelected(row - 1), below = row + 1 < model.count && model.isSelected(row + 1)
+            let group = flow.group(of: row)
+            let above = row > 0 && model.isSelected(row - 1) && flow.group(of: row - 1) == group, below = row + 1 < model.count && model.isSelected(row + 1) && flow.group(of: row + 1) == group
             if strong { p.fill(r.insetBy(dx: 0, dy: 1), .accent, radius: look.radius * 0.7) } else { block(r, joinsAbove: above, joinsBelow: below, p) }
             textRole = strong ? .on_accent : .on_selection
         }
@@ -439,7 +446,8 @@ import BrowserCore
         e.press = { [weak self] in self.map { view in mark.row(in: view.model).map { view.owner?.rows(view, opened: $0) } } }
         e.setAccessibilityParent(self)
         e.setAccessibilityRole(.staticText)
-        e.setAccessibilityLabel(([model.name(row)] + details).joined(separator: ", "))
+        let under = model.headings.isEmpty ? [] : [model.headings[flow.group(of: row)].title]
+        e.setAccessibilityLabel(([model.name(row)] + details + under).joined(separator: ", "))
         e.setAccessibilitySelected(model.isSelected(row))
         e.setAccessibilityFocused(model.cursor == row)
         e.setAccessibilityFrameInParentSpace(CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height))

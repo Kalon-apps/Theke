@@ -204,6 +204,7 @@ import FileWorker
             pane.searchLimit = Int(now.searchLimit)
             if now.view != before.view { pane.view = now.view }
             if now.sort != before.sort { pane.setSort(now.sort) }
+            if now.group != before.group { pane.grouping = now.group }
             if now.showHidden != before.showHidden { pane.setShowHidden(now.showHidden) }
         }
         if now.sort != before.sort { columns.setSort(now.sort) }
