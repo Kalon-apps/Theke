@@ -21,9 +21,9 @@ public struct SettingRow: Sendable {
     }
     public var control = Control.text
 
-    public static let sections = ["general", "look", "list", "columns", "sidebar", "preview", "search"]
+    public static let sections = ["general", "look", "list", "grid", "columns", "sidebar", "preview", "search"]
     public static let sectionHelp = [
-        "general": "How the program behaves", "look": "How it looks", "list": "The list of files", "columns": "Folders side by side",
+        "general": "How the program behaves", "look": "How it looks", "list": "The list of files", "grid": "The grid of pictures", "columns": "Folders side by side",
         "sidebar": "Places at the left", "preview": "The preview at the right", "search": "Finding names below a folder",
     ]
 
@@ -68,6 +68,7 @@ public struct SettingRow: Sendable {
         width(.kind), width(.size), width(.changed), width(.created), width(.added),
         choice("list", "sort", \.sortBy, "the usual order"),
         flag("list", "reverse", \.sortReversed, "turn the order around"),
+        choice("list", "group", \.group, "headings in list and grid: by kind, by date changed or by size"),
         flag("list", "folders_first", \.foldersFirst, "folders before files"),
         flag("list", "hidden_last", \.hiddenLast, "hidden files after all others"),
         flag("list", "show_hidden", \.showHidden, "show hidden files"),
@@ -75,6 +76,9 @@ public struct SettingRow: Sendable {
         choice("list", "dates", \.dates, "\"Yesterday 19:34\", \"2026-12-03 19:34\" or \"3 weeks ago\""),
         choice("list", "clock", \.clock, "\"19:34\" or \"7:34 pm\""),
         choice("list", "sizes", \.sizes, "1 MB as 1000 KB, as macOS counts, or 1 MiB as 1024 KiB"),
+        flag("list", "pictures", \.listPictures, "show small pictures of images, films and PDFs instead of their icons"),
+
+        number("grid", "size", \.gridSize, 32...256, "of the pictures, in points; \"Bigger\" and \"Smaller\" change it"),
 
         number("columns", "width", \.millerWidth, 120...800, "of each column, in points; they are made to fill the window, so it is about this"),
         number("columns", "row_height", \.millerRowHeight, 18...80, "in points"),

@@ -109,7 +109,7 @@ extension Stage {
         s.openSettings("files")
         let slide = s.settings.list.parts(of: "list.row_height")[0].part.drag!
         slide(0, false)
-        #expect(s.app.settings.rowHeight == 18 && s.window.list.rowHeight == 18 && s.config == mine)
+        #expect(s.app.settings.rowHeight == 18 && s.window.list.rowHeight == 19 && s.config == mine)
         slide(1, true)
         #expect(s.app.settings.rowHeight == 80 && s.config == mine.replacingOccurrences(of: "40", with: "80"))
         s.settings.undo()

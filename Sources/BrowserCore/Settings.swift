@@ -7,7 +7,7 @@ public struct Settings: Equatable, Sendable {
     public enum Typing: String, CaseIterable, Sendable { case filter, search }
     public enum Appearance: String, CaseIterable, Sendable { case auto, light, dark }
     public enum Icons: String, CaseIterable, Sendable { case simple, system }
-    public enum View: String, CaseIterable, Codable, Sendable { case list, columns }
+    public enum View: String, CaseIterable, Codable, Sendable { case list, columns, grid }
     public enum Cut: String, CaseIterable, Sendable { case middle, end }
     public enum Clock: String, CaseIterable, Sendable { case h24 = "24h", h12 = "12h" }
     public enum Column: String, CaseIterable, Sendable {
@@ -46,11 +46,16 @@ public struct Settings: Equatable, Sendable {
     public var sortReversed = false
     public var foldersFirst = true
     public var hiddenLast = false
+    public var group = Grouping.none
     public var showHidden = false
     public var longNames = Cut.middle
     public var dates = Wording.Dates.friendly
     public var clock = Clock.h24
     public var sizes = Wording.Units.decimal
+
+    /// Of the pictures in the grid, in points.
+    public var gridSize = 72.0
+    public var listPictures = false
 
     public var millerWidth = 220.0
     public var millerRowHeight = 29.0
@@ -65,6 +70,9 @@ public struct Settings: Equatable, Sendable {
     public var previewWidth = 290.0
     /// Off until the owner of the files wants it.
     public var fileChanges = false
+    /// For those commands, where they are shown.
+    public static let whyOff = "Changing files waits for its safety check"
+    public func isOff(_ command: Command) -> Bool { command.changesFiles && !fileChanges }
     public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
     public var diskImages = DiskImages.folded
     public var previewText = true

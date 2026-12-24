@@ -189,9 +189,10 @@ import Testing
         #expect(s.selected.count == 3, "a press on a selected item may be the beginning of a drag")
         s.window.rows(list, released: 1, [])
         #expect(s.selected == ["three.jpg"])
-        s.window.rows(list, dragged: nil)
+        s.window.rows(list, dragged: [])
         #expect(s.selected.isEmpty)
         s.window.rows(list, opened: 1)
+        await s.settle()
         #expect(s.outside.notes == ["open \(s.home.path)/Downloads/three.jpg"])
     }
 }

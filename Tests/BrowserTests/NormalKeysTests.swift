@@ -116,14 +116,14 @@ import TestFolders
         await s.press("cmd+shift+p")
         let palette = s.window.palette!
         #expect(Set(palette.shown) == Set(Command.all.filter { $0 != .command_palette && !$0.isOnlyAKey }))
-        #expect(palette.keys(.rename) == (vim ? "r   ⌘R" : "⌘R   F2"))
+        #expect(palette.found.first { $0.id == "rename" }?.detail == (vim ? "r   ⌘R" : "⌘R   F2"))
         await s.press("escape")
         #expect(s.window.palette == nil && s.folder == "/Downloads")
     }
     @Test func typingFindsAndReturnRuns() async {
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         await s.press("cmd+shift+p"); await s.press("size")
-        #expect(s.window.palette?.shown == [.sort_size])
+        #expect(s.window.palette?.shown == [.sort_size, .group_size])
         await s.press("return")
         #expect(s.window.palette == nil && s.pane.shown.sort.key == .size && s.pane.finding == nil)
         await s.press("cmd+shift+p"); await s.press("ta b")
@@ -163,7 +163,7 @@ import TestFolders
     @Test func whatIsSwitchedOffIsPaleAndSaysHow() async {
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         await s.press("cmd+shift+p"); await s.press("rename")
-        #expect(s.window.palette?.shown == [.rename] && s.window.palette?.isOff(.rename) == true && s.window.palette?.isOff(.copy_files) == false)
+        #expect(s.window.palette?.shown == [.rename] && s.app.settings.isOff(.rename) && !s.app.settings.isOff(.copy_files))
         await s.press("return")
         #expect(s.status.contains("under Behaviour") && s.window.renaming == nil)
     }

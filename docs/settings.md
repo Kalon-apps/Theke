@@ -43,7 +43,7 @@ The list of files.
 
 | Name | Usual value | It can be | What it does |
 | --- | --- | --- | --- |
-| `view` | `"list"` | "list" or "columns" | how a new window shows folders |
+| `view` | `"list"` | "list" or "columns" or "grid" | how a new window shows folders |
 | `row_height` | `32` | a number from 18 to 80 | in points |
 | `icon_size` | `18` | a number from 10 to 64 | in points |
 | `columns` | `["kind", "size", "changed"]` | a list out of "kind", "size", "changed", "created", "added" | what stands beside the name, in this order |
@@ -54,6 +54,7 @@ The list of files.
 | `added_width` | `130` | a number from 40 to 600 | of the column, in points |
 | `sort` | `"name"` | "name" or "kind" or "size" or "changed" or "created" or "added" | the usual order |
 | `reverse` | `false` | true or false | turn the order around |
+| `group` | `"none"` | "none" or "kind" or "changed" or "size" | headings in list and grid: by kind, by date changed or by size |
 | `folders_first` | `true` | true or false | folders before files |
 | `hidden_last` | `false` | true or false | hidden files after all others |
 | `show_hidden` | `false` | true or false | show hidden files |
@@ -61,6 +62,15 @@ The list of files.
 | `dates` | `"friendly"` | "friendly" or "iso" or "relative" | "Yesterday 19:34", "2026-12-03 19:34" or "3 weeks ago" |
 | `clock` | `"24h"` | "24h" or "12h" | "19:34" or "7:34 pm" |
 | `sizes` | `"decimal"` | "decimal" or "binary" | 1 MB as 1000 KB, as macOS counts, or 1 MiB as 1024 KiB |
+| `pictures` | `false` | true or false | show small pictures of images, films and PDFs instead of their icons |
+
+## [grid]
+
+The grid of pictures.
+
+| Name | Usual value | It can be | What it does |
+| --- | --- | --- | --- |
+| `size` | `72` | a number from 32 to 256 | of the pictures, in points; "Bigger" and "Smaller" change it |
 
 ## [columns]
 

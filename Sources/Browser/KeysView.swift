@@ -34,7 +34,7 @@ import BrowserCore
                 if rows.contains(where: { $0.title == "Tab 1 to 8" }), command.rawValue.hasPrefix("tab_") { continue }
                 if !keys.isEmpty { rows.append((command.title, keys, command.changesFiles && !changes)) }
             }
-            return (group.rawValue + (rows.contains { $0.isOff } ? " (switched off)" : ""), rows)
+            return (group.rawValue + (rows.contains { $0.isOff } ? " (waiting)" : ""), rows)
         }.filter { !$0.rows.isEmpty }
     }
 

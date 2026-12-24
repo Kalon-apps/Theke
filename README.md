@@ -38,6 +38,7 @@ is switched off until you want it.
   stays and the copy is taken back. A move to another disk compares the copy with the original, byte by byte,
   before the original goes. If the disk is pulled out on the way, the original is still there.
   Only what a program writes into a file at the very moment it is removed can't be saved.
+- What you unselect is left alone: a key acts only on what is selected.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
   whether the last copies are whole.
 - Only `⌥⌘⌫` deletes for good, and it asks every time.
