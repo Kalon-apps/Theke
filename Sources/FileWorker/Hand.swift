@@ -276,6 +276,20 @@ final class Hand: @unchecked Sendable {
         close(file)
     }
 
+    /// Made and changed now.
+    func stamp(_ name: String, in folder: Folder) throws {
+        try check(folder, name, "date")
+        var now = timespec()
+        clock_gettime(CLOCK_REALTIME, &now)
+        var list = attrlist(), dates = [now, now]
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.commonattr = attrgroup_t(ATTR_CMN_CRTIME | ATTR_CMN_MODTIME)
+        // Disks that can't keep a date of making keep the other.
+        try dates.withUnsafeMutableBytes { bytes in
+            if setattrlistat(folder.descriptor, name, &list, bytes.baseAddress!, bytes.count, UInt32(FSOPT_NOFOLLOW)) != 0, errno != ENOTSUP, errno != EINVAL { throw Trouble(errno) }
+        }
+    }
+
     func setFlags(_ name: String, in folder: Folder, _ flags: UInt32) throws {
         try check(folder, name, "flags")
         var list = attrlist(), value = flags

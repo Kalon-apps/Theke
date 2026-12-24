@@ -41,6 +41,9 @@ import UniformTypeIdentifiers
     var clipboardState: Int { notes.filter { $0.hasPrefix("copy") }.count }
     var clipboard: [String] = []
     func pastedFiles() -> [String] { clipboard }
+    /// A picture or a text on the clipboard.
+    var content: Clip?
+    func pastedContent() -> Clip? { content }
     /// Asked for with every move of the pointer while something is dragged, so the last answer is kept.
     func files(on board: NSPasteboard) -> [String] {
         if let known, known.name == board.name, known.change == board.changeCount { return known.paths }
@@ -69,6 +72,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
     override var clipboardState: Int { NSPasteboard.general.changeCount }
     override var isDragging: Bool { NSEvent.pressedMouseButtons != 0 }
     override func pastedFiles() -> [String] { files(on: .general) }
+    override func pastedContent() -> Clip? { Clip(.general) }
     override func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) {
         // More pictures than fit on the screen would only cost time.
         let items = paths.enumerated().map { i, path in

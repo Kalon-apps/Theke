@@ -44,6 +44,7 @@ extension BrowserController {
         case .paste, .move_here:
             guard mayChange() else { return }
             let paths = app.outside.pastedFiles()
+            if paths.isEmpty, command == .paste { return pasteContent() }
             guard !paths.isEmpty else { return say("There are no files to paste") }
             let isMove = command == .move_here || changes.isCut(paths)
             if isMove {
@@ -71,7 +72,7 @@ extension BrowserController {
             guard chosen() != nil, let first = pane.shown.selectedRows.first else { return }
             beginRenaming(pane.shown.cursor.flatMap { pane.shown.isSelected($0) ? $0 : nil } ?? first)
         case .new_folder: askName("New folder in “\(pane.title)”") { .newFolder(in: $0, name: $1) }
-        case .new_file: askName("New file in “\(pane.title)”") { .newFile(in: $0, name: $1) }
+        case .new_file: askNewFile()
         case .undo, .redo:
             guard mayChange() else { return }
             let acts = acts, began = DispatchTime.now()
@@ -116,7 +117,7 @@ extension BrowserController {
             if let note, outcome.problems.isEmpty, !outcome.isStopped, outcome.count > 0 { say(Worker.doneTitle(outcome.title) + ". " + note) }
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
             // Made, but not to be seen.
-            let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n), .gather(_, _, let n): n; default: nil }
+            let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .fromTemplate(_, _, let n), .rename(_, let n), .gather(_, _, let n): n; default: nil }
             if let name, name.hasPrefix("."), outcome.count > 0, !look.settings.showHidden { say("“\(name)” is there, but hidden files are not shown. \(app.keyMap.keys(for: .toggle_hidden).first?.map(\.symbols).joined(separator: " ") ?? "The View menu") shows them") }
         }
     }

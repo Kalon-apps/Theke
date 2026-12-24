@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import FileWorker
 
 /// A question in the middle of the window, with an answer for each key. It is also the place where a new name is typed.
 @MainActor final class QuestionView: ZonedView, NSTextFieldDelegate {
@@ -40,6 +41,19 @@ import BrowserCore
     /// Which of the ways is chosen.
     var way = 0 { didSet { rebuild() } }
     private let field: NSTextField
+    /// Things to begin with, under the field; the arrows of the field go through them.
+    var choices: [(title: String, value: String?)] = [] { didSet { rebuild() } }
+    private(set) var chosen = 0
+    var choice: String? { choices.indices.contains(chosen) ? choices[chosen].value : nil }
+    /// A chosen one gives its name, unless a name of one's own was typed.
+    private func choose(_ i: Int) {
+        let before = choices[chosen].value == nil ? "" : choices[chosen].title
+        chosen = i
+        complaint = nil
+        guard typed.isEmpty || typed == before else { return }
+        field.stringValue = choices[i].value == nil ? "" : choices[i].title
+        (field.currentEditor() as? NSTextView)?.selectedRange = NSRange(location: 0, length: (Names.split(field.stringValue, isFolder: false).stem as NSString).length)
+    }
     var typed: String { field.stringValue }
     /// What is wrong with what was typed.
     var complaint: String? { didSet { rebuild() } }
@@ -70,6 +84,8 @@ import BrowserCore
         case #selector(cancelOperation(_:)): give(content.answers.first { $0.key == "escape" })
         case #selector(insertTab(_:)) where !content.ways.isEmpty: way = (way + 1) % content.ways.count
         case #selector(insertBacktab(_:)) where !content.ways.isEmpty: way = (way + content.ways.count - 1) % content.ways.count
+        case #selector(moveDown(_:)) where !choices.isEmpty, #selector(insertTab(_:)) where !choices.isEmpty: choose((chosen + 1) % choices.count)
+        case #selector(moveUp(_:)) where !choices.isEmpty, #selector(insertBacktab(_:)) where !choices.isEmpty: choose((chosen + choices.count - 1) % choices.count)
         default: return false
         }
         return true
@@ -100,6 +116,7 @@ import BrowserCore
         var height = 24 + 26 + 20 + 32 + 20 + rowsAbove
         if content.field != nil { height += 44 }
         if !content.ways.isEmpty { height += 44 + step }
+        height += choicesHeight
         if content.forAll { height += 32 }
         if complaint != nil { height += step }
         return height
@@ -119,6 +136,19 @@ import BrowserCore
         let height = rest + CGFloat(lines.count) * step
         return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(top, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
     }
+    private func choiceWidth(_ title: String) -> CGFloat { min(width - 48, look.lines.line(title, .init(font: .normal, role: .text)).width + 24) }
+    /// From the left, in as many rows as they need.
+    private var choicePlaces: [(x: CGFloat, row: Int, width: CGFloat)] {
+        var x: CGFloat = 0, row = 0
+        return choices.map { c in
+            let wide = choiceWidth(c.title)
+            if x > 0, x + wide > width - 48 { (x, row) = (0, row + 1) }
+            defer { x += wide + 8 }
+            return (x, row, wide)
+        }
+    }
+    private var choicesHeight: CGFloat { choicePlaces.last.map { CGFloat($0.row + 1) * 34 + 4 } ?? 0 }
+    private var choiceRects: [CGRect] { choicePlaces.map { CGRect(x: box.minX + 24 + $0.x, y: fieldBox.maxY + 12 + CGFloat($0.row) * 34, width: $0.width, height: 28) } }
     private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
     private var ways: [CGRect] {
         var x = fieldBox.minX
@@ -148,6 +178,7 @@ import BrowserCore
         field.place(in: fieldBox.insetBy(dx: 10, dy: 0))
         var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: { [weak self] in self?.give(a) }) }
         zones += zip(content.ways, ways).enumerated().map { i, way in Zone(rect: way.1, name: way.0.title, isOn: i == self.way, tip: way.0.note, action: { [weak self] in self?.way = i }) }
+        zones += zip(choices, choiceRects).enumerated().map { i, pair in Zone(rect: pair.1, name: pair.0.title, isOn: i == chosen, action: { [weak self] in self?.choose(i) }) }
         if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
         return zones
     }
@@ -169,6 +200,13 @@ import BrowserCore
         if content.field != nil {
             p.fill(fieldBox, .field, radius: look.radius * 0.7)
             if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + 16 + (content.ways.isEmpty ? 0 : 44 + step), width: width) }
+            for (i, (choice, rect)) in zip(choices, choiceRects).enumerated() {
+                let isLit = hovered.map { zones[$0].rect == rect } ?? false
+                p.fill(rect, i == chosen ? .selection : isLit ? .line : .field, radius: look.radius * 0.7)
+                if i == chosen { p.frame(rect, .accent, radius: look.radius * 0.7) }
+                p.text(choice.title, .normal, i == chosen ? .on_selection : .text, x: rect.minX + 12, middle: rect.midY, width: rect.width - 24, cutMiddle: true)
+            }
+            if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + choicesHeight + 16, width: width) }
         }
         for (i, (way, rect)) in zip(content.ways, ways).enumerated() {
             let isOn = i == self.way
