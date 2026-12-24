@@ -51,7 +51,7 @@ enum TidyingCrash {
         b.folder.file("in/a.txt", "new a", changed: 1_600_000_000); b.folder.file("in/b.txt", "new b"); b.folder.file("in/dir/deep/c.txt", "c"); b.folder.folder("out")
     }
     /// `paths` gives the goal of the change and then what it is done with.
-    static func tryAll(_ what: String, also: (Bench) -> Void = { _ in }, check: (Bench, Int) -> Void = { _, _ in }, _ paths: (Bench) -> [String]) {
+    static func tryAll(_ what: String, isFinal: Bool = false, also: (Bench) -> Void = { _ in }, check: (Bench, Int) -> Void = { _, _ in }, _ paths: (Bench) -> [String]) {
         for step in 1...400 {
             let b = Bench()
             fill(b)
@@ -63,7 +63,7 @@ enum TidyingCrash {
             #expect(b.leftovers.isEmpty, "\(what), step \(step): \(b.leftovers)")
             #expect(again.recover().isEmpty)
             check(b, step)
-            if again.canUndo { let o = again.undo(); #expect(o?.problems == [], "\(what), step \(step): \(String(describing: o))") }
+            if !isFinal, again.canUndo { let o = again.undo(); #expect(o?.problems == [], "\(what), step \(step): \(String(describing: o))") }
             #expect(b.tree("in") == start.0 && b.tree("out") == start.1, "\(what), step \(step), was killed: \(ended == nil): \(b.tree("in").keys.sorted())")
             #expect(b.leftovers.isEmpty)
             if let ended {
@@ -272,6 +272,33 @@ enum TidyingCrash {
         let path = b.p(".Trash/plan 10.22.txt")
         #expect(b.worker.origins([path, b.p(".Trash/bad")]) == [path: b.p("out/plan.txt")])
         #expect(back([path]).problems == [] && b.folder.text("out/plan.txt") == "p")
+    }
+    /// The notes of another disk count from the top of that disk.
+    @Test func theTrashOfAnotherDisk() throws {
+        let trash = "vol/.Trashes/\(getuid())"
+        b.folder.file(trash + "/x", "x"); b.folder.folder("vol/f")
+        try FinderStore.putBack([(name: "x", folder: "f/", old: "x")]).write(to: URL(fileURLWithPath: b.p(trash + "/.DS_Store")))
+        let path = b.p(trash + "/x")
+        #expect(b.worker.origins([path]) == [path: b.p("vol/f/x")])
+        #expect(back([path]).problems == [] && b.folder.text("vol/f/x") == "x")
+    }
+    /// A link on a disk must not lead what is put back from it somewhere else.
+    @Test func theNotesOfAnotherDiskDoNotLeadOffIt() throws {
+        let trash = "vol/.Trashes/\(getuid())"
+        b.folder.file(trash + "/x", "x"); b.folder.link("vol/away", to: b.p("out")); b.folder.link("vol/abs", to: b.p("in"))
+        try FinderStore.putBack([(name: "x", folder: "away/", old: "x")]).write(to: URL(fileURLWithPath: b.p(trash + "/.DS_Store")))
+        #expect(b.worker.origins([b.p(trash + "/x")]).isEmpty)
+        try FinderStore.putBack([(name: "x", folder: "abs/new/", old: "x")]).write(to: URL(fileURLWithPath: b.p(trash + "/.DS_Store")))
+        #expect(b.worker.origins([b.p(trash + "/x")]).isEmpty)
+    }
+    /// Emptying ended at any moment leaves each thing whole or gone, and nothing hidden behind.
+    @Test func emptyingEndedBeforeEveryStep() {
+        TidyingCrash.tryAll("empty", isFinal: true, also: { b in
+            b.folder.folder(".Trash"); b.folder.file(".Trash/x", "x"); b.folder.file(".Trash/d/y", "y")
+        }, check: { b, step in
+            #expect(b.folder.text(".Trash/x") == nil || b.folder.text(".Trash/x") == "x", "step \(step)")
+            #expect(b.folder.text("in/a.txt") != nil, "step \(step)")
+        }) { b in [b.p(".Trash/x"), b.p(".Trash/d")] }
     }
     /// Notes that are cut off or nonsense say nothing, and nothing else happens.
     @Test func brokenNotesOfTheFinderSayNothing() throws {

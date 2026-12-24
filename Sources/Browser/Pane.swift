@@ -1,4 +1,5 @@
 import BrowserCore
+import FileWorker
 import Foundation
 
 @MainActor protocol PaneOwner: AnyObject {
@@ -63,7 +64,7 @@ import Foundation
     }
 
     var folder: String { history.current.folder }
-    var title: String { folder == home ? "Home" : Paths.name(folder) }
+    var title: String { folder == home ? "Home" : folder == home + "/.Trash" ? "Trash" : Paths.name(folder) }
     /// What the views show: the folder, or the finds.
     var shown: FolderModel { found ?? model }
 
@@ -138,7 +139,8 @@ import Foundation
                 self.arrive(hasArrived ? self.history : next, fresh, .ready)
             case .failure(.missing), .failure(.notAFolder):
                 // With nothing else to show, as at the start, the window says that it isn't there.
-                if hasArrived || self.state == .reading { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
+                // The Trash is there also before anything was ever thrown away.
+                if hasArrived || self.state == .reading || visit.folder == Trash.inHome(self.home) { self.arrive(hasArrived ? self.history : next, fresh, .failed(.missing)); return }
                 self.reading = nil
                 self.owner?.pane(self, says: "There is no folder \(Paths.short(visit.folder, home: self.home))")
                 // On the way back a folder that is gone is passed over.

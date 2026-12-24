@@ -150,6 +150,8 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Compress | `cmd+alt+z` | `c z` | `compress` |
 | Extract here | `cmd+alt+x` | `c x` | `extract` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
+| Put back |  | `d p` | `put_back` |
+| Empty the Trash | `cmd+shift+backspace` | `d E` | `empty_trash` |
 | Delete for good | `cmd+alt+backspace` | `d D` | `delete_for_good` |
 | Undo | `cmd+z` | `u` | `undo` |
 | Do it again | `cmd+shift+z` | `U` `ctrl+r` | `redo` |

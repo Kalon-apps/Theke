@@ -57,7 +57,10 @@ extension BrowserController {
             guard let paths = chosen(), let folder = Paths.parent(paths[0]) else { return }
             guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("These are in different folders") }
             start(.copy(paths, to: folder))
-        case .trash: chosen().map(trash)
+        case .trash:
+            guard let paths = chosen() else { return }
+            // What is in the Trash already can only go for good.
+            if paths.contains(where: isInTrash) { change(.delete_for_good) } else { trash(paths) }
         case .delete_for_good:
             guard let paths = chosen() else { return }
             ask(.init(title: "Delete \(what(paths)) for good?", lines: [("", "This can't be undone.")], answers: [
@@ -89,12 +92,14 @@ extension BrowserController {
 
     func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
-    func start(_ change: Change, then: @escaping (Outcome) -> Void = { _ in }) {
+    func start(_ change: Change, note: String? = nil, then: @escaping (Outcome) -> Void = { _ in }) {
         let acts = acts, began = DispatchTime.now(), pane = pane
         switch change {
         case .move(let paths, _), .gather(let paths, _, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
         case .rename(let path, _): pane.willLeave([path])
         case .renameMany(let all): pane.willLeave(all.map(\.path))
+        case .putBack(let all): pane.willLeave(all.map(\.path))
+        case .emptyTrash(let paths): pane.willLeave(paths)
         default: break
         }
         changes.start(change, in: self) { [weak self] outcome in
@@ -104,6 +109,7 @@ extension BrowserController {
             var hint = ""
             if case .trash = change, outcome.problems.contains(where: { $0.trouble == .noTrash }), let key = app.keyMap.keys(for: .delete_for_good).first { hint = "\(key.map(\.symbols).joined(separator: " ")) deletes at once" }
             finished(outcome, "", isAlone: acts == self.acts, since: began, hint: hint)
+            if let note, outcome.problems.isEmpty, !outcome.isStopped, outcome.count > 0 { say(Worker.doneTitle(outcome.title) + ". " + note) }
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
             // Made, but not to be seen.
             let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n), .gather(_, _, let n): n; default: nil }
@@ -275,7 +281,7 @@ extension BrowserController {
     /// Where something that is dropped would go, and what would happen to it.
     func drop(_ paths: [String], on folder: String?, _ offered: NSDragOperation) -> NSDragOperation {
         guard look.settings.fileChanges, let folder, !paths.isEmpty, !paths.contains(where: { Paths.isInside(folder, $0) }) else { return [] }
-        if folder == app.surroundings.home + "/.Trash" { return offered.contains(.move) ? .move : offered.contains(.generic) ? .generic : [] }
+        if folder == app.surroundings.home + "/.Trash" { return paths.contains(where: isInTrash) ? [] : offered.contains(.move) ? .move : offered.contains(.generic) ? .generic : [] }
         // With Option macOS offers only copying, with Command only moving.
         let isHere = paths.allSatisfy { Paths.parent($0) == folder }
         if offered == .copy { return .copy }
@@ -329,7 +335,7 @@ extension BrowserController {
         return dropped(app.outside.files(on: info.draggingPasteboard), on: folder, info.draggingSourceOperationMask)
     }
     /// The Trash in the Dock leaves the work to the program that the files come from.
-    func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges { trash(paths) } }
+    func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges, !paths.contains(where: isInTrash) { trash(paths) } }
     var dragsMove: Bool { look.settings.fileChanges }
     func isCut(_ view: RowsView, _ row: Int) -> Bool {
         guard let cut = changes.cut, cut.clipboard == app.outside.clipboardState else { return false }

@@ -32,6 +32,7 @@ import FileWorker
     private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
     var renameSheet: RenameView?
+    var isLookingIntoTrash = false
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
 
@@ -327,6 +328,7 @@ import FileWorker
                 return .init(symbol: "lock", title: "macOS keeps the Trash closed", text: "Allow “Full Disk Access” for \(Product.name) in System Settings,\nunder Privacy & Security, and start it again.", button: "Try again")
             }
             return .init(symbol: "lock", title: "This folder can't be opened", text: "Your user account or macOS doesn't allow it.", button: "Try again")
+        case .failed(.missing) where pane.folder == Trash.inHome(app.surroundings.home): return .init(symbol: "trash", title: "The Trash is empty")
         case .failed(.missing), .failed(.notAFolder): return .init(symbol: "questionmark.folder", title: "This folder is not there", button: "Try again")
         case .failed(let error):
             let reason = if case .other(let n) = error { String(cString: strerror(n)) } else { "" }
@@ -342,7 +344,11 @@ import FileWorker
         }
         // In columns an empty folder is just an empty column.
         guard pane.view != .columns || pane.model.count > 0 else { return nil }
-        let hidden = pane.model.hiddenCount
+        let hidden = pane.model.hiddenCount, all = pane.model.listing
+        // The notes that macOS keeps there are not something that was thrown away.
+        if Trash.holds(pane.folder, home: app.surroundings.home), all.entries.indices.allSatisfy({ all.name($0) == ".DS_Store" }) {
+            return .init(symbol: "trash", title: "The Trash is empty")
+        }
         return .init(symbol: "folder", title: "Empty", text: hidden > 0 ? "\(Wording.count(hidden, "hidden item")) here" : "", button: hidden > 0 ? "Show hidden files" : nil)
     }
 

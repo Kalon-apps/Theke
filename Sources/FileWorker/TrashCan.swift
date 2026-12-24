@@ -47,6 +47,18 @@ public enum Trash {
     /// Whether this lies in a Trash, however deep.
     public static func contains(_ path: String, home: String) -> Bool { path.hasPrefix(inHome(home) + "/") || path.contains("/.Trashes/\(getuid())/") }
 
+    /// Whether the folders from the top of a disk lead to a place on it. What is not there yet leads nowhere else.
+    private static func staysOn(_ top: String, _ parts: [String]) -> Bool {
+        var path = top
+        for part in parts {
+            path += "/" + part
+            var s = stat()
+            guard lstat(path, &s) == 0 else { return true }
+            if s.st_mode & S_IFMT != S_IFDIR { return false }
+        }
+        return true
+    }
+
     /// Where the Finder's notes in a Trash folder say that things were, by their names in it.
     static func notes(in trash: String) -> [String: String] {
         guard let folder = try? Folder(trash) else { return [:] }
@@ -64,6 +76,8 @@ public enum Trash {
             if parts.starts(with: ["System", "Volumes", "Data"]) { parts.removeFirst(3) }
             let old = store.names[name] ?? name
             guard !parts.contains(".."), !parts.contains("."), Names.check(old, was: old) == nil else { return }
+            // Nor through a link on it.
+            guard top.isEmpty || staysOn(top, parts) else { return }
             found[name] = ([top] + parts + [old]).joined(separator: "/")
         }
     }
