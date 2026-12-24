@@ -74,7 +74,7 @@ extension Worker {
             let (folder, name) = Worker.split(path)
             do { return try Folder(folder).facts(name) } catch Trouble.notThere { return nil }
         }
-        enum Expected { case print(UInt64), mark(Mark) }
+        enum Expected { case print(UInt64), mark(Mark), marks(Mark, was: Marks, now: Marks) }
         var here: [String: Expected] = [:], left: Set<String> = []
         /// All folders that have something of `here` or `left` in them, so that the many items without anything inside are done quickly.
         var above: Set<String> = []
@@ -111,6 +111,7 @@ extension Worker {
             case .removed(let path, let twin):
                 guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
                 go(path, nil)
+            case .marked(let path, let mark, let was, let now): add(path, .marks(mark, was: was, now: now))
             case .partGone(let path): throw Refusal(name: Worker.name(path), trouble: .partGone)
             }
         }
@@ -128,6 +129,10 @@ extension Worker {
             switch expected {
             case .print(let print): isAsLeft = try hand.fingerprint(Folder(folder), name) == print
             case .mark(let mark): isAsLeft = mark.fits(now)
+            case .marks(let mark, let was, let left):
+                guard mark.fits(now), try hand.marks(name, in: Folder(folder), withTags: left.tags != nil).isLike(left, whereNot: was) else { throw Refusal(name: name, trouble: .changedSince) }
+                if now.isLocked, was.isLocked == left.isLocked { throw Refusal(name: name, trouble: .locked) }
+                continue
             }
             guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
             if now.isLocked { throw Refusal(name: name, trouble: .locked) }
@@ -174,6 +179,7 @@ extension Worker {
             case .removed(let path, let twin):
                 guard let twin else { throw Trouble.notThere }
                 results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true))
+            case .marked(let path, let mark, let was, let now): results.append(try setMarks(path, mark, from: now, to: was))
             case .partGone: throw Trouble.partGone
             }
         }

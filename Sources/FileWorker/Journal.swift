@@ -27,16 +27,18 @@ enum Step: Codable, Equatable {
     case removed(String, twin: String?)
     /// What stands here has lost a part of what was in it, for good.
     case partGone(String)
+    /// Only its marks were changed.
+    case marked(String, Mark, was: Marks, now: Marks)
 
     var place: String {
-        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p): return p }
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p), .marked(let p, _, _, _): return p }
     }
 }
 
 /// One item on its way. It is written down before the first change.
 struct Plan: Codable, Equatable {
     /// `make`: something new, such as a folder or a link.
-    enum Kind: String, Codable { case copy, move, cross, trash, remove, make }
+    enum Kind: String, Codable { case copy, move, cross, trash, remove, make, mark }
     let kind: Kind
     let source: String
     var target = ""
@@ -51,6 +53,8 @@ struct Plan: Codable, Equatable {
     var sourceDisk = "", targetDisk = ""
     /// The numbers of the folders they are in, which can be renamed on the way.
     var sourceFolder: UInt64 = 0, targetFolder: UInt64 = 0
+    /// Only where the marks are changed.
+    var was: Marks?, now: Marks?
 }
 
 enum Line: Codable {

@@ -51,6 +51,7 @@ extension Worker {
         case .trash:
             if plan.mark.fits(try places.source()?.facts()) { return [] }
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
+        case .mark: return try settleMarks(places)
         case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
         case .move where plan.old == nil: return try settleRenaming(places, reached)
         case .make:

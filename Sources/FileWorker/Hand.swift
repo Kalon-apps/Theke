@@ -279,6 +279,49 @@ final class Hand: @unchecked Sendable {
         try succeed(fchmodat(folder.descriptor, name, mode_t(mode), AT_SYMLINK_NOFOLLOW))
     }
 
+    /// Opens the item itself, also a link.
+    private func openItself(_ name: String, in folder: Folder) throws -> Int32 {
+        let file = openat(folder.descriptor, name, O_RDONLY | O_SYMLINK | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { throw Trouble(errno) }
+        return file
+    }
+    /// What is noted at a file under that name; empty if nothing is.
+    private func note(_ name: String, at file: Int32) throws -> Data {
+        let size = fgetxattr(file, name, nil, 0, 0, 0)
+        if size < 0 { if errno == ENOATTR || errno == ENOTSUP { return Data() }; throw Trouble(errno) }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard fgetxattr(file, name, &bytes, size, 0, 0) == size else { throw Trouble.changedMeanwhile }
+        return Data(bytes)
+    }
+    private func set(_ note: Data, _ name: String, at file: Int32) throws {
+        let result = note.isEmpty ? fremovexattr(file, name, 0) : note.withUnsafeBytes { fsetxattr(file, name, $0.baseAddress, note.count, 0, 0) }
+        if result != 0, errno != ENOATTR { throw errno == ENOTSUP ? Trouble.notKept : Trouble(errno) }
+    }
+
+    func marks(_ name: String, in folder: Folder, withTags: Bool) throws -> Marks {
+        guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+        var marks = Marks(mode: facts.mode, isLocked: facts.flags & Marks.lock != 0)
+        guard withTags else { return marks }
+        let file = try openItself(name, in: folder)
+        defer { close(file) }
+        marks.tags = try note(Marks.tagNote, at: file)
+        marks.color = try Marks.color(inInfo: note(Marks.infoNote, at: file))
+        return marks
+    }
+    func setTags(_ name: String, in folder: Folder, _ tags: Data) throws {
+        try check(folder, name, "tags")
+        let file = try openItself(name, in: folder)
+        defer { close(file) }
+        try set(tags, Marks.tagNote, at: file)
+    }
+    /// The colour is a part of what the Finder notes; the rest of that stays.
+    func setColor(_ name: String, in folder: Folder, _ color: UInt8) throws {
+        try check(folder, name, "color")
+        let file = try openItself(name, in: folder)
+        defer { close(file) }
+        try set(Marks.info(note(Marks.infoNote, at: file), withColor: color), Marks.infoNote, at: file)
+    }
+
     // MARK: Removing for good
 
     /// Asked for a file by its path in the item, and by its place now.
