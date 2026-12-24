@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 @MainActor class Outside {
     private(set) var notes: [String] = []
     var showsWindows: Bool { false }
+    /// The alert sound, for a key that nobody takes. Nothing else in the program makes a sound, and here it is only noted.
+    func alert() { notes.append("alert sound") }
 
     func open(_ file: URL, with program: URL?, done: @escaping @Sendable (NSRunningApplication?, Error?) -> Void) { notes.append("open \(file.isFileURL ? file.path : file.absoluteString)" + (program.map { " with \($0.path)" } ?? "")) }
     /// From now on files of this kind open with that program, everywhere on the Mac.
@@ -77,6 +79,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         (readingTime, typingTime) = (5, 1)
         mayTouch = { Worker.belongsToUser($0) }
     }
+    override func alert() { NSSound.beep() }
     override var clipboardState: Int { NSPasteboard.general.changeCount }
     override var isDragging: Bool { NSEvent.pressedMouseButtons != 0 }
     override func pastedFiles() -> [String] { files(on: .general) }

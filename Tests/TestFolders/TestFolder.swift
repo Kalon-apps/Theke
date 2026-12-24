@@ -6,6 +6,7 @@ public final class TestFolder {
     public let path: String
 
     public init() {
+        Silence.check()
         guard let root = ProcessInfo.processInfo.environment["BROWSER_TEST_ROOT"] else { fatalError("Run the tests with `make test`; it names the folder they may not leave") }
         let made = URL(fileURLWithPath: root).appendingPathComponent(UUID().uuidString)
         try! FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)

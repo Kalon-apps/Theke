@@ -1,0 +1,7 @@
+; Tests run in this sandbox: they reach nothing on the Mac that makes a sound.
+; AppKit plays the alert sound by itself, for example for a key that nobody takes, so it is not enough that Theke never asks for it.
+(version 1)
+(allow default)
+; Not part of "default". Some tests look after these permissions, on files of their own.
+(allow file-write-setugid)
+(deny mach-lookup (global-name-regex #"^com\.apple\.audio\..*"))

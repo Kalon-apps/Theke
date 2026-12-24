@@ -22,6 +22,7 @@ import QuickLookUI
         if !event.modifierFlags.isDisjoint(with: [.command, .control]), controller?.handle(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
+    override func noResponder(for selector: Selector) { if selector == #selector(keyDown(with:)) { controller?.app.outside.alert() } }
     /// These of the menu, when no text field takes them.
     @objc func undo(_ sender: Any?) { textUndo.map { $0.undo() } ?? controller?.run(.undo) }
     @objc func redo(_ sender: Any?) { textUndo.map { $0.redo() } ?? controller?.run(.redo) }

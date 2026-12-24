@@ -151,7 +151,7 @@ choose Theke among Kalon's themes. If you have an `apps.toml` there already, add
 
 ## For developers
 
-`make test` runs the tests; they work only in folders they make themselves. `make docs` writes the two pages from the
+`make test` runs the tests; they work only in folders they make themselves, and make no sound. `make docs` writes the two pages from the
 lists in the program, `make measure` measures it ([results](docs/performance.md)). `Sources/BrowserCore` has everything
 without windows, `Sources/Browser` the windows. The name of the program stands in `Product.swift` only.
 

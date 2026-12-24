@@ -23,6 +23,7 @@ import BrowserCore
         if event.type == .keyDown, controller?.handle(event) == true { return }
         super.sendEvent(event)
     }
+    override func noResponder(for selector: Selector) { if selector == #selector(keyDown(with:)) { controller?.app.outside.alert() } }
 }
 
 /// The names of the pages at the left, and below them what belongs to all.
