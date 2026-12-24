@@ -30,14 +30,15 @@ take 24 MB, 100,000 take 36 MB; scrolling and jumping are as in the table.
 | Late frames, longest frame | First version (902bf14) | Now (245102c) |
 | --- | --- | --- |
 | 400 programs that macOS has not seen before | **66 %, 77 ms** | 0 %, 8.3 ms |
-| 10,000 files | 0 %, 8.3 ms | 0 %, 8.3 ms |
-| 10,000 files, very fast | 0 %, 8.3 ms | 0 %, 8.3 ms |
+| 10,000 files, two runs | 0 to 0.3 %, 16.7 ms | 0 %, 8.3 ms |
+| 10,000 files, very fast, two runs | 0 to 0.3 %, 16.7 ms | 0 to 1.3 %, 20.8 ms |
 | 300 kinds of files | 0 %, 8.3 ms | 0 %, 8.3 ms |
 
-The cause of the slow scrolling: each program's icon was asked for while the row was drawn, and macOS needs up to 60 ms for a few
-new ones. They are now read in the background, and a row shows a simple icon until its own is there.
+The cause of the slow scrolling: each program's icon was asked for while the row was drawn, and macOS took up to 67 ms for the
+new ones of one frame. They are now read in the background, and a row shows a simple icon until its own is there.
 
 The memory of a window on the screen is about 120 MB in its first second, and 43 MB after six quiet seconds, in both versions.
+The few late frames in the other folders came in one run and not in the next, so they say nothing about either version.
 Strokes on a real trackpad can't be made by the script; they are to be tried by hand.
 
 A new number replaces an old one only when it is not worse, or the reason is written here.
