@@ -49,6 +49,8 @@ import Foundation
     /// The view puts its scroll position here before the tab leaves the screen, and takes it from here.
     var scroll = 0.0
 
+    /// While folders are being measured: what was found so far.
+    var measuring: (stop: StopSign, bytes: Int64)?
     private var reading: StopSign?
     private var searchStop: StopSign?
     private var watcher: FolderWatcher?
@@ -170,6 +172,7 @@ import Foundation
         if state != .reading { reading?.raise(); reading = nil }
         dropFinding()
         let from = folder
+        stopMeasuring()
         history = next
         model = new
         show(folderView(folder), from: from)
@@ -218,6 +221,10 @@ import Foundation
     /// `selecting` are the names of new items, which get the selection.
     func refresh(asked: Bool = false, selecting: [String] = []) {
         if !selecting.isEmpty { wanted = selecting }
+        if asked {
+            stopMeasuring()
+            if [model, found].filter({ $0?.forgetSizes() == true }).count > 0 { owner?.pane(self, changed: .rows) }
+        }
         guard reading == nil else { isStale = true; return }
         let wanted = wanted
         self.wanted = []
@@ -264,6 +271,11 @@ import Foundation
                 MainActor.assumeIsolated { if let self, self.folder == gone { self.go(parent) } }
             }
         }
+    }
+
+    func stopMeasuring() {
+        measuring?.stop.raise()
+        measuring = nil
     }
 
     // MARK: Order, hidden files
@@ -314,6 +326,7 @@ import Foundation
         reading = nil
         watcher = nil
         dropFinding()
+        stopMeasuring()
     }
 
     private func dropFinding() {

@@ -85,7 +85,9 @@ extension BrowserController {
                 }
                 finished(outcome, command == .redo ? "Done again: " : "Undone: ", isAlone: acts == self.acts, since: began)
             }
-        case .stop_change: if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
+        case .stop_change:
+            if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
+            else if pane.measuring != nil { pane.stopMeasuring(); say("Stopped. Folders without a size were not measured") }
         default: break
         }
     }

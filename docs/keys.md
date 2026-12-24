@@ -74,6 +74,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | View as columns | `cmd+shift+2` `cmd+alt+2` | `z c` | `view_columns` |
 | View as grid | `cmd+alt+3` | `z g` | `view_grid` |
 | Two folders side by side | `f3` | `z 2` | `two_panes` |
+| Measure the folders |  | `z s` | `folder_sizes` |
 | Full screen | `cmd+ctrl+f` |  | `full_screen` |
 | Bigger | `cmd++` `cmd+=` |  | `bigger` |
 | Smaller | `cmd+-` |  | `smaller` |

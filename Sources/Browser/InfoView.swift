@@ -71,8 +71,8 @@ import FileWorker
         measuring = stop
         size = .working(TreeSize())
         rebuild()
-        FolderSizes.measure(subject.folders, mayLook: mayLook, stop) { [weak self] sums, isLast in
-            let all = sums.values.reduce(TreeSize(), +)
+        FolderSizes.measure(subject.folders, mayLook: mayLook, stop) { [weak self] sums, soFar, isLast in
+            let all = sums.values.reduce(soFar, +)
             self?.size = isLast ? .known(all) : .working(all)
             self?.rebuild()
         }
