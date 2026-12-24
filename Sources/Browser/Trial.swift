@@ -183,6 +183,7 @@ import Quartz
             // Seven keys, about eight in a second.
             await frames("typing a name, 10,000 names", 1.5) { n in if n % 15 == 0, n / 15 <= letters.count { self.key(200, String(letters[n / 15 - 1])) }; return true }
             say("    \(window.pane.shown.count) names are left")
+            say("    busy frames: " + busy.enumerated().filter { $0.element > 4 }.map { String(format: "%d: %.1f ms", $0.offset, $0.element) }.joined(separator: ", "))
             window.run(.clear); window.run(.clear)
         }
         if wants("columns") {
@@ -226,9 +227,16 @@ import Quartz
             link?.isPaused = false
         }
         if wants("ten") {
-            let before = Trial.footprint()
-            for folder in ["100", "1000", "10000", "preview", "kinds", "100", "1000", "10000", "preview"] { window.run(.new_tab); window.go(root + "/" + folder); await settled(); await pause(0.2) }
-            say(String(format: "memory with one tab %.1f MB, with %d tabs %.1f MB", before, window.panes.count, Trial.footprint()))
+            // Each folder once in the one tab, so that what the program keeps for all of them is there already.
+            let folders = ["100", "1000", "10000", "preview", "kinds", "100", "1000", "10000", "preview"]
+            for folder in folders { window.go(root + "/" + folder); await settled(); await pause(0.2) }
+            say(String(format: "memory with one tab %.1f MB", Trial.footprint()))
+            await pause(6)
+            say(String(format: "memory with one tab after 6 quiet seconds %.1f MB", Trial.footprint()))
+            for folder in folders { window.run(.new_tab); window.go(root + "/" + folder); await settled(); await pause(0.2) }
+            say(String(format: "memory with %d tabs %.1f MB", window.panes.count, Trial.footprint()))
+            await pause(6)
+            say(String(format: "memory with %d tabs after 6 quiet seconds %.1f MB", window.panes.count, Trial.footprint()))
             await frames("from tab to tab", 2) { n in if n % 20 == 0 { self.window.run(.next_tab) }; return true }
             while window.panes.count > 1 { window.run(.close_tab) }
             await pause(2)

@@ -95,11 +95,20 @@ The whole of it again in the night of 25 December 2026, nobody else at the Mac, 
 | Arrow held, 10,000 names; with previews | 0 %, 8.3 ms; 0.3 %, 17.4 ms | |
 | Changing tabs six times a second | 0 %, 8.3 ms | |
 | Changing the size of the window | 0.4 %, 17.0 ms (one frame) | 0.4 %, 16.7 ms |
-| Typing a name among 10,000 | 3.3 %, 19.9 ms (six frames) | |
+| Typing a name among 10,000, three runs | 0.6 to 3.3 %, 16.7 to 19.9 ms | |
 
-Memory: 31 MB at the first picture, about 55 to 61 MB when it is quiet, 156 MB right after 300 photos in the grid, 164 MB with ten tabs, 62 MB
-after closing them. In ten seconds at rest it uses the processor for 1 to 5 thousandths of a second. The first visit of 100,000 files waits for the
-disk, in every version alike.
+Memory, both versions by turns in the same minute and the same way:
+
+| | Third version | Second version |
+| --- | --- | --- |
+| At the first picture, and after six quiet seconds | 30, 30 MB; 30, 31 MB | 31, 31 MB; 31, 31 MB |
+| After visiting folders with 100,000 and 10,000 files, quiet | 53 to 55 MB | 59 to 65 MB |
+| One tab after nine folders, quiet | 42 MB | |
+| Nine tabs more, quiet | 43 MB | |
+
+While something moves, macOS keeps pictures of the window for the screen, about 90 MB, and takes them back after a few seconds; so 130 to 160 MB
+right after scrolling are not what the program keeps. A tab that is not seen costs about 0.2 MB. In ten seconds at rest the program uses the
+processor for 1 to 5 thousandths of a second. The first visit of 100,000 files waits for the disk, in every version alike.
 
 ## Searching
 
