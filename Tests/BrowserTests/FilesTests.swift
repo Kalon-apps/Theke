@@ -329,9 +329,11 @@ import Testing
         await s.press("d d")
         #expect(s.has("Documents/Notes") && s.rows == ["Notes"])
         try? await Task.sleep(for: .milliseconds(1100))
-        await s.press("d d")
+        await s.press("cmd+backspace")
         #expect(s.has("Documents/Notes"), "nobody has chosen it")
-        await s.press("G d d")
+        await s.press("G")
+        #expect(s.selected == ["Notes"], "letters are commands again")
+        await s.press("cmd+backspace")
         #expect(s.rows.isEmpty)
     }
     @Test func aQuestionDoesNotTakeLettersMeantForSomethingElse() async {
