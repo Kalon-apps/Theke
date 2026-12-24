@@ -2,10 +2,15 @@ import Foundation
 
 public enum Names {
     /// A name macOS accepts, or nil.
-    public static func check(_ name: String) -> Trouble? {
-        if name.isEmpty || name == "." || name == ".." || name.contains("/") || name.utf8.contains(0) { return .badName }
+    /// The Finder shows ":" as "/", so a new one would look strange there. A name that has one already may keep it.
+    public static func check(_ name: String, was old: String = "") -> Trouble? {
+        if !isPossible(name) { return .badName }
+        if name.utf8.contains(58), !old.utf8.contains(58) { return .colon }
         return name.utf8.count > 255 ? .tooLong : nil
     }
+
+    /// Looks at the bytes, since "/" with an accent after it is another letter.
+    static func isPossible(_ name: String) -> Bool { !name.isEmpty && name != "." && name != ".." && !name.utf8.contains(47) && !name.utf8.contains(0) }
 
     /// "photo.jpg" becomes "photo copy.jpg", then "photo copy 2.jpg"; beside another item of the same name "photo 2.jpg", then "photo 3.jpg".
     static func next(_ name: String, isFolder: Bool, isCopy: Bool, _ n: Int) -> String {

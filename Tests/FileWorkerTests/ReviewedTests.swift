@@ -87,8 +87,7 @@ import Testing
         let start = b.tree("in")
         _ = b.worker.perform(.move((1...5).map { b.p("in/n\($0)") }, to: b.p("out")))
         let done = b.tree("out")
-        var left = 3
-        let o = b.worker.undo(goOn: { left -= 1; return left > 0 })
+        let o = b.worker.undo(goOn: { [b] in b.tree("in").count < 3 })
         #expect(o?.isStopped == true && o?.count == 2 && b.tree("in").count == 3)
         let again = Bench.worker(b.p("notes"), b.trash, b.path)
         #expect(again.undo()?.count == 3 && b.tree("in") == start && !again.canUndo)
@@ -103,8 +102,8 @@ import Testing
         _ = b.worker.perform(.move((1...5).map { b.p("in/n\($0)") }, to: b.p("out")))
         let done = b.tree("out")
         _ = b.worker.undo()
-        var left = 3
-        #expect(b.worker.redo(goOn: { left -= 1; return left > 0 })?.count == 2)
+        let o = b.worker.redo(goOn: { [b] in b.tree("out").count < 3 })
+        #expect(o?.count == 2)
         #expect(b.worker.redo()?.count == 3 && b.tree("out") == done && !b.worker.canRedo)
         while let o = b.worker.undo() { #expect(o.problems == []) }
         #expect(b.tree("in") == start)

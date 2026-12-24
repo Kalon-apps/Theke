@@ -21,12 +21,16 @@ public enum Trouble: Error, Equatable, Sendable {
     case losesMarks
     /// A pipe or the like, by its name.
     case special(String)
-    case badName
+    case badName, colon
     case noTrash
     /// macOS lets this program put things into the Trash, but not take them out.
     case trashClosed
     /// Moved to another disk, but not all of the original could be removed.
     case restStays
+    /// Deleting for good ended halfway.
+    case partDeleted
+    /// Undo of a move whose original was removed only in part: the copy is the only whole one.
+    case partGone
     /// The disk can't exchange two items in one step, or the item is inside of what it shall replace.
     case cannotReplace
     /// Another copy of the program is changing files.
@@ -67,9 +71,12 @@ public enum Trouble: Error, Equatable, Sendable {
         case .losesMarks: return "the other disk can't keep its tags or other marks; copy it instead"
         case .special(let name): return "“\(name)” is no file that can be copied"
         case .badName: return "this can't be a name"
+        case .colon: return "the Finder shows “:” as “/”, so it can't be in a new name"
         case .noTrash: return "this disk has no Trash"
         case .trashClosed: return "macOS lets only programs with Full Disk Access take things out of the Trash. The Finder can put it back"
         case .restStays: return "it was moved, but not all of the original could be removed"
+        case .partDeleted: return "only a part of it could be deleted. The rest is still there"
+        case .partGone: return "a part of the original is gone, so this is the only whole one and stays"
         case .cannotReplace: return "it can't be replaced safely"
         case .busy: return "another copy of the program is changing files"
         case .other(let number): return String(cString: strerror(number)).lowercased()

@@ -25,9 +25,11 @@ enum Step: Codable, Equatable {
     case trashed(String, to: String?, Mark)
     /// Gone for good. After a move to another disk `twin` is the copy there, which was compared.
     case removed(String, twin: String?)
+    /// What stands here has lost a part of what was in it, for good.
+    case partGone(String)
 
     var place: String {
-        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _): return p }
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p): return p }
     }
 }
 
@@ -46,16 +48,21 @@ struct Plan: Codable, Equatable {
     var old: Mark?
     /// The disks of source and target.
     var sourceDisk = "", targetDisk = ""
+    /// The numbers of the folders they are in, which can be renamed on the way.
+    var sourceFolder: UInt64 = 0, targetFolder: UInt64 = 0
 }
 
 enum Line: Codable {
     case change(ChangeNote)
-    case workFolder(String, disk: String)
+    /// Its path, with the number of the folder it is in.
+    case workFolder(String, disk: String, number: UInt64)
     case begin(Plan)
     /// It is whole and gets its place now.
     case placing(Mark, print: UInt64)
     /// Its bytes were written, and not shared with the original. After a power cut some of them may be missing.
-    case written
+    case written(at: Int64)
+    /// An empty item is made that holds this name for the other.
+    case holding(String, from: String)
     /// The copy was compared; the original is being removed.
     case removing
     case done([Step])
@@ -245,13 +252,13 @@ final class Journal {
         return steps
     }
     /// What was copied by writing bytes, with what it was copied from.
-    func written(_ number: Int) -> [(path: String, twin: String, mark: Mark)] {
-        var all: [(path: String, twin: String, mark: Mark)] = [], isWritten = false, mark: Mark?
+    func written(_ number: Int) -> [(path: String, twin: String, mark: Mark, at: Int64)] {
+        var all: [(path: String, twin: String, mark: Mark, at: Int64)] = [], written: Int64?, mark: Mark?
         for line in lines(number) {
             switch line {
-            case .begin(let plan): (isWritten, mark) = (false, plan.mark)
-            case .written: isWritten = true
-            case .done(let steps): if isWritten, let mark { for case .made(let path, _, let twin?) in steps { all.append((path, twin, mark)) } }; isWritten = false
+            case .begin(let plan): (written, mark) = (nil, plan.mark)
+            case .written(let at): written = at
+            case .done(let steps): if let written, let mark { for case .made(let path, _, let twin?) in steps { all.append((path, twin, mark, written)) } }; written = nil
             default: break
             }
         }

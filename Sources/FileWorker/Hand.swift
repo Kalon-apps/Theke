@@ -39,24 +39,25 @@ public struct Facts: Equatable, Sendable {
 /// An open folder. Everything is done by a name in an open folder, so that nobody can lead us elsewhere by changing a link on the way.
 final class Folder {
     let descriptor: Int32
-    /// The real path at the time of opening.
-    let path: String
+    private let given: String
+    /// Where it is now. Someone may have moved it since it was opened.
+    var path: String { Folder.path(of: descriptor) ?? given }
 
     init(_ path: String) throws {
         descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw Trouble(errno) }
-        self.path = Folder.path(of: descriptor) ?? path
+        given = path
     }
     /// A folder in this one; a link in its place is refused.
     init(_ name: String, in parent: Folder) throws {
         descriptor = openat(parent.descriptor, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else { throw Trouble(errno) }
-        path = parent.path == "/" ? "/" + name : parent.path + "/" + name
+        given = parent.path(name)
     }
     init(up folder: Folder) throws {
         descriptor = openat(folder.descriptor, "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw Trouble(errno) }
-        path = Folder.path(of: descriptor) ?? "/"
+        given = "/"
     }
     /// The nearest folder above a path that is there.
     convenience init(nearest path: String) throws {
@@ -74,7 +75,12 @@ final class Folder {
         return fcntl(descriptor, F_GETPATH, &buffer) == 0 ? String(cString: buffer) : nil
     }
 
-    func path(_ name: String) -> String { path == "/" ? "/" + name : path + "/" + name }
+    func path(_ name: String) -> String { let path = path; return path == "/" ? "/" + name : path + "/" + name }
+    /// Where the item with that number is on the same disk.
+    func path(ofItem number: UInt64) -> String? {
+        var s = statfs(), buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
+        return fstatfs(descriptor, &s) == 0 && fsgetpath(&buffer, buffer.count, &s.f_fsid, number) > 0 ? String(cString: buffer) : nil
+    }
 
     func facts(_ name: String) throws -> Facts? {
         var s = stat()
@@ -84,6 +90,7 @@ final class Folder {
     }
     func facts(orNil name: String) -> Facts? { (try? facts(name)) ?? nil }
     var facts: Facts? { var s = stat(); return fstat(descriptor, &s) == 0 ? Facts(s) : nil }
+    var number: UInt64 { facts?.number ?? 0 }
 
     /// The name as it stands on the disk. It may be spelled in another way than the one asked for, as "ä" in one letter or in two.
     func stored(_ name: String) -> String {
@@ -150,11 +157,13 @@ final class Hand: @unchecked Sendable {
     let mayTouch: @Sendable (String) -> Bool
     /// Tests end the program here, before each change.
     var beforeChange: (@Sendable (String) -> Void)?
+    /// Told before an empty item is made that holds a name: its path, and that of the item that shall have the name.
+    var onHolding: ((String, String) throws -> Void)?
 
     init(mayTouch: @escaping @Sendable (String) -> Bool) { self.mayTouch = mayTouch }
 
     func check(_ folder: Folder, _ name: String, _ what: String) throws {
-        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.utf8.contains(0) else { throw Trouble.badName }
+        guard Names.isPossible(name) else { throw Trouble.badName }
         guard mayTouch(folder.path(name)) else { throw Trouble.forbidden }
         beforeChange?(what)
     }
@@ -201,16 +210,26 @@ final class Hand: @unchecked Sendable {
     /// For disks that can't refuse a taken name, such as some network disks: an empty item holds the name first.
     func renameByReserving(_ from: Folder, _ name: String, _ to: Folder, _ new: String) throws {
         guard let facts = try from.facts(name) else { throw Trouble.notThere }
+        try onHolding?(to.path(new), from.path(name))
         if facts.kind == .folder { try succeed(mkdirat(to.descriptor, new, 0o700)) } else {
             let held = openat(to.descriptor, new, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
             guard held >= 0 else { throw Trouble(errno) }
             close(held)
         }
+        beforeChange?("held")
         guard renameat(from.descriptor, name, to.descriptor, new) == 0 else {
             let number = errno
             _ = unlinkat(to.descriptor, new, facts.kind == .folder ? AT_REMOVEDIR : 0)
             throw Trouble(number)
         }
+    }
+
+    /// The program ended before the real item could take the name.
+    func removeHolder(_ name: String, in folder: Folder) throws {
+        guard let facts = try folder.facts(name), facts.kind == .folder || facts.kind == .file && facts.size == 0 else { return }
+        try check(folder, name, "remove")
+        // A folder that isn't empty stays.
+        if unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0) != 0, errno != ENOTEMPTY { throw Trouble(errno) }
     }
 
     /// Two items change places in one step, so that there is no moment without one of them.

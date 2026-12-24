@@ -61,7 +61,7 @@ extension Hand {
         try copyBytes(source, target, facts, hasHoles: facts.room < facts.size && facts.flags & UInt32(UF_COMPRESSED) == 0 && to.can(0, VOL_CAP_FMT_SPARSE_FILES), course)
         try copyMarks(source, target, facts)
         guard now(source) == facts else { throw Trouble.changedMeanwhile }
-        if course.isCareful, fsync(target) != 0 { throw Trouble(errno) }
+        if course.isCareful { beforeChange?("sync"); if fsync(target) != 0 { throw Trouble(errno) } }
     }
     private func now(_ file: Int32) -> Facts? { var s = stat(); return fstat(file, &s) == 0 ? Facts(s) : nil }
 
@@ -125,7 +125,10 @@ extension Hand {
     }
 
     /// Everything written so far leaves the memory of the disk itself.
-    func writeOut(_ folder: Folder) throws { if fcntl(folder.descriptor, F_FULLFSYNC) != 0, fsync(folder.descriptor) != 0 { throw Trouble(errno) } }
+    func writeOut(_ folder: Folder) throws {
+        beforeChange?("write out")
+        if fcntl(folder.descriptor, F_FULLFSYNC) != 0, fsync(folder.descriptor) != 0 { throw Trouble(errno) }
+    }
 
     // MARK: Comparing
 
@@ -196,9 +199,10 @@ extension Hand {
         }
     }
 
-    /// After a power cut: is something in the copy shorter or emptier than in the original, although it has the same date?
+    /// After a power cut: is something in the copy shorter or emptier than in the original, although it has the same date, or not there at all?
+    /// `at`: when it was copied, in nanoseconds; what the original got later is not missed.
     /// `isMore`: there is also something in it that is newer, so that it must not be thrown away.
-    func isCutShort(_ copy: Folder, _ name: String, _ original: Folder, _ other: String) throws -> (isCut: Bool, isMore: Bool) {
+    func isCutShort(_ copy: Folder, _ name: String, _ original: Folder, _ other: String, at: Int64) throws -> (isCut: Bool, isMore: Bool) {
         guard let x = try copy.facts(name), let y = try original.facts(other), x.kind == y.kind else { return (false, true) }
         switch x.kind {
         case .link, .special: return (false, false)
@@ -210,7 +214,11 @@ extension Hand {
         case .folder:
             let a = try Folder(name, in: copy), b = try Folder(other, in: original)
             var all = (isCut: false, isMore: false)
-            for child in try a.items() where child != ".DS_Store" { let one = try isCutShort(a, child, b, child); all = (all.isCut || one.isCut, all.isMore || one.isMore) }
+            for child in try a.items() where child != ".DS_Store" { let one = try isCutShort(a, child, b, child, at: at); all = (all.isCut || one.isCut, all.isMore || one.isMore) }
+            for child in try b.items() where child != ".DS_Store" {
+                guard try a.facts(child) == nil, let missed = try b.facts(child), Int64(missed.created.tv_sec) * 1_000_000_000 + Int64(missed.created.tv_nsec) <= at else { continue }
+                all.isCut = true
+            }
             return all
         }
     }
