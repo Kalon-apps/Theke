@@ -27,6 +27,13 @@ public enum AskDisk {
         return String(cString: real)
     }
 
+    /// Where a link itself leads, one step. Nil if it is no link.
+    public static func goal(ofLink path: String) -> String? {
+        Fence.check(path)
+        guard let goal = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { return nil }
+        return Paths.clean(goal.hasPrefix("/") ? goal : (Paths.parent(path) ?? "/") + "/" + goal)
+    }
+
     /// The path as it is written on the disk: most disks also take "documents" for "Documents". Links stay links.
     public static func written(_ path: String) -> String {
         Fence.check(path)

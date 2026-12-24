@@ -38,6 +38,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | The Trash |  | `g x` | `go_trash` |
 | The whole disk | `cmd+shift+c` | `g /` | `go_root` |
 | Recent places | `cmd+ctrl+r` | `g r` | `recent_places` |
+| Recent files |  | `g R` | `recent_files` |
 | Type a path | `cmd+l` `cmd+shift+g` | `:` | `edit_path` |
 | Connect to a server | `cmd+k` | `g s` | `connect_server` |
 | Eject the disk | `cmd+e` | `g E` | `eject` |
@@ -110,6 +111,8 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Previous tab | `ctrl+shift+tab` `cmd+shift+[` | `g T` | `previous_tab` |
 | Open in a new tab | `cmd+return` | `T` | `open_in_tab` |
 | Open in a tab behind | `cmd+shift+return` |  | `open_in_background_tab` |
+| Open on the other side | `cmd+alt+return` |  | `open_on_other_side` |
+| Give the tab a window of its own |  | `g w` | `tab_to_window` |
 | Tab 1 | `cmd+1` |  | `tab_1` |
 | Tab 2 | `cmd+2` |  | `tab_2` |
 | Tab 3 | `cmd+3` |  | `tab_3` |
@@ -132,6 +135,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Look inside |  | `L` | `look_inside` |
 | Share |  | `S` | `share` |
 | Show in Finder | `cmd+alt+r` | `g f` | `show_in_finder` |
+| Show the original |  | `g l` | `show_original` |
 | Terminal here | `ctrl+`` `f4` | `!` | `open_terminal` |
 | Copy the path | `cmd+alt+c` | `c p` | `copy_path` |
 | Copy the name |  | `c n` | `copy_name` |

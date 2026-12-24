@@ -1,0 +1,94 @@
+import AppKit
+import BrowserCore
+import TestFolders
+import Testing
+@testable import Browser
+
+@Suite(.serialized) @MainActor struct TabMoveTests {
+    private func titles(_ window: BrowserController) -> [String] { window.panes.map(\.title) }
+
+    @Test func aTabGetsAWindowOfItsOwn() async {
+        let s = await Stage(.ordinary(), at: "Documents", vim: false)
+        await s.press("cmd+t cmd+alt+l cmd+f o n e"); let tab = s.pane
+        s.window.run(.tab_to_window); await s.settle()
+        let new = s.app.windows.last!
+        #expect(s.app.windows.count == 2 && titles(s.window) == ["Documents"] && s.folder == "/Documents")
+        #expect(titles(new) == ["Downloads"] && new.pane === tab, "the tab itself, with its history and its filter")
+        #expect(new.pane.shown.count == 1 && new.pane.history.canGoBack)
+        // It works on there, and the old window does not hear of it.
+        Press.send("escape", to: new); await s.settle(); Press.send("cmd+[", to: new); await s.settle()
+        #expect(new.pane.title == "Documents" && new.pane.shown.count == s.pane.shown.count)
+        s.home.file("Documents/late.txt")
+        #expect(await s.until { new.pane.shown.count == s.pane.shown.count && s.rows.contains("late.txt") })
+        new.run(.tab_to_window)
+        #expect(s.app.windows.count == 2 && new.status.content.left.contains("no other tab"))
+    }
+    @Test func bothSidesGoAlong() async {
+        let s = await Stage(.ordinary(), at: "Documents", vim: false)
+        await s.press("cmd+t f3"); s.window.run(.tab_to_window); await s.settle()
+        let new = s.app.windows.last!
+        #expect(new.pane.beside != nil && new.otherArea != nil && s.pane.beside == nil && s.window.otherArea == nil)
+        Press.send("tab", to: new); await s.settle(); #expect(new.pane.onRight || new.isInSidebar)
+    }
+    /// Dragged out of the row and let go: over nothing, and over another window.
+    @Test func aTabIsDraggedOut() async throws {
+        let s = await Stage(.ordinary(), vim: false)
+        await s.press("cmd+t cmd+shift+o")
+        let tabs = s.window.tabs, tab = tabs.zones[1].rect
+        func event(_ kind: NSEvent.EventType, _ y: CGFloat) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: kind, location: tabs.convert(CGPoint(x: tab.midX, y: y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: tabs.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        tabs.mouseDown(with: try event(.leftMouseDown, tab.midY)); tabs.mouseDragged(with: try event(.leftMouseDragged, 150))
+        #expect(s.status == "Let go to give “Documents” a window of its own")
+        s.picture("tab-away")
+        // Back in the row nothing happens.
+        tabs.mouseDragged(with: try event(.leftMouseDragged, tab.midY)); tabs.mouseUp(with: try event(.leftMouseUp, tab.midY)); await s.settle()
+        #expect(s.app.windows.count == 1 && !s.status.contains("Let go"))
+        tabs.mouseDown(with: try event(.leftMouseDown, tab.midY)); tabs.mouseDragged(with: try event(.leftMouseDragged, 150)); tabs.mouseUp(with: try event(.leftMouseUp, 150)); await s.settle()
+        let new = try #require(s.app.windows.last)
+        #expect(s.app.windows.count == 2 && titles(new) == ["Documents"] && titles(s.window) == ["Home"])
+        // The only tab of a window goes over to the other, and its window closes.
+        s.window.window.setFrameOrigin(NSPoint(x: 5000, y: 5000)); new.window.setFrameOrigin(.zero)
+        new.letGo(0, at: NSPoint(x: 5100, y: 5100)); await s.settle()
+        #expect(s.app.windows.count == 1 && titles(s.window) == ["Home", "Documents"] && s.folder == "/Documents")
+        await s.press("cmd+up"); #expect(s.folder == "", "it still works")
+    }
+    @Test func openOnTheOtherSide() async {
+        let s = await Stage(.ordinary(), vim: false)
+        await s.press("cmd+alt+return")
+        #expect(s.folder == "" && s.pane.beside?.folder == s.home.path + "/Documents")
+        await s.press("down cmd+alt+return")
+        #expect(s.pane.beside?.folder == s.home.path + "/Downloads")
+    }
+}
+
+@Suite(.serialized) @MainActor struct RecentFilesTests {
+    @Test func filesThatWereOpenedAreOffered() async {
+        let s = await Stage(.ordinary(), at: "Downloads", vim: false)
+        await s.press("return down return")
+        s.window.go(s.home.path); await s.settle(); s.window.run(.recent_files); await s.settle()
+        #expect(s.window.palette?.found.map(\.title) == ["three.jpg", "one.jpg", "Forget all recent files and places"])
+        s.picture("recent-files")
+        await s.press("o n e return")
+        #expect(s.outside.notes.last == "open \(s.home.path)/Downloads/one.jpg" && s.app.recentFiles.first?.hasSuffix("/one.jpg") == true)
+        s.home.remove("Downloads/one.jpg"); s.window.run(.recent_files); await s.settle(); await s.press("return")
+        #expect(s.status.contains("not there any more"))
+        s.window.run(.recent_files); await s.settle(); await s.press("cmd+return")
+        #expect(s.folder == "/Downloads" && s.window.panes.count == 2)
+        s.window.run(.recent_files); await s.settle(); await s.press("f o r g e t return")
+        #expect(s.app.recentFiles.isEmpty && s.app.recent.isEmpty)
+    }
+    @Test func nothingIsKeptWhenItIsOff() async {
+        let s = await Stage(.ordinary(), config: "[general]\nrecent_places = false\n", at: "Downloads", vim: false)
+        await s.press("return")
+        #expect(s.app.recentFiles.isEmpty)
+    }
+    @Test func theOriginalOfALink() async {
+        let t = TestFolder.ordinary(); t.link("way", to: "Documents/Notes"); t.link("lost", to: "/nowhere/at/all")
+        let s = await Stage(t, vim: false)
+        s.pane.shown.setCursor(s.rows.firstIndex(of: "way")); s.window.run(.show_original); await s.settle()
+        #expect(s.folder == "/Documents" && s.cursor == "Notes")
+        s.window.go(t.path); await s.settle(); s.pane.shown.setCursor(s.rows.firstIndex(of: "Empty")); s.window.run(.show_original); await s.settle()
+        #expect(s.folder == "" && s.status.contains("no link and no alias"))
+    }
+}

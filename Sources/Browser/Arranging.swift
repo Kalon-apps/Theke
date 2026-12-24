@@ -15,6 +15,8 @@ extension BrowserController {
         case .smaller: resize(-1)
         case .usual_zoom: resize(0)
         case .recent_places: showPlaces()
+        case .recent_files: showFiles()
+        case .open_on_other_side: openOnOtherSide()
         case .two_panes: pane.beside == nil ? openSide() : closeSide()
         case .copy_to_other, .move_to_other: sendOver(command)
         default: break
@@ -49,6 +51,13 @@ extension BrowserController {
         other.go(pane.folder, item: pane.cursorPath.map(Paths.name))
         layout()
         showPane()
+    }
+
+    /// The folder the cursor is on, beside the one it is in.
+    private func openOnOtherSide() {
+        guard let folder = folderHere() else { return }
+        if pane.beside == nil { openSide() }
+        pane.beside?.go(folder)
     }
 
     /// The side in use stays.
@@ -196,6 +205,49 @@ extension BrowserController {
             })
         }
         return lines
+    }
+
+    // MARK: Recent files
+
+    /// Those that were opened from here; what other programs opened, macOS does not tell.
+    private func showFiles() {
+        let home = app.surroundings.home
+        func leave(_ view: BrowserController?) { view?.closeOverlays(); view?.isInSidebar = false }
+        var lines = app.recentFiles.map { path in
+            let name = Paths.name(path), folder = Paths.parent(path) ?? "/"
+            var line = Choice(id: path, title: name, detail: folder == home ? "Home" : Paths.short(folder, home: home), words: [Paths.short(path, home: home)], sign: .symbol("doc")) { [weak self] in
+                leave(self)
+                self?.openAgain(path)
+            }
+            line.inTab = { [weak self] in leave(self); self?.openTab(folder, inFront: true, visit: .init(folder, item: name)) }
+            return line
+        }
+        if !lines.isEmpty {
+            lines.append(Choice(id: "forget", title: "Forget all recent files and places", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
+                leave(self)
+                self?.app.forgetRecent()
+                self?.say("Both lists are empty now")
+            })
+        }
+        let view = ChoiceView(look, hint: "Which file do you want to open again?", nothing: lines.isEmpty ? "No file was opened from here yet" : "No file is called that", lines)
+        view.opener = .recent_files
+        show(view)
+    }
+    private func openAgain(_ path: String) {
+        Work.begin()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let isThere = AskDisk.what(path) != .nothing
+            DispatchQueue.main.async { [weak self] in
+                Work.end()
+                guard let self else { return }
+                guard isThere else { return say("“\(Paths.name(path))” is not there any more") }
+                app.opened(path)
+                app.outside.open(URL(fileURLWithPath: path), with: nil) { _, error in
+                    guard error != nil else { return }
+                    DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No program could open “\(Paths.name(path))”") } }
+                }
+            }
+        }
     }
 
     // MARK: Moving

@@ -117,6 +117,28 @@ extension BrowserController {
     }
 
     /// An alias leads on: into its folder, or to its file. `asItIs` opens what is none.
+    /// Goes to where a link or an alias leads.
+    func showOriginal() {
+        guard let path = pane.cursorPath else { return }
+        Work.begin()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let alias = AskDisk.alias(path), goal = AskDisk.goal(ofLink: path), isThere = goal.map { AskDisk.what($0) != .nothing } ?? false
+            DispatchQueue.main.async { [weak self] in
+                Work.end()
+                guard let self else { return }
+                let name = Paths.name(path)
+                switch alias {
+                case .folder(let target), .file(let target): go(Paths.parent(target) ?? "/", item: Paths.name(target))
+                case .lost: say("There is nothing where “\(name)” leads")
+                case .none:
+                    guard let goal else { return say("“\(name)” is no link and no alias") }
+                    guard isThere else { return say("There is nothing where “\(name)” leads") }
+                    go(Paths.parent(goal) ?? "/", item: Paths.name(goal))
+                }
+            }
+        }
+    }
+
     func follow(_ path: String, asItIs: @escaping @MainActor () -> Void) {
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {

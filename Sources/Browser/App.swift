@@ -174,7 +174,7 @@ import BrowserCore
         }
         pins = Pins(text(surroundings.pinsFile) ?? "")
         settings = remembered.apply(to: file)
-        if !settings.recentPlaces, remembered.recent != nil { forgetRecent() }
+        if !settings.recentPlaces, remembered.recent != nil || remembered.recentFiles != nil { forgetRecent() }
         keyMap = settings.keyMap
         readPalette()
         look = makeLook()
@@ -388,8 +388,15 @@ import BrowserCore
         remembered.visit(folder)
         saveSoon()
     }
+    var recentFiles: [String] { settings.recentPlaces ? remembered.recentFiles ?? [] : [] }
+    func opened(_ file: String) {
+        guard settings.recentPlaces else { return }
+        remembered.opened(file)
+        saveSoon()
+    }
     func forgetRecent() {
         remembered.recent = nil
+        remembered.recentFiles = nil
         saveSoon()
     }
     /// Servers one has been connected to, the last one first.

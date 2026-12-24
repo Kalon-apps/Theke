@@ -69,7 +69,7 @@ extension App: NSMenuDelegate {
             nil, NSMenu.line("Services", services), nil, system("Hide \(Product.name)", #selector(NSApplication.hide(_:)), "h"),
             system("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             system("Show All", #selector(NSApplication.unhideAllApplications(_:)), "")] + all(nil, .quit))
-        let file = NSMenu.make("File", all(.new_window, .new_tab, .reopen_tab, nil, .open, .open_in_tab, .open_in_background_tab, .open_in_window, .open_with, .look_inside, .show_in_finder, .open_terminal, nil,
+        let file = NSMenu.make("File", all(.new_window, .new_tab, .reopen_tab, nil, .open, .open_in_tab, .open_in_background_tab, .open_in_window, .open_on_other_side, .open_with, .look_inside, .show_original, .show_in_finder, .open_terminal, nil,
                                            .show_info, .quick_preview, .share, .pin_folder, nil) + whyOff
                                 + all(.new_folder, .folder_with_selection, .new_file, .rename, .rename_many, .duplicate, .make_alias, .make_link, .edit_tags)
                                 + [NSMenu.line("Archives", .make("Archives", all(.compress, .compress_as, nil, .extract, .extract_to)))]
@@ -84,9 +84,9 @@ extension App: NSMenuDelegate {
                                 + all(.forget_view, nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .unfold, .fold, .folder_sizes, .refresh, nil, .bigger, .smaller, .usual_zoom, nil, .full_screen))
         for menu in [view] + view.items.compactMap(\.submenu) { menu.delegate = self }
         let go = NSMenu.make("Go", all(.back, .forward, .parent_folder, nil, .go_home, .go_desktop, .go_documents, .go_downloads, .go_applications, .go_root, .go_trash, nil,
-                                       .recent_places, .edit_path, nil, .connect_server, .eject))
+                                       .recent_places, .recent_files, .edit_path, nil, .connect_server, .eject))
         let window = NSMenu.make("Window", [system("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), system("Zoom", #selector(NSWindow.performZoom(_:)), "")]
-                                + all(nil, .next_tab, .previous_tab))
+                                + all(nil, .next_tab, .previous_tab, .tab_to_window))
         let help = NSMenu.make("Help", all(.command_palette, .show_keys))
         NSApp.windowsMenu = window
         NSApp.helpMenu = help
@@ -149,8 +149,9 @@ extension BrowserController {
         let one = rows.count == 1 ? shown.entry(rows[0]) : nil, isFolder = one?.opensAsFolder == true, isPackage = one?.flags.contains(.package) == true
         let areArchives = rows.allSatisfy { shown.kind($0).family == .archive }
         var items = all(.open)
-        if isFolder { items += all(.open_in_tab, .open_in_window) } else { items.append(NSMenu.line("Open with", openWithMenu())) }
+        if isFolder { items += all(.open_in_tab, .open_in_window) + (pane.beside == nil ? [] : all(.open_on_other_side)) } else { items.append(NSMenu.line("Open with", openWithMenu())) }
         if isPackage || areArchives && one != nil { items.append(line(.look_inside)) }
+        if one?.flags.contains(.link) == true { items.append(line(.show_original)) }
         if pane.found != nil, one != nil, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         items += [nil] + app.whyOff + all(.trash, .delete_for_good, nil) + looking + all(one == nil ? .rename_many : .rename, .duplicate, .make_alias) + (one == nil ? all(.folder_with_selection) : [])
         items += all(nil, .compress, .compress_as) + (areArchives ? all(.extract, .extract_to) : [])

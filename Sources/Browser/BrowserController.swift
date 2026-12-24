@@ -7,7 +7,7 @@ import FileWorker
     unowned let app: App
     let window: BrowserWindow
     var panes: [Pane] = []
-    private(set) var front = 0
+    var front = 0
     var pane: Pane { panes[front] }
     var look: Look { app.look }
 
@@ -143,6 +143,8 @@ import FileWorker
         tabs.onSelect = { [weak self] in self?.selectTab($0) }
         tabs.onClose = { [weak self] in self?.closeTab($0) }
         tabs.onNew = { [weak self] in self?.run(.new_tab) }
+        tabs.onAway = { [weak self] i in self.map { me in i.map { me.say(me.panes.count > 1 ? "Let go to give “\(me.panes[$0].title)” a window of its own" : "Let go over another window to move the tab there") } ?? me.unsay() } }
+        tabs.onLetGo = { [weak self] in self?.letGo($0, at: $1) }
         tabs.onMove = { [weak self] in self?.moveTab($0, $1) }
         preview.onResize = { [weak app] width in app?.change { $0.previewWidth = width } }
         grip.onDrag = { [weak app] x in app?.change { $0.sidebarWidth = min(400, max(140, Double(x))) } }
@@ -513,6 +515,7 @@ import FileWorker
         let name = Paths.name(path), url = URL(fileURLWithPath: path, isDirectory: entry.opensAsFolder || entry.flags.contains(.package))
         if entry.flags.contains(.brokenLink) { return say("There is nothing where “\(name)” leads") }
         if entry.flags.contains(.special) { return say("“\(name)” is not a file that can be opened") }
+        app.opened(path)
         let done: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
             guard error != nil else { return }
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No program could open “\(name)”") } }

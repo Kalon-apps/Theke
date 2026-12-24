@@ -132,7 +132,9 @@ extension BrowserController {
         case .compress, .compress_as, .extract, .extract_to: archive(command)
         case .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash: tidy(command)
         case .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications: extra(command)
-        case .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places: arrange(command)
+        case .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places, .recent_files, .open_on_other_side: arrange(command)
+        case .tab_to_window: giveOwnWindow(front)
+        case .show_original: showOriginal()
         case .open_settings_file: app.openSettingsFile()
         case .command_palette: show(allCommands())
         case .show_keys: showKeys()
@@ -173,7 +175,7 @@ extension BrowserController {
     }
 
     /// The folder under the cursor, for "open in a new tab".
-    private func folderHere() -> String? {
+    func folderHere() -> String? {
         if isInSidebar, let i = sidebar.cursor, sidebar.rows.indices.contains(i) { return sidebar.rows[i].isFolder ? sidebar.rows[i].place.path : nil }
         guard let row = pane.shown.cursor, opensHere(pane.shown, row) else { return nil }
         return pane.path(row)

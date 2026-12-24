@@ -11,13 +11,19 @@ import BrowserCore
     var onClose: (Int) -> Void = { _ in }
     var onNew: () -> Void = {}
     var onMove: (Int, Int) -> Void = { _, _ in }
+    /// A tab is dragged away from the row; nil when it is back.
+    var onAway: (Int?) -> Void = { _ in }
+    /// It was let go there; the point is on the screen.
+    var onLetGo: (Int, NSPoint) -> Void = { _, _ in }
     /// Files that are dragged over a tab, and dropped on it.
     var onDragOver: (Int?, NSDraggingInfo) -> NSDragOperation = { _, _ in [] }
     var onDrop: (Int, NSDraggingInfo) -> Bool = { _, _ in false }
     var onDragLeft: () -> Void = {}
     private var goal: Int? { didSet { if goal != oldValue { needsDisplay = true } } }
-    private var dragged: (index: Int, start: CGFloat, moved: Bool)?
+    private var dragged: (index: Int, start: CGFloat, moved: Bool, isAway: Bool)?
     private static let high: CGFloat = 28
+    /// So far from the row a tab no longer changes places in it.
+    private static let away: CGFloat = 40
 
     override init(_ look: Look) {
         super.init(look)
@@ -64,6 +70,8 @@ import BrowserCore
             let isFront = i == front, isLit = hovered.map { zones[$0].rect.intersects(rect) } ?? false
             if isFront { p.fill(rect, .field, radius: look.radius * 0.7) } else if isLit { p.fill(rect, .field, radius: look.radius * 0.7, opacity: 0.5) }
             if goal == i { p.fill(rect, .accent, radius: look.radius * 0.7, opacity: 0.25); p.frame(rect, .accent, radius: look.radius * 0.7, width: 2) }
+            // Only its outline stays while it is somewhere else.
+            if let dragged, dragged.isAway, dragged.index == i { p.fill(rect, .panel, radius: look.radius * 0.7); p.frame(rect, .line, radius: look.radius * 0.7); continue }
             let hasCross = items.count > 1 && isLit && rect.width >= 60
             let room = rect.width - 24
             let width = min(look.lines.line(items[i].title, .init(font: isFront ? .strong : .normal, role: .text)).width, room)
@@ -107,11 +115,13 @@ import BrowserCore
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         let at = convert(event.locationInWindow, from: nil)
-        if let z = zone(at: at), z < items.count { dragged = (z, at.x, false) }
+        if let z = zone(at: at), z < items.count { dragged = (z, at.x, false, false) }
     }
     override func mouseDragged(with event: NSEvent) {
         guard let d = dragged else { return }
-        let x = convert(event.locationInWindow, from: nil).x
+        let at = convert(event.locationInWindow, from: nil), x = at.x, isAway = at.y < -TabsView.away || at.y > bounds.height + TabsView.away
+        if isAway != d.isAway { dragged!.isAway = isAway; needsDisplay = true; onAway(isAway ? d.index : nil) }
+        if isAway { dragged!.moved = true; return }
         guard d.moved || abs(x - d.start) > 6 else { return }
         dragged!.moved = true
         guard let to = tabs.firstIndex(where: { x >= $0.minX && x <= $0.maxX }), to != d.index else { return }
@@ -122,8 +132,10 @@ import BrowserCore
         dragged!.index = to
     }
     override func mouseUp(with event: NSEvent) {
-        let moved = dragged?.moved == true
+        let moved = dragged?.moved == true, away = dragged.flatMap { $0.isAway ? $0.index : nil }
         dragged = nil
+        needsDisplay = true
+        if let away { return onLetGo(away, window?.convertPoint(toScreen: event.locationInWindow) ?? .zero) }
         if !moved { super.mouseUp(with: event) }
     }
     override func pressedNothing(_ event: NSEvent) { TopBar.moveWindow(window, event) }

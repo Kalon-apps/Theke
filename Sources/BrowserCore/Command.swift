@@ -2,16 +2,16 @@
 /// docs/keys.md all come from this list.
 public enum Command: String, CaseIterable, Sendable {
     case down, up, enter_folder, parent_folder, unfold, fold, open, first, last, half_page_down, half_page_up, page_down, page_up
-    case back, forward, go_home, go_desktop, go_documents, go_downloads, go_applications, go_trash, go_root, recent_places, edit_path, connect_server, eject, refresh
+    case back, forward, go_home, go_desktop, go_documents, go_downloads, go_applications, go_trash, go_root, recent_places, recent_files, edit_path, connect_server, eject, refresh
     case filter, search
     case select_down, select_up, toggle_selection, select_range, select_all, invert_selection, select_pattern, clear
     case quick_preview, show_info, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, view_grid, two_panes, folder_sizes, full_screen, bigger, smaller, usual_zoom
     case sort_name, sort_kind, sort_size, sort_changed, sort_created, sort_added, reverse_sort
     case group_none, group_kind, group_changed, group_size, forget_view
-    case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
+    case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab, open_on_other_side, tab_to_window
     case tab_1, tab_2, tab_3, tab_4, tab_5, tab_6, tab_7, tab_8, last_tab
     case new_window, open_in_window, close_window, switch_area
-    case open_with, look_inside, share, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
+    case open_with, look_inside, share, show_in_finder, show_original, open_terminal, copy_path, copy_name, pin_folder, show_menu
     case copy_files, cut_files, paste, move_here, copy_to_other, move_to_other, duplicate, make_alias, make_link, rename, rename_many, new_folder, folder_with_selection, new_file
     case compress, compress_as, extract, extract_to, edit_tags, trash, put_back, empty_trash, delete_for_good, undo, redo, stop_change, pause_change
     case command_palette, show_keys, open_settings, open_settings_file, about, quit
@@ -53,6 +53,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .go_applications: return ("Applications", .going, ["cmd+shift+a"], ["g a"])
         case .go_trash: return ("The Trash", .going, [], ["g x"])
         case .recent_places: return ("Recent places", .going, ["cmd+ctrl+r"], ["g r"])
+        case .recent_files: return ("Recent files", .going, [], ["g R"])
         case .connect_server: return ("Connect to a server", .going, ["cmd+k"], ["g s"])
         case .eject: return ("Eject the disk", .going, ["cmd+e"], ["g E"])
         case .go_root: return ("The whole disk", .going, ["cmd+shift+c"], ["g /"])
@@ -107,6 +108,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .previous_tab: return ("Previous tab", .tabs, ["ctrl+shift+tab", "cmd+shift+["], ["g T"])
         case .open_in_tab: return ("Open in a new tab", .tabs, ["cmd+return"], ["T"])
         case .open_in_background_tab: return ("Open in a tab behind", .tabs, ["cmd+shift+return"], [])
+        case .open_on_other_side: return ("Open on the other side", .tabs, ["cmd+alt+return"], [])
+        case .tab_to_window: return ("Give the tab a window of its own", .tabs, [], ["g w"])
         case .tab_1: return ("Tab 1", .tabs, ["cmd+1"], [])
         case .tab_2: return ("Tab 2", .tabs, ["cmd+2"], [])
         case .tab_3: return ("Tab 3", .tabs, ["cmd+3"], [])
@@ -125,6 +128,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .look_inside: return ("Look inside", .files, [], ["L"])
         case .share: return ("Share", .files, [], ["S"])
         case .show_in_finder: return ("Show in Finder", .files, ["cmd+alt+r"], ["g f"])
+        case .show_original: return ("Show the original", .files, [], ["g l"])
         case .open_terminal: return ("Terminal here", .files, ["ctrl+`", "f4"], ["!"])
         case .copy_path: return ("Copy the path", .files, ["cmd+alt+c"], ["c p"])
         case .copy_name: return ("Copy the name", .files, [], ["c n"])
@@ -206,6 +210,10 @@ public enum Command: String, CaseIterable, Sendable {
         case .unfold: return ["Expand", "Tree", "Unfold"]
         case .fold: return ["Collapse", "Fold"]
         case .forget_view: return ["Reset", "Usual view"]
+        case .recent_files: return ["History", "Opened", "Last"]
+        case .show_original: return ["Target", "Alias", "Link"]
+        case .open_on_other_side: return ["Split", "Side by side"]
+        case .tab_to_window: return ["Detach", "Split view", "Move"]
         case .recent_places: return ["History", "Visited", "Pinned", "Disks"]
         default: return []
         }
