@@ -41,6 +41,12 @@ public enum AskDisk {
         }
         return folder
     }
+
+    /// Whether "a" and "A" are one name on the disk of this folder, as usual on a Mac.
+    public static func ignoresCase(_ folder: String) -> Bool {
+        Fence.check(folder)
+        return pathconf(folder, _PC_CASE_SENSITIVE) != 1
+    }
 }
 
 extension AskDisk {

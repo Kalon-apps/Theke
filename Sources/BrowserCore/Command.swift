@@ -19,7 +19,7 @@ public enum Command: String, CaseIterable, Sendable {
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
         .compress, .compress_as, .extract, .extract_to,
-        .rename_many, .put_back, .empty_trash, .go_trash,
+        .put_back, .empty_trash, .go_trash,
         .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
         .two_panes, .copy_to_other, .move_to_other, .recent_places,
     ]

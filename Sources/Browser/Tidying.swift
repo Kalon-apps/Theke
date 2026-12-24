@@ -16,8 +16,31 @@ extension BrowserController {
             // Beside the originals, or here if they were found in several folders.
             let beside = Set(paths.compactMap(Paths.parent)), folder = beside.count == 1 ? beside.first! : pane.folder
             start(command == .make_alias ? .alias(paths, to: folder) : .link(paths, to: folder))
+        case .rename_many: renameMany()
         default: break
         }
+    }
+
+    private func renameMany() {
+        guard chosen() != nil else { return }
+        let shown = pane.shown, rows = shown.selectedRows, paths = rows.map(pane.path)
+        let folders = Set(paths.compactMap(Paths.parent))
+        guard folders.count == 1, let folder = folders.first else { return say("These are in different folders") }
+        let items = zip(rows, paths).map { row, path in
+            let name = Paths.name(path), entry = shown.entry(row)
+            return RenameRule.Item(name: name, ending: Names.split(name, isFolder: entry.opensAsFolder).ending, changed: entry.modified)
+        }
+        closeOverlays()
+        top.stopEditing()
+        let view = RenameView(look, RenameItems(folder: folder, paths: paths, items: items))
+        view.onDone = { [weak self] all in
+            self?.closeOverlays()
+            if let all { self?.start(.renameMany(all)) }
+        }
+        root.addSubview(view)
+        renameSheet = view
+        view.frame = root.bounds
+        view.takeKeys()
     }
 
     /// An alias leads on: into its folder, or to its file. `asItIs` opens what is none.
