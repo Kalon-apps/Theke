@@ -22,6 +22,8 @@ import BrowserCore
         var field: (text: String, hint: String)?
         /// What is typed isn't shown.
         var isSecret = false
+        /// Ways to do it, below the field. Tab goes from one to the next. The note says what the chosen one is good for.
+        var ways: [(title: String, note: String)] = []
         /// "The same for all that follow", if more may follow.
         var forAll = false
         /// It belongs to a change that is under way, and goes when that is stopped.
@@ -35,6 +37,8 @@ import BrowserCore
     private func give(_ answer: Answer?) { if let answer, answer.check(self) { onAnswer(answer) } }
     let content: Content
     private(set) var isForAll = false
+    /// Which of the ways is chosen.
+    var way = 0 { didSet { rebuild() } }
     private let field: NSTextField
     var typed: String { field.stringValue }
     /// What is wrong with what was typed.
@@ -54,11 +58,17 @@ import BrowserCore
         guard content.field != nil else { window?.makeFirstResponder(nil); return }
         field.takeKeys(look)
     }
-    func controlTextDidChange(_ notification: Notification) { if complaint != nil { complaint = nil } }
+    func controlTextDidChange(_ notification: Notification) {
+        if complaint != nil { complaint = nil }
+        // An ending that is typed chooses, too.
+        if let i = content.ways.firstIndex(where: { typed.lowercased().hasSuffix("." + $0.title) }), i != way { way = i }
+    }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(insertNewline(_:)): give(content.answers.first)
         case #selector(cancelOperation(_:)): give(content.answers.first { $0.key == "escape" })
+        case #selector(insertTab(_:)) where !content.ways.isEmpty: way = (way + 1) % content.ways.count
+        case #selector(insertBacktab(_:)) where !content.ways.isEmpty: way = (way + content.ways.count - 1) % content.ways.count
         default: return false
         }
         return true
@@ -94,11 +104,20 @@ import BrowserCore
     var box: CGRect {
         var height = 24 + 26 + CGFloat(lines.count) * step + 20 + 32 + 20 + rowsAbove
         if content.field != nil { height += 44 }
+        if !content.ways.isEmpty { height += 44 + step }
         if content.forAll { height += 32 }
         if complaint != nil { height += step }
         return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(TopBar.height + 8, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
     }
     private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
+    private var ways: [CGRect] {
+        var x = fieldBox.minX
+        return content.ways.map { way in
+            defer { x += wayWidth(way.title) + 8 }
+            return CGRect(x: x, y: fieldBox.maxY + 12, width: wayWidth(way.title), height: 28)
+        }
+    }
+    private func wayWidth(_ title: String) -> CGFloat { look.lines.line(title, .init(font: .normal, role: .text)).width + 24 }
     private func answerWidth(_ a: Answer) -> CGFloat { look.lines.line(a.title, .init(font: .strong, role: .text)).width + 28 + keyWidth(a) }
     private func keyWidth(_ a: Answer) -> CGFloat { sign(a).isEmpty ? 0 : look.lines.line(sign(a), .init(font: .small, role: .text)).width + 8 }
     /// Its key. Return gives the first one, whatever its own key is.
@@ -118,6 +137,7 @@ import BrowserCore
     override func makeZones() -> [Zone] {
         field.place(in: fieldBox.insetBy(dx: 10, dy: 0))
         var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: { [weak self] in self?.give(a) }) }
+        zones += zip(content.ways, ways).enumerated().map { i, way in Zone(rect: way.1, name: way.0.title, isOn: i == self.way, tip: way.0.note, action: { [weak self] in self?.way = i }) }
         if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
         return zones
     }
@@ -138,8 +158,15 @@ import BrowserCore
         }
         if content.field != nil {
             p.fill(fieldBox, .field, radius: look.radius * 0.7)
-            if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + 16, width: width) }
+            if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + 16 + (content.ways.isEmpty ? 0 : 44 + step), width: width) }
         }
+        for (i, (way, rect)) in zip(content.ways, ways).enumerated() {
+            let isOn = i == self.way
+            if isOn || hovered == answers.count + i { p.fill(rect, isOn ? .selection : .field, radius: look.radius * 0.7) }
+            p.text(way.title, .normal, isOn ? .on_selection : .muted, x: rect.minX + 12, middle: rect.midY)
+            if isOn { p.text(way.note, .small, .muted, x: left, middle: rect.maxY + 8 + step / 2, width: width) }
+        }
+        if let last = ways.last { p.text("tab", .small, .muted, x: last.maxX + 8, middle: last.midY) }
         if content.forAll {
             let mark = CGRect(x: forAll.minX + 4, y: forAll.midY - 8, width: 16, height: 16)
             p.fill(mark, isForAll ? .accent : .field, radius: 4)

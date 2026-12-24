@@ -43,7 +43,9 @@ extension Worker {
 
     /// One thing at the top goes to the folder as it is, several into a new folder with the name of the archive, so that they don't get lost among others.
     func extract(_ archives: [String], _ folder: String, _ only: [String]?, _ password: String?, _ outcome: inout Outcome) throws {
+        hand.culprit = [Worker.name(folder)]
         let target = try Folder(folder)
+        hand.culprit = []
         outcome.places[target.path] = folder
         for path in archives { let (parent, name) = Worker.split(path); course.total += (try? Folder(parent))?.facts(orNil: name)?.size ?? 0 }
         var leftOut: [Outcome.Problem] = []
