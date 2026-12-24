@@ -37,6 +37,8 @@ import BrowserCore
         /// It does nothing at the moment.
         var isDim = false
         var parts: [Part] = []
+        /// One of very many.
+        var isTight = false
         /// Back to the usual value; nil if it has it.
         var reset: Part?
     }
@@ -122,7 +124,7 @@ import BrowserCore
         let textWidth = max(40, isBeside && !line.parts.isEmpty ? room - flowed.width - 20 : room)
         let title = line.title.isEmpty ? [] : look.lines.wrapped(line.title, titleStyle, width: textWidth), help = text.isEmpty ? [] : look.lines.wrapped(text, helpStyle, width: textWidth)
         let textHeight = CGFloat(title.count) * step + CGFloat(help.count) * (step - 1)
-        let height = isBeside ? max(textHeight, partHeight) + 16 : textHeight + 8 + flowed.height + 20
+        let height = isBeside ? max(textHeight, partHeight) + (line.isTight ? 8 : 16) : textHeight + 8 + flowed.height + 20
         let dx = isBeside ? left + room - flowed.width : left, dy = isBeside ? y + ((height - partHeight) / 2).rounded() : y + 10 + textHeight + 8
         var parts = zip(line.parts, flowed.rects).map { ($0, $1.offsetBy(dx: dx, dy: dy)) }
         if let reset = line.reset { parts.append((reset, CGRect(x: right - partHeight + 6, y: isBeside ? dy : y + 6, width: partHeight, height: partHeight))) }
