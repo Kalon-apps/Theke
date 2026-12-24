@@ -570,7 +570,9 @@ public final class Worker: @unchecked Sendable {
                         // No Trash for the old one: everything back as it was.
                         guard try facts(work) != nil else { throw trouble }
                         try hand.swap(work.0, work.1, with: target.0, target.1)
-                        if plan.kind == .move { try goBack(work) } else { try hand.remove(work.1, in: work.0, force: true) }
+                        if plan.kind == .move { try goBack(work) }
+                        // The copy could be seen for a moment. If someone has written into it, it stays, beside the other.
+                        else if try hand.fingerprint(work.0, work.1) == placing.print { try hand.remove(work.1, in: work.0, force: true) } else { try show(work, at: target) }
                         if !isAfterCrash { late = trouble }
                         return []
                     }

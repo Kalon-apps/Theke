@@ -44,6 +44,25 @@ import Testing
     }
     @Test func savedAtEveryStep() { ReviewedTests.saveAtEveryStep("out") { let b = Bench(); b.folder.folder("in"); b.folder.folder("out"); return b } }
 
+    /// Saved anew before the swap, so the replacing is taken back; and just before that someone writes into the copy that stands there.
+    @Test(arguments: [true, false]) func writtenIntoTheCopyBeforeItIsTakenBack(isFolder: Bool) {
+        let inside = isFolder ? "a/x" : "a"
+        b.folder.file("in/" + inside, "incoming"); b.folder.file("out/" + inside, "old")
+        nonisolated(unsafe) var swaps = 0
+        b.worker.hand.beforeChange = { [b] what in
+            guard what == "swap" else { return }
+            swaps += 1
+            if swaps == 1 {
+                if isFolder { b.folder.file("next/x", "SAVED LATER"); rename(b.p("out/a"), b.p("aside")); rename(b.p("next"), b.p("out/a")) } else { ReviewedTests.save(b, "out/a") }
+            } else if b.folder.text("out/" + inside) == "incoming" { let f = open(b.p("out/" + inside), O_WRONLY | O_TRUNC); write(f, "WRITTEN", 7); close(f) }
+        }
+        let o = b.worker.perform(.copy([b.p("in/a")], to: b.p("out")), ask: { _ in (.replace, false) })
+        b.worker.hand.beforeChange = nil
+        #expect(o.problems == [.init(name: "a", trouble: .changedMeanwhile)])
+        let seen = b.tree("out").values.joined(separator: "\n")
+        #expect(seen.contains("SAVED LATER") && seen.contains("WRITTEN") && b.leftovers.isEmpty, "\(b.tree("out")) \(b.leftovers)")
+    }
+
     @Test func aRefusedUndoDoesNotBlockTheOnesBefore() {
         b.folder.file("in/a", "a"); b.folder.file("in/b", "b")
         _ = b.worker.perform(.rename(b.p("in/a"), to: "z"))
