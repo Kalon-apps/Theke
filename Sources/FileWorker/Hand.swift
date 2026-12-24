@@ -281,8 +281,8 @@ final class Hand: @unchecked Sendable {
     }
     /// Removes an item with everything in it. `force` is for our own half-made copies, which may hold locked files.
     /// It never goes on to another disk that is mounted inside.
-    /// `each` is called after every item and can end it there.
-    func remove(_ name: String, in folder: Folder, force: Bool = false, each: () throws -> Void = {}) throws {
+    /// `each` is called after every item and can end it there. A file that was written to after `unlessLater` ends it, too.
+    func remove(_ name: String, in folder: Folder, force: Bool = false, unlessLater: Int64? = nil, each: () throws -> Void = {}) throws {
         try naming(name) {
             guard let facts = try folder.facts(name) else { throw Trouble.notThere }
             if facts.isLocked { if force { try? setFlags(name, in: folder, facts.flags & ~Facts.locks) } else { throw Trouble.locked } }
@@ -291,9 +291,10 @@ final class Hand: @unchecked Sendable {
                 if force, facts.mode & 0o700 != 0o700 { try check(folder, name, "mode"); fchmodat(folder.descriptor, name, 0o700, AT_SYMLINK_NOFOLLOW) }
                 let inside = try Folder(name, in: folder)
                 // Some go by themselves, as the "._" files of other systems.
-                for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force, each: each) }
+                for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force, unlessLater: unlessLater, each: each) }
             }
             try check(folder, name, "remove")
+            if let unlessLater, facts.kind == .file, let now = try folder.facts(name), now.modified > unlessLater { throw Trouble.changedMeanwhile }
             try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
             try each()
         }

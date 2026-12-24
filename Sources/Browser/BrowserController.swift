@@ -425,7 +425,9 @@ import FileWorker
     /// Folders open here, files with their program.
     private func openChosen() {
         let shown = pane.shown
-        let rows = shown.selectedCount > 0 ? shown.selectedRows : shown.cursor.map { [$0] } ?? []
+        // What was under the cursor has gone by itself: first show what is there now, the next Return opens it.
+        if shown.isAdrift, shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
+        let rows = pane.chosenRows
         if rows.count == 1, shown.entry(rows[0]).opensAsFolder { enter(rows[0]); return }
         guard !isTooMuch(rows.count) else { return }
         for row in rows {

@@ -80,8 +80,14 @@ extension BrowserController {
     private func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
     func start(_ change: Change, then: @escaping (Outcome) -> Void = { _ in }) {
-        let acts = acts, began = DispatchTime.now()
+        let acts = acts, began = DispatchTime.now(), pane = pane
+        switch change {
+        case .move(let paths, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
+        case .rename(let path, _): pane.willLeave([path])
+        default: break
+        }
         changes.start(change, in: self) { [weak self] outcome in
+            pane.haveLeft = true
             then(outcome)
             guard let self else { return }
             finished(outcome, "", isAlone: acts == self.acts, since: began)
@@ -102,7 +108,7 @@ extension BrowserController {
     private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime) {
         app.windows.forEach { $0.pane.refresh() }
         if isAlone {
-            let made = outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name)
+            let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
             // What was just made is always seen, also when it doesn't fit what is being looked for.
             if let finding = pane.finding {
                 let test = NameTest(words: finding.text)
@@ -208,17 +214,25 @@ extension BrowserController {
         endRenaming()
         view.reveal(row)
         let path = pane.path(row), name = Paths.name(path)
-        let field = NameField(look, name, isFolder: pane.shown.entry(row).opensAsFolder) { [weak self] new in
-            guard let self else { return }
-            endRenaming()
-            guard let new, new != name else { return }
-            if let trouble = Names.check(new, was: name) { return say("Not renamed: " + trouble.reason) }
-            start(.rename(path, to: new))
+        let field = NameField(look, name, isFolder: pane.shown.entry(row).opensAsFolder) { [weak self] new, isReturn in
+            guard let self else { return true }
+            if isReturn, let new, new != name, Paths.parent(path) == pane.folder, pane.model.row(named: new) != nil {
+                say("There is already “\(new)” here. Another name, or Esc to leave it")
+                return false
+            }
+            defer { afterRenaming(path, name, new) }
+            return true
         }
         renaming = (field, pane.shown.name(row), path)
         view.addSubview(field)
         placeNameField()
         field.takeKeys()
+    }
+    private func afterRenaming(_ path: String, _ name: String, _ new: String?) {
+        endRenaming()
+        guard let new, new != name else { return }
+        if let trouble = Names.check(new, was: name) { return say("Not renamed: " + trouble.reason) }
+        start(.rename(path, to: new))
     }
     func endRenaming() {
         guard let (field, _, _) = renaming else { return }
@@ -296,11 +310,12 @@ extension BrowserController {
 /// The field in which a name is changed, in its row. The letters stay exactly where they were.
 @MainActor final class NameField: NSView, NSTextFieldDelegate {
     let text = NSTextField()
-    private var done: ((String?) -> Void)?
+    /// Gets the new name, or nil, and whether it came with Return. False: go on with it.
+    private var done: ((String?, Bool) -> Bool)?
     private let look: Look
     private let isFolder: Bool
 
-    init(_ look: Look, _ name: String, isFolder: Bool, done: @escaping (String?) -> Void) {
+    init(_ look: Look, _ name: String, isFolder: Bool, done: @escaping (String?, Bool) -> Bool) {
         (self.look, self.isFolder, self.done) = (look, isFolder, done)
         super.init(frame: .zero)
         wantsLayer = true
@@ -341,11 +356,15 @@ extension BrowserController {
     func close() { done = nil; removeFromSuperview() }
     /// As with Return.
     func finish() { end(text.stringValue) }
-    private func end(_ name: String?) { let d = done; done = nil; d?(name) }
+    private func end(_ name: String?, isReturn: Bool = false) {
+        guard let d = done else { return }
+        done = nil
+        if !d(name, isReturn) { done = d }
+    }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(insertNewline(_:)): end(text.stringValue)
+        case #selector(insertNewline(_:)): end(text.stringValue, isReturn: true)
         case #selector(cancelOperation(_:)): end(nil)
         default: return false
         }

@@ -10,6 +10,9 @@ extension Worker {
         public var damaged: [String] = []
         /// They are in the Trash. If not, their disk has none.
         public var areInTrash = true
+        /// What such a copy had replaced.
+        public struct Replaced: Equatable, Sendable { public let name: String, isBack: Bool }
+        public var replaced: [Replaced] = []
         /// Copies that may not be whole, but something in them is newer, so they stay for the user to look at.
         public var doubtful: [String] = []
         /// What was going away when it was interrupted, so that a part of it is gone.
@@ -75,11 +78,17 @@ extension Worker {
             guard let copy = try? Folder(a), let original = try? Folder(b), mark.fits(original.facts(orNil: other)), let print = try? hand.fingerprint(copy, name), let state = try? hand.isCutShort(copy, name, original, other, at: at, course), state.isCut else { continue }
             guard course.goOn() else { throw Trouble.stopped }
             if state.isMore { found.doubtful.append(name); continue }
+            let old = journal.replaced(path, number)
             do { try trash(path) } catch Trouble.noTrash {
                 try delete(path, print: print)
                 found.areInTrash = false
             }
-            try journal.add(.void(path))
+            // What the copy had replaced comes back, if macOS lets us take it out of the Trash.
+            if let old {
+                let isBack = old.flatMap { try? move($0, to: path, replacing: nil) } != nil
+                found.replaced.append(.init(name: name, isBack: isBack))
+                try journal.add(isBack ? .void(path) : .voidOnly(path))
+            } else { try journal.add(.void(path)) }
             found.damaged.append(name)
         }
     }

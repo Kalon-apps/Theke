@@ -91,7 +91,8 @@ import Testing
         await s.press("f2 Notes")
         s.window.renaming?.field.text.currentEditor()?.selectAll(nil)
         await s.press("Notes return")
-        #expect(s.rows == ["Notes", "idea.txt"] && s.status.contains("the name is taken"), "\(s.status)")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.window.renaming != nil && s.status.contains("There is already “Notes” here"), "\(s.status)")
+        await s.press("escape")
         await s.press("r a/b return")
         #expect(s.rows == ["Notes", "idea.txt"] && s.status.hasPrefix("Not renamed"), "\(s.status)")
     }
@@ -324,11 +325,13 @@ import Testing
         await s.press("G r")
         s.home.remove("Documents/plan.txt")
         s.pane.refresh(); await s.settle()
-        #expect(s.window.renaming == nil && s.selected == ["Notes"])
+        #expect(s.window.renaming == nil && s.selected == [] && s.cursor == "Notes")
         await s.press("d d")
         #expect(s.has("Documents/Notes") && s.rows == ["Notes"])
         try? await Task.sleep(for: .milliseconds(1100))
         await s.press("d d")
+        #expect(s.has("Documents/Notes"), "nobody has chosen it")
+        await s.press("G d d")
         #expect(s.rows.isEmpty)
     }
     @Test func aQuestionDoesNotTakeLettersMeantForSomethingElse() async {
@@ -363,7 +366,7 @@ import Testing
         s.home.remove("Downloads/one.jpg")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.status == "“one.jpg”: it is no longer there. 2 items are done", "\(s.status)")
+        #expect(s.status == "“one.jpg”: it is no longer where it was. 2 items are done", "\(s.status)")
     }
     @Test func aHiddenNewFileIsSaid() async {
         let s = await Stage.changing(at: "Documents")
@@ -415,7 +418,7 @@ import Testing
         s.home.remove("Downloads/two.zip")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.question?.last?.contains("no longer there") == true, "\(s.question ?? []) \(s.status)")
+        #expect(s.question?.last?.contains("no longer where it was") == true, "\(s.question ?? []) \(s.status)")
     }
     @Test func aPartlyDeletedFolderIsSaid() async {
         let s = await Stage.changing(at: "Empty")

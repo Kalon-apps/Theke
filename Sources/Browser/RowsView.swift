@@ -66,7 +66,18 @@ import BrowserCore
     private(set) var layout: RowLayout
     private var area: CGRect?
     private var areaStart: CGPoint?
-    private var pressedRow: Int?
+    /// A row that is remembered for a moment. The folder can change meanwhile, so it is the item that counts and not the number.
+    private struct RowMark {
+        private let row: Int, name: String
+        private weak var model: FolderModel?
+        @MainActor init(_ row: Int, _ model: FolderModel) { (self.row, name, self.model) = (row, model.relativePath(row), model) }
+        /// Where it is now, or nil if it is gone.
+        @MainActor func row(in model: FolderModel) -> Int? {
+            guard model === self.model else { return nil }
+            return row < model.count && model.relativePath(row) == name ? row : model.row(named: name)
+        }
+    }
+    private var pressed: RowMark?
     private var now = 0
     private static let top: CGFloat = 6
 
@@ -240,21 +251,21 @@ import BrowserCore
         let point = convert(event.locationInWindow, from: nil)
         guard let row = row(at: point) else {
             areaStart = point
-            pressedRow = nil
+            pressed = nil
             owner?.rows(self, dragged: nil)
             return
         }
-        pressedRow = row
+        pressed = RowMark(row, model)
         pressedAt = point
         if event.clickCount == 2, event.modifierFlags.isDisjoint(with: [.command, .shift]) { owner?.rows(self, opened: row) } else { owner?.rows(self, pressed: row, event.modifierFlags) }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if let row = pressedRow, let start = pressedAt {
+        if let mark = pressed, let start = pressedAt {
             let to = convert(event.locationInWindow, from: nil)
             guard hypot(to.x - start.x, to.y - start.y) > 4 else { return }
-            pressedRow = nil
-            owner?.rows(self, drag: row, event)
+            pressed = nil
+            if let row = mark.row(in: model) { owner?.rows(self, drag: row, event) }
             return
         }
         guard let start = areaStart else { return }
@@ -271,8 +282,8 @@ import BrowserCore
         areaStart = nil
         if area != nil { area = nil; needsDisplay = true }
         let point = convert(event.locationInWindow, from: nil)
-        if let row = pressedRow, row == self.row(at: point), event.clickCount == 1 { owner?.rows(self, released: row, event.modifierFlags) }
-        pressedRow = nil
+        if let row = pressed?.row(in: model), row == self.row(at: point), event.clickCount == 1 { owner?.rows(self, released: row, event.modifierFlags) }
+        pressed = nil
     }
 
     override func otherMouseUp(with event: NSEvent) {
@@ -285,7 +296,8 @@ import BrowserCore
     // MARK: Dragging files
 
     private var pressedAt: CGPoint?
-    private var dropRow: Int?
+    private var dropMark: RowMark?
+    private var dropRow: Int? { dropMark?.row(in: model) }
     private var isDropGoal = false
 
     /// The rows as they are drawn, for the drag.
@@ -324,13 +336,15 @@ import BrowserCore
     }
     override func draggingExited(_ info: NSDraggingInfo?) { show(nil, false) }
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
-        let row = dropRow
+        let mark = dropMark, row = dropRow
         show(nil, false)
+        // The folder that was marked is gone. Nobody has chosen the one around it.
+        if mark != nil, row == nil { return false }
         return owner?.rows(self, dropAt: row, info) ?? false
     }
     private func show(_ row: Int?, _ whole: Bool) {
-        guard row != dropRow || whole != isDropGoal else { return }
-        (dropRow, isDropGoal) = (row, whole)
+        guard row != dropRow || row == nil && dropMark != nil || whole != isDropGoal else { return }
+        (dropMark, isDropGoal) = (row.map { RowMark($0, model) }, whole)
         needsDisplay = true
     }
 
@@ -357,7 +371,8 @@ import BrowserCore
         now = Int(Date().timeIntervalSince1970)
         let entry = model.entry(row), r = rect(row)
         let details = part == .list ? look.settings.columns.map { value($0, row, entry) } : [model.kind(row).name]
-        e.press = { [weak self] in self.map { $0.owner?.rows($0, opened: row) } }
+        let mark = RowMark(row, model)
+        e.press = { [weak self] in self.map { view in mark.row(in: view.model).map { view.owner?.rows(view, opened: $0) } } }
         e.setAccessibilityParent(self)
         e.setAccessibilityRole(.staticText)
         e.setAccessibilityLabel(([model.name(row)] + details).joined(separator: ", "))

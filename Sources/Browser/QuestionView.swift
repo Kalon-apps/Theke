@@ -107,7 +107,11 @@ import BrowserCore
     private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
     private func answerWidth(_ a: Answer) -> CGFloat { look.lines.line(a.title, .init(font: .strong, role: .text)).width + 28 + keyWidth(a) }
     private func keyWidth(_ a: Answer) -> CGFloat { sign(a).isEmpty ? 0 : look.lines.line(sign(a), .init(font: .small, role: .text)).width + 8 }
-    private func sign(_ a: Answer) -> String { KeyChord(a.key)?.symbols ?? "" }
+    /// Its key. Return gives the first one, whatever its own key is.
+    private func sign(_ a: Answer) -> String {
+        let own = KeyChord(a.key)?.symbols ?? ""
+        return a.title == content.answers.first?.title && a.key != "return" ? own + " " + KeyChord("return")!.symbols : own
+    }
     private var answers: [CGRect] {
         let box = box
         return zip(content.answers, places).map { a, place in

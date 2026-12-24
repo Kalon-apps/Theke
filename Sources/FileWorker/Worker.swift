@@ -47,6 +47,8 @@ public struct Outcome: Equatable, Sendable {
     public var isStopped = false
     /// Items that were done.
     public var count = 0
+    /// Folders as they were asked for, by their real paths, for those that are reached by a link.
+    public var places: [String: String] = [:]
 }
 
 /// The only part of the program that changes files. It works on the thread it is called on, one change at a time, and knows no window.
@@ -113,11 +115,13 @@ public final class Worker: @unchecked Sendable {
                 let paths = Worker.roots(paths)
                 for path in paths { let (parent, name) = Worker.split(path); if let folder = try? Folder(parent) { try? self.hand.walk(folder, name) { _, _ in self.course.total += 1 } } }
                 try self.each(paths, &outcome) { path in try self.delete(path); return nil }
-            case .rename(let path, let name): try self.each([path], &outcome) { path in
-                if let trouble = Names.check(name, was: Worker.name(path)) { throw trouble }
-                let target = (path as NSString).deletingLastPathComponent
-                return try self.move(path, to: Worker.join(target, name), replacing: nil)
-            }
+            case .rename(let path, let name):
+                let folder = Worker.split(path).folder
+                if let real = try? Folder(folder).path { outcome.places[real] = folder }
+                try self.each([path], &outcome) { path in
+                    if let trouble = Names.check(name, was: Worker.name(path)) { throw trouble }
+                    return try self.move(path, to: Worker.join(folder, name), replacing: nil)
+                }
             case .newFolder(let folder, let name), .newFile(let folder, let name): try self.each([Worker.join(folder, name)], &outcome) { path in
                 if let trouble = Names.check(name) { throw trouble }
                 let parent = try Folder(folder)
@@ -214,6 +218,8 @@ public final class Worker: @unchecked Sendable {
             return true
         }
     }
+    /// In nanoseconds since 1970, as the dates of files.
+    static func now() -> Int64 { Int64(clock_gettime_nsec_np(CLOCK_REALTIME)) }
     static func name(_ path: String) -> String { (path as NSString).lastPathComponent }
     static func join(_ folder: String, _ name: String) -> String { folder == "/" ? "/" + name : folder + "/" + name }
     static func split(_ path: String) -> (folder: String, name: String) { ((path as NSString).deletingLastPathComponent, name(path)) }
@@ -224,10 +230,12 @@ public final class Worker: @unchecked Sendable {
     struct Answers {
         let ask: Ask
         var kept: [[Bool]: Conflict.Answer] = [:]
+        /// What came with this change. It is not replaced by the next one without asking.
+        var arrived: Set<String> = []
         init(_ ask: @escaping Ask) { self.ask = ask }
         mutating func answer(_ conflict: Conflict) -> Conflict.Answer {
             let kinds = [conflict.sourceFacts, conflict.targetFacts].map { $0.kind == .folder }
-            if let known = kept[kinds], known != .replace || conflict.canReplace { return known }
+            if let known = kept[kinds], known != .replace || conflict.canReplace && !arrived.contains(conflict.target) { return known }
             let (answer, forAll) = ask(conflict)
             if forAll { kept[kinds] = answer }
             return answer
@@ -236,6 +244,7 @@ public final class Worker: @unchecked Sendable {
 
     private func bring(_ paths: [String], _ folder: String, isCopy: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
         let target = try Folder(folder)
+        outcome.places[target.path] = folder
         try measure(paths, target, isCopy: isCopy)
         for path in paths { try bring(path, target, isCopy: isCopy, &answers, &outcome) }
     }
@@ -296,7 +305,9 @@ public final class Worker: @unchecked Sendable {
                 }
             }
             let new = target.path(goal), from = source.path(name)
-            outcome.results.append(try isCopy ? carry(.copy, from, to: new, replacing: old) : move(from, to: new, replacing: old))
+            let there = try isCopy ? carry(.copy, from, to: new, replacing: old) : move(from, to: new, replacing: old)
+            outcome.results.append(there)
+            answers.arrived.insert(there)
             outcome.count += 1
         } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble {
             // A folder gives no facts any more when its disk was pulled out.
@@ -413,7 +424,7 @@ public final class Worker: @unchecked Sendable {
                 try hand.compare(source, name, work, new, course)
                 guard try hand.fingerprint(source, name) == before else { throw Trouble.changedMeanwhile }
             }
-            if course.hasWritten { try journal.add(.written(at: Int64(clock_gettime_nsec_np(CLOCK_REALTIME)))) }
+            if course.hasWritten { try journal.add(.written(at: Worker.now())) }
             let ready = (mark: Mark(try work.facts(new)!), print: try hand.fingerprint(work, new))
             try journal.add(.placing(ready.mark, print: ready.print))
             reached.placing = ready
@@ -426,6 +437,7 @@ public final class Worker: @unchecked Sendable {
             try hand.relocate(source, name, to: leaving, name)
             // Also when the power fails now, the copy is on its disk. That can take a while, so only then a last look at the original.
             try hand.writeOut(target)
+            reached.lastLook = Worker.now()
             guard try hand.fingerprint(leaving, name) == before else { throw Trouble.originalStays }
             try journal.add(.removing)
             reached.isRemoving = true

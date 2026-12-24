@@ -39,6 +39,8 @@ public enum Trouble: Error, Equatable, Sendable {
     case oldLocked
     /// A file "._name" for a disk that keeps the marks of "name" there.
     case nameOfMarks
+    /// The folder that something comes back to.
+    case folderGone
     /// A disk was pulled out.
     case diskGone
     /// Another copy of the program is changing files.
@@ -61,7 +63,7 @@ public enum Trouble: Error, Equatable, Sendable {
     /// Completes "“name” was not copied: …".
     public var reason: String {
         switch self {
-        case .notThere: return "it is no longer there"
+        case .notThere: return "it is no longer where it was"
         case .taken: return "the name is taken"
         case .noPermission: return "macOS or your user account doesn't allow it"
         case .full: return "the disk is full"
@@ -89,6 +91,7 @@ public enum Trouble: Error, Equatable, Sendable {
         case .holdsDisk: return "another disk is connected inside of it"
         case .oldLocked: return "the one that is there is locked"
         case .nameOfMarks: return "files whose names begin with “._” belong to macOS on this disk, so it can't hold this one"
+        case .folderGone: return "the folder it was in is gone"
         case .diskGone: return "the disk is no longer there"
         case .busy: return "another copy of the program is changing files"
         case .other(let number): return String(cString: strerror(number)).lowercased()

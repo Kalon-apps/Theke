@@ -56,14 +56,17 @@ import FileWorker
             }
         }
     }
+    /// Said once, not again with every disk that comes or goes.
+    private var toldWaiting: Set<String> = []
     /// What was found in the notes of changes that never came to their end.
     func tell(_ all: [Worker.Interrupted]) {
         guard let window = app.frontWindow else { return }
         for one in all where !one.damaged.isEmpty {
             let isOne = one.damaged.count == 1, what = isOne ? "“\(one.damaged[0])” was not whole. The copy is" : "\(one.damaged.count) copies were not whole. They are"
-            window.tell("Interrupted: \(one.title)", what + (one.areInTrash ? " in the Trash; " : " deleted again; ") + (isOne ? "the original is where it was." : "the originals are where they were."))
+            window.tell("Interrupted: \(one.title)", what + (one.areInTrash ? " in the Trash; " : " deleted again; ") + (isOne ? "the original is where it was." : "the originals are where they were.")
+                + (one.replaced.isEmpty ? "" : " What stood there before, " + one.replaced.map { "“\($0.name)”" }.joined(separator: ", ") + ", is " + (one.replaced.allSatisfy(\.isBack) ? "back in its place." : "in the Trash; you can drag it out in the Finder.")))
         }
-        for one in all { if let path = one.waiting { window.tell("Interrupted: \(one.title)", "The other disk is not connected. Until it is, the original waits in the hidden folder “\(Paths.parent(path) ?? path)”.") } }
+        for one in all { if let path = one.waiting, toldWaiting.insert(path).inserted { window.tell("Interrupted: \(one.title)", "The other disk is not connected. Until it is, the original waits in the hidden folder “\(Paths.parent(path) ?? path)”.") } }
         for one in all {
             for rest in one.rests {
                 let name = Paths.name(rest.path), folder = Paths.name(Paths.parent(rest.path) ?? "/")

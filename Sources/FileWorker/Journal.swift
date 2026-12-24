@@ -72,6 +72,8 @@ enum Line: Codable {
     case back
     /// What was made here was not whole and is gone again.
     case void(String)
+    /// The same, but what it had replaced is still in the Trash.
+    case voidOnly(String)
     case end
 }
 
@@ -238,7 +240,13 @@ final class Journal {
             case .turned: close()
             case .back: group = nil
             case .done(let steps): if group != nil { group! += steps } else if !steps.isEmpty { all.append(steps) }
-            case .void(let path): all.removeAll { $0.contains { $0.place == path } }
+            case .void(let path): all.removeAll { $0.contains { if case .moved(_, path, _) = $0 { return true }; return $0.place == path } }
+            case .voidOnly(let path):
+                all = all.compactMap { steps in
+                    func isMade(_ s: Step) -> Bool { if case .made(path, _, _) = s { return true }; return false }
+                    if steps.contains(where: isMade) { return steps.filter { !isMade($0) } }
+                    return steps.contains { $0.place == path } ? nil : steps
+                }
             default: break
             }
         }
@@ -258,6 +266,13 @@ final class Journal {
         }
         if let open, hasSteps { all.insert(open) }
         return all
+    }
+    /// Where in the Trash the item is that was replaced here. Nil if nothing was, and a nil in it if the place is not known.
+    func replaced(_ path: String, _ number: Int) -> String?? {
+        for steps in items(number) where steps.contains(where: { if case .made(path, _, _) = $0 { return true }; return false }) {
+            for case .trashed(path, let to, _) in steps { return .some(to) }
+        }
+        return nil
     }
     /// What was done so far with the item that is being turned around; nil if none is.
     func half(_ number: Int) -> [Step]? {

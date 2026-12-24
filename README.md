@@ -27,16 +27,17 @@ is switched off until you want it.
 
 - `⌘C` copies, `⌘X` cuts, `⌘V` pastes. `⌘R` renames in the row, `⇧⌘N` makes a folder, `⌘⌫` moves to the Trash. Files can be dragged: to another folder of the same disk they move, to another disk they are copied; `⌥` copies,
   `⌘` moves.
-- **`⌘Z` undoes, `⇧⌘Z` does it again,** also after the program was closed. A change is undone as a whole or not at all: if one
-  of its files has changed since, all of them stay as they are and it says which one; the next `⌘Z` goes on with what
-  came before. To take something back out of the Trash, macOS wants the
-  program to have Full Disk Access (System Settings, Privacy & Security). Without it, undo can't turn back a change
-  that put something there: trashing, replacing, merging folders by moving. You can drag things out of the Trash in the
-  Finder.
+- **`⌘Z` undoes, `⇧⌘Z` does it again,** also after the program was closed. It looks at all files of a change first: if one of
+  them has changed since, or can't go back, none is touched and it says which one; the next `⌘Z` goes on with what came
+  before. To take something back out of the Trash, macOS wants the
+  program to have Full Disk Access (System Settings, Privacy & Security). Without it, `⌘Z` can't turn back a change that
+  put something there (trashing, replacing, merging folders by moving), and `⇧⌘Z` can't bring back a copy or a new
+  folder that `⌘Z` took away. You can always drag things out of the Trash in the Finder.
 - **Nothing is ever written over.** If a name is taken, it asks. What is replaced goes to the Trash.
 - A copy has its name only when it is whole. If another program saves a file while it is being replaced, its version
   stays and the copy is taken back. A move to another disk compares the copy with the original, byte by byte,
   before the original goes. If the disk is pulled out on the way, the original is still there.
+  Only what a program writes into a file at the very moment it is removed can't be saved.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
   whether the last copies are whole.
 - Only `⌥⌘⌫` deletes for good, and it asks every time.

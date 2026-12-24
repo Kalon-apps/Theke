@@ -73,7 +73,7 @@ import Testing
         home.file("Slow/in/file.txt"); home.file("Slow/a.txt"); home.folder("Slow/Tool.app")
         let s = await Stage(home, config: "[list]\nview = \"\(view)\"\n[look]\nicons = \"system\"")
         nonisolated(unsafe) var isAskedHere: [String] = []
-        SlowDisk.standIn = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; usleep(600_000) } }
+        SlowDisk.standIn = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; usleep(1_200_000) } }
         defer { SlowDisk.standIn = nil }
         var wasReading = false, stayedAtFirst = false
         let pause = await longestPause {
@@ -90,8 +90,8 @@ import Testing
         }
         #expect(stayedAtFirst && wasReading, "the old folder stays for a moment, then the window says that it reads")
         #expect(isAskedHere.isEmpty)
-        // One call to that disk takes 0.6 s. Other tests share the main thread, so a shorter pause may be theirs.
-        #expect(pause < 0.5, "the window stood still for \(pause) s")
+        // One call to that disk takes 1.2 s. Other tests share the main thread, so a shorter pause may be theirs.
+        #expect(pause < 1, "the window stood still for \(pause) s")
     }
 
     @Test func nothingInTheWindowAsksADiskByItself() throws {

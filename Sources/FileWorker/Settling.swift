@@ -8,6 +8,8 @@ extension Worker {
         var placing: (mark: Mark, print: UInt64)?
         var isRemoving = false
         var holding: (path: String, from: String)?
+        /// When the original was compared for the last time. What is written into it later must not go. Not known after a crash.
+        var lastLook: Int64?
         /// What the user was asked about, with its size and date. Not known after a crash.
         var old: Facts?
     }
@@ -192,7 +194,7 @@ extension Worker {
             return [.partGone(from)]
         }
         var removed = 0
-        do { if let leaving, try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true) { removed += 1; try? course.add(1) } } } catch {
+        do { if let leaving, try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true, unlessLater: reached.lastLook) { removed += 1; try? course.add(1) } } } catch {
             try comeBack(places)
             late = .restStays
             if isAfterCrash { rests.append(.init(path: from, copy: goal)) }

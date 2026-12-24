@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Undo and redo: the notes of a change are turned around, the last step first.
@@ -111,6 +112,13 @@ extension Worker {
             case .partGone(let path): throw Refusal(name: Worker.name(path), trouble: .partGone)
             }
         }
+        var writable: [String: Bool] = [:]
+        func mayWrite(_ folder: String) -> Bool {
+            if let known = writable[folder] { return known }
+            let may = access(folder, W_OK) == 0
+            writable[folder] = may
+            return may
+        }
         for (path, expected) in here {
             guard goOn() else { throw Trouble.stopped }
             guard let now = try facts(path) else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
@@ -120,6 +128,18 @@ extension Worker {
             case .mark(let mark): isAsLeft = mark.fits(now)
             }
             guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
+            if now.isLocked { throw Refusal(name: name, trouble: .locked) }
+            guard mayWrite(folder) else { throw Refusal(name: name, trouble: .noPermission) }
+        }
+        // The folders that something comes back to, unless they come back themselves.
+        var seen: Set<String> = []
+        for path in left where here[path] == nil {
+            let (folder, name) = Worker.split(path)
+            var up = folder, comesBack = false
+            while up.count > 1, !comesBack { comesBack = left.contains(up); up = (up as NSString).deletingLastPathComponent }
+            guard !comesBack, seen.insert(folder).inserted else { continue }
+            guard let there = try? Folder(folder) else { throw Refusal(name: name, trouble: .folderGone) }
+            guard mayWrite(there.path) else { throw Refusal(name: name, trouble: .noPermission) }
         }
         for path in left where here[path] == nil {
             guard let now = try facts(path) else { continue }

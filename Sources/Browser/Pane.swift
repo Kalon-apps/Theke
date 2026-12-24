@@ -65,8 +65,17 @@ import Foundation
     var selectedPaths: [String] { shown.selectedRows.map(path) }
     /// The selected items, or else the one under the cursor.
     /// The selected rows, or the one with the cursor.
-    var chosenRows: [Int] { shown.selectedCount > 0 ? shown.selectedRows : shown.cursor.map { [$0] } ?? [] }
-    var chosenPaths: [String] { shown.selectedCount > 0 ? selectedPaths : cursorPath.map { [$0] } ?? [] }
+    var chosenRows: [Int] { shown.chosenRows }
+    var chosenPaths: [String] { chosenRows.map(path) }
+
+    /// These go away by a change of our own.
+    func willLeave(_ paths: [String]) {
+        let names = paths.filter { Paths.isInside($0, folder) }.map { String($0.dropFirst(folder == "/" ? 1 : folder.count + 1)) }
+        for m in [model, found] { m?.leaving.formUnion(names) }
+        haveLeft = false
+    }
+    /// The change is over; what the next reading still shows has stayed.
+    var haveLeft = false
 
     // MARK: Going somewhere
 
@@ -176,13 +185,14 @@ import Foundation
         guard reading == nil else { isStale = true; return }
         let wanted = wanted
         self.wanted = []
-        let folder = folder, began = DispatchTime.now(), sort = model.sort
+        let folder = folder, began = DispatchTime.now(), sort = model.sort, isOver = haveLeft
         if state != .ready { travel(history); return }
         if let finding, finding.kind == .search, found != nil, !isSearching, asked || searchTook < 1 { search(finding.text, again: true) }
         reading = Reading.start(folder, sort) { [weak self] result in
             guard let self else { return }
             self.reading = nil
             self.lastReadTook = seconds(since: began)
+            defer { if isOver, self.haveLeft { self.haveLeft = false; for m in [self.model, self.found] { m?.leaving = [] } } }
             // What was just made is looked for at once, all else in its time.
             defer { if self.isStale { self.isStale = false; if self.wanted.isEmpty { self.planRefresh() } else { self.refresh() } } }
             switch result {

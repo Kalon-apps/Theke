@@ -126,14 +126,19 @@ func listing(_ names: [String], _ change: (Int, inout Entry) -> Void = { _, _ in
         m.move(-1, extending: true)
         #expect(selected(m) == ["b", "c"])
     }
-    @Test func theNextItemTakesThePlaceOfOneThatIsGone() {
+    @Test func theCursorKeepsThePlaceOfAnItemThatIsGone() {
         let m = model(["a", "b", "c", "d", "e"])
         m.setCursor(1)
         m.move(2, extending: true)
+        // It went by itself: nobody has chosen the next one.
         m.replace(listing(["a", "e"]))
-        #expect(selected(m) == ["e"] && m.cursor == 1)
+        #expect(selected(m) == [] && m.cursor == 1 && m.isAdrift && m.chosenRows.isEmpty)
+        m.setCursor(1)
+        #expect(!m.isAdrift && m.chosenRows == [1])
+        // A change of our own took it away.
+        m.leaving = ["e"]
         m.replace(listing(["a"]))
-        #expect(selected(m) == ["a"])
+        #expect(selected(m) == ["a"] && !m.isAdrift)
         m.replace(listing([]))
         #expect(m.cursor == nil && m.selectedCount == 0)
     }

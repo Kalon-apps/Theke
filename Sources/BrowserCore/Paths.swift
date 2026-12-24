@@ -20,26 +20,28 @@ public struct Surroundings: Sendable {
     public var pinsFile: String { settingsFolder + "/pins.txt" }
 }
 
+/// "/" is looked for as a byte: with an accent after it, Swift takes both for one letter, but macOS doesn't.
 public enum Paths {
+    private static func parts(_ path: some StringProtocol) -> [String] { path.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) } }
     /// Takes out "//", "/./" and "/../" and the "/" at the end. Links are left as they are.
     public static func clean(_ path: String) -> String {
-        var parts: [Substring] = []
-        for part in path.split(separator: "/") where part != "." {
+        var parts: [String] = []
+        for part in Paths.parts(path) where part != "." {
             if part == ".." { _ = parts.popLast() } else { parts.append(part) }
         }
         return "/" + parts.joined(separator: "/")
     }
 
     public static func parent(_ path: String) -> String? {
-        guard path != "/", let slash = path.lastIndex(of: "/") else { return nil }
+        guard path != "/", let slash = path.utf8.lastIndex(of: 47) else { return nil }
         return slash == path.startIndex ? "/" : String(path[..<slash])
     }
 
-    public static func name(_ path: String) -> String { path == "/" ? "/" : String(path[(path.lastIndex(of: "/").map(path.index(after:)) ?? path.startIndex)...]) }
+    public static func name(_ path: String) -> String { path == "/" ? "/" : String(path[(path.utf8.lastIndex(of: 47).map(path.utf8.index(after:)) ?? path.startIndex)...]) }
 
     public static func join(_ folder: String, _ name: String) -> String { folder == "/" ? "/" + name : folder + "/" + name }
 
-    public static func isInside(_ path: String, _ folder: String) -> Bool { folder == "/" || path == folder || path.hasPrefix(folder + "/") }
+    public static func isInside(_ path: String, _ folder: String) -> Bool { folder == "/" || path == folder || path.hasPrefix(folder + "/") || path.utf8.starts(with: (folder + "/").utf8) }
 
     /// "~/Projects", "../x" and "x" as whole paths.
     public static func expand(_ typed: String, from folder: String, home: String) -> String {
@@ -60,8 +62,8 @@ public enum Paths {
     public static func crumbs(_ path: String, home: String, inFull: Bool = false) -> [Crumb] {
         let start: Crumb = !inFull && isInside(path, home) ? Crumb(title: "Home", path: home) : Crumb(title: "/", path: "/")
         var all = [start]
-        for part in path.dropFirst(start.path == "/" ? 0 : start.path.count).split(separator: "/") {
-            all.append(Crumb(title: String(part), path: join(all.last!.path, String(part))))
+        for part in parts(path).dropFirst(start.path == "/" ? 0 : parts(start.path).count) {
+            all.append(Crumb(title: part, path: join(all.last!.path, part)))
         }
         return all
     }

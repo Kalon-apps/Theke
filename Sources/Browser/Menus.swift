@@ -16,8 +16,8 @@ import UniformTypeIdentifiers
     @objc private func pressed() { run() }
 
     /// A command with its key beside it. The key itself is caught earlier, by the window.
-    convenience init(_ command: Command, _ app: App, title: String? = nil, isOn: Bool = false, isEnabled: Bool = true) {
-        self.init(title ?? command.title, isOn: isOn, isEnabled: isEnabled) { [weak app] in app?.run(command) }
+    convenience init(_ command: Command, _ app: App, title: String? = nil, isOn: Bool = false, isEnabled: Bool = true, run: (() -> Void)? = nil) {
+        self.init(title ?? command.title, isOn: isOn, isEnabled: isEnabled) { [weak app] in if let run { run() } else { app?.run(command) } }
         if let key = app.keyMap.keys(for: command).first(where: { $0.count == 1 && $0[0].modifiers.contains(.command) })?[0].menuKey {
             keyEquivalent = key.key
             keyEquivalentModifierMask = key.modifiers
@@ -82,13 +82,19 @@ extension BrowserController {
         let paths = pane.chosenPaths, shown = pane.shown, rows = shown.selectedRows
         guard !paths.isEmpty else { return menuForFolder() }
         let isFolder = rows.count == 1 && shown.entry(rows[0]).opensAsFolder, isPackage = rows.count == 1 && shown.entry(rows[0]).flags.contains(.package)
-        func line(_ c: Command, _ title: String? = nil) -> NSMenuItem { MenuLine(c, app, title: title) }
+        /// It belongs to the items it was opened for, also when the folder changes while it is open.
+        func line(_ c: Command, _ title: String? = nil) -> NSMenuItem {
+            MenuLine(c, app, title: title) { [weak self] in
+                guard let self else { return }
+                if pane.chosenPaths == paths { run(c) } else { say("This folder has just changed, so nothing was done") }
+            }
+        }
         var items: [NSMenuItem?] = [line(.open)]
         if isFolder { items += [line(.open_in_tab), line(.open_in_window)] } else { items.append(NSMenu.line("Open With", openWithMenu())) }
         if isPackage { items.append(line(.look_inside, "Look Inside")) }
-        items += [nil, line(.quick_preview), nil, line(.copy_files)] + (look.settings.fileChanges ? [MenuLine(.cut_files, app, title: "Cut"), line(.duplicate), line(.rename), line(.trash)] : []) + [nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
+        items += [nil, line(.quick_preview), nil, line(.copy_files)] + (look.settings.fileChanges ? [line(.cut_files, "Cut"), line(.duplicate), line(.rename), line(.trash)] : []) + [nil, line(.copy_path, rows.count > 1 ? "Copy the Paths" : nil), line(.copy_name, rows.count > 1 ? "Copy the Names" : nil), line(.show_in_finder)]
         if pane.found != nil, rows.count == 1, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its Folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
-        if isFolder { items += [nil, MenuLine(.pin_folder, app, title: isPinned(paths[0]) ? "Unpin" : "Pin")] }
+        if isFolder { items += [nil, line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] }
         return .make("", items)
     }
 
