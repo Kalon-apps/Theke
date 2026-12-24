@@ -94,6 +94,7 @@ import Testing
 
     @Test func thePagesNameEverything() {
         let settings = Guides.settingsPage(), keys = Guides.keysPage()
+        #expect(repository("docs/settings.md") == settings && repository("docs/keys.md") == keys, "run make docs")
         for row in SettingRow.all { #expect(settings.contains("| `\(row.name)` |")) }
         for role in Palette.Role.allCases { #expect(settings.contains("| `\(role.rawValue)` |")) }
         for command in Command.allCases { #expect(keys.contains("| `\(command.rawValue)` |")) }
@@ -157,5 +158,26 @@ import Testing
         #expect(try ColorChoice.parse("panel = \"#101010\"").isDark == true)
         #expect(try ColorChoice.parse("panel = \"#fefefe\"").isDark == false)
         #expect(try ColorChoice.parse("accent = \"#fefefe\"").isDark == nil)
+    }
+}
+
+/// A file of this repository.
+func repository(_ path: String) -> String? {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    return try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+}
+
+/// The two files that let Kalon write colors.toml.
+@Suite struct KalonThemeTests {
+    @Test func theTemplateGivesEveryColour() throws {
+        let template = try #require(repository("kalon/\(Product.command)-colors.toml"))
+        let filled = template.replacingOccurrences(of: #"\{\{colors\.[a-z_]+\.default\.hex\}\}"#, with: "#102030", options: .regularExpression)
+        let palette = try ColorChoice.parse(filled).apply(to: .light, dark: false)
+        for role in Palette.Role.allCases { #expect(palette[role].hex == "#102030", "\(role)") }
+    }
+    @Test func theEntryPointsToTheRightPlaces() throws {
+        let text = try #require(repository("kalon/apps.toml")), app = try #require(TOMLParser.parse(text).values[Product.command]?.table)
+        #expect(app["name"]?.string == Product.name && app["needs"]?.string == "~/.config/\(Product.command)")
+        #expect(text.contains("{ from = \"\(Product.command)-colors.toml\", to = \"~/.config/\(Product.command)/colors.toml\" }"))
     }
 }
