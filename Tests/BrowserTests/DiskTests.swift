@@ -72,7 +72,8 @@ import Testing
         let home = TestFolder.ordinary()
         home.file("Slow/in/file.txt"); home.file("Slow/a.txt"); home.folder("Slow/Tool.app")
         let s = await Stage(home, config: "[list]\nview = \"\(view)\"\n[look]\nicons = \"system\"")
-        SlowDisk.standIn = { if $0.hasPrefix(home.path + "/Slow") { usleep(600_000) } }
+        nonisolated(unsafe) var isAskedHere: [String] = []
+        SlowDisk.standIn = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; usleep(600_000) } }
         defer { SlowDisk.standIn = nil }
         var wasReading = false, stayedAtFirst = false
         let pause = await longestPause {
@@ -88,6 +89,7 @@ import Testing
             await s.settle()
         }
         #expect(stayedAtFirst && wasReading, "the old folder stays for a moment, then the window says that it reads")
+        #expect(isAskedHere.isEmpty)
         #expect(pause < 0.3, "the window stood still for \(pause) s")
     }
 

@@ -45,8 +45,9 @@ public final class FolderWatcher {
     }
 
     deinit {
-        // Ending waits for a stream that is just being made, but never for a disk.
-        stream.end()
+        // Ending waits for a stream that is just being started, so not on the main thread.
+        let stream = stream
+        DispatchQueue.global(qos: .utility).async { stream.end() }
     }
 
     private static func make(_ folders: [String], _ since: FSEventStreamEventId, _ latency: TimeInterval, _ onChange: @escaping () -> Void) -> FSEventStreamRef? {
