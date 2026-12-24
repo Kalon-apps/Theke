@@ -110,6 +110,13 @@ public final class FolderModel {
         cursor = to
     }
 
+    /// Moves the cursor and leaves the selection as it is.
+    public func setCursorAlone(_ row: Int) {
+        guard !rows.isEmpty else { return }
+        cursor = min(max(0, row), rows.count - 1)
+        anchor = cursor
+    }
+
     /// Moves by `step` rows. Without a cursor, down begins at the first row and up at the last.
     public func move(_ step: Int, extending: Bool = false) {
         guard let cursor else { setCursor(step >= 0 ? 0 : rows.count - 1); return }

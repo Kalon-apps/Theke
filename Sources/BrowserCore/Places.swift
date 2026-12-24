@@ -6,6 +6,7 @@ public struct Place: Equatable, Sendable {
     public let path: String
     /// Name of one of Apple's symbols.
     public let symbol: String
+    public init(title: String, path: String, symbol: String) { (self.title, self.path, self.symbol) = (title, path, symbol) }
 }
 
 public enum Places {
@@ -63,6 +64,7 @@ public struct Disk: Equatable, Sendable {
     public let name: String
     public let path: String
     public let free: Int64
+    /// 0 if nothing sensible can be said.
     public let total: Int64
     public let canEject: Bool
     public var used: Double { total > 0 ? min(1, max(0, Double(total - free) / Double(total))) : 0 }
@@ -74,14 +76,15 @@ public struct Disk: Equatable, Sendable {
     /// Asks macOS for the disks. A network disk that doesn't answer can take long, so call it away from the main thread.
     public static func all() -> [Disk] {
         let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey, .volumeIsEjectableKey,
-                                      .volumeIsRemovableKey, .volumeIsLocalKey, .volumeIsInternalKey]
+                                      .volumeIsRemovableKey, .volumeIsLocalKey, .volumeIsInternalKey, .volumeIsReadOnlyKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: .skipHiddenVolumes) ?? []
         return urls.compactMap { url in
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
             let path = Paths.clean(url.path)
             let leaves = v.volumeIsEjectable == true || v.volumeIsRemovable == true || v.volumeIsLocal == false || v.volumeIsInternal == false
             return Disk(name: v.volumeLocalizedName ?? Paths.name(path), path: path, free: Int64(v.volumeAvailableCapacity ?? 0),
-                        total: Int64(v.volumeTotalCapacity ?? 0), canEject: path != "/" && leaves)
+                        // What can't be written to is always full, which tells nothing.
+                        total: path != "/" && v.volumeIsReadOnly == true ? 0 : Int64(v.volumeTotalCapacity ?? 0), canEject: path != "/" && leaves)
         }
     }
 

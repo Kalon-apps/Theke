@@ -138,7 +138,7 @@ import Testing
     }
     @Test func aMistakeInTheColorsFileHasALine() {
         #expect(throws: Mistakes.self) { try ColorChoice.parse("\naccent = 3") }
-        #expect(throws: TOMLError.self) { try ColorChoice.parse("accent") }
+        #expect(throws: Mistakes(TOMLError(message: "expected '='", line: 2))) { try ColorChoice.parse("\naccent") }
     }
     @Test func theBuiltInColoursCanBeRead() {
         for p in [Palette.dark, .light] {

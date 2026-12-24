@@ -116,7 +116,8 @@ public struct ColorChoice: Equatable, Sendable {
 
     /// Reads colors.toml.
     public static func parse(_ text: String) throws -> ColorChoice {
-        let document = try TOMLParser.parse(text)
+        let document: (values: [String: TOMLValue], lines: [String: Int])
+        do { document = try TOMLParser.parse(text) } catch let error as TOMLError { throw Mistakes(error) }
         var mistakes: [(key: String, message: String)] = []
         let choice = ColorChoice(document.values, under: "", mistakes: &mistakes)
         if let first = Mistakes(mistakes, lines: document.lines) { throw first }
