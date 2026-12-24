@@ -104,7 +104,7 @@ extension BrowserController {
         app.outside.eject(path) { [weak self] isOut in
             guard let self else { return }
             guard isOut else { return say("“\(name)” is still in use and was not ejected") }
-            for pane in app.windows.flatMap(\.panes) where Paths.isInside(pane.folder, path) { pane.go(app.surroundings.home) }
+            for pane in app.windows.flatMap(\.panes).flatMap(\.sides) where Paths.isInside(pane.folder, path) { pane.go(app.surroundings.home) }
             say("“\(name)” can be taken out")
         }
     }

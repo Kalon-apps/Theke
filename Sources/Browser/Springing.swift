@@ -7,7 +7,7 @@ import BrowserCore
     enum Target: Equatable { case folder(String), tab(Int) }
 
     private unowned let window: BrowserController
-    private(set) var armed: (target: Target, since: DispatchTime)?
+    private(set) var armed: (target: Target, side: Pane, since: DispatchTime)?
     /// The tab that was in front before the first folder opened, and the way of each tab that was changed.
     private var back: (front: Pane, ways: [(pane: Pane, way: History)])?
     private var timer: Timer?
@@ -16,35 +16,38 @@ import BrowserCore
 
     init(_ window: BrowserController) { self.window = window }
 
-    /// What the drag is over now; nil if over nothing that could open. `paths` are what is dragged.
-    func over(_ target: Target?, dragging paths: [String]) {
-        let new = target.flatMap { mayOpen($0, paths) ? $0 : nil }
-        guard new != armed?.target else { return }
-        armed = new.map { ($0, .now()) }
+    /// What the drag is over now; nil if over nothing that could open. `paths` are what is dragged, `side` is
+    /// the one of two folders side by side that the drag is over.
+    func over(_ target: Target?, dragging paths: [String], in side: Pane? = nil) {
+        let side = side ?? window.pane, new = target.flatMap { mayOpen($0, paths, side) ? $0 : nil }
+        guard new != armed?.target || new != nil && side !== armed?.side else { return }
+        armed = new.map { ($0, side, .now()) }
         listen(armed != nil)
         if armed != nil { watch() } else if back == nil { stop() }
     }
 
-    private func mayOpen(_ target: Target, _ paths: [String]) -> Bool {
+    private func mayOpen(_ target: Target, _ paths: [String], _ side: Pane) -> Bool {
         guard window.look.settings.fileChanges, !paths.isEmpty else { return false }
         switch target {
         case .tab(let i): return i != window.front && window.panes.indices.contains(i)
         case .folder(let folder):
             // A look into some folders makes macOS ask the user, which the passing by of a drag must not do.
-            return folder != window.pane.folder && !paths.contains { Paths.isInside(folder, $0) } && window.app.mayLook(into: folder)
+            return folder != side.folder && !paths.contains { Paths.isInside(folder, $0) } && window.app.mayLook(into: folder)
         }
     }
 
     /// The time is over, or Space was pressed.
     func openNow() {
-        guard let target = armed?.target else { return }
+        guard let (target, side, _) = armed else { return }
         armed = nil
         listen(false)
         window.keepScroll()
         if back == nil { back = (window.pane, []) }
         switch target {
         case .tab(let i): keepWay(window.panes[i]); window.selectTab(i)
-        case .folder(let folder): keepWay(window.pane); window.go(folder)
+        case .folder(let folder):
+            keepWay(side)
+            if side === window.pane { window.go(folder) } else { side.go(folder) }
         }
     }
     private func keepWay(_ pane: Pane) {
@@ -69,8 +72,9 @@ import BrowserCore
 
     private func goBack() {
         guard let back else { return }
-        if let i = window.panes.firstIndex(where: { $0 === back.front }) { window.selectTab(i) }
-        for (pane, way) in back.ways where window.panes.contains(where: { $0 === pane }) && pane.folder != way.current.folder { pane.travel(way) }
+        let all = window.panes.flatMap(\.sides)
+        if let i = window.panes.firstIndex(where: { $0.sides.contains { $0 === back.front } }) { window.selectTab(i) }
+        for (pane, way) in back.ways where all.contains(where: { $0 === pane }) && pane.folder != way.current.folder { pane.travel(way) }
     }
 
     /// Runs only while a folder is about to open or has opened.

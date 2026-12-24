@@ -127,7 +127,7 @@ extension BrowserController {
 
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
     func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime, hint: String = "") {
-        app.windows.forEach { $0.pane.refresh(); $0.pane.beside?.refresh() }
+        app.windows.flatMap(\.pane.sides).forEach { $0.refresh() }
         if isAlone {
             let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
             // What was just made is always seen, also when it doesn't fit what is being looked for.
@@ -335,7 +335,7 @@ extension BrowserController {
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard), folder = folder(in: view, at: row)
         // Only a folder in a row can open, not the one that is shown.
-        spring.over(row == nil ? nil : folder.map(Spring.Target.folder), dragging: paths)
+        spring.over(row == nil ? nil : folder.map(Spring.Target.folder), dragging: paths, in: side(of: view).pane)
         return drop(paths, on: folder, info.draggingSourceOperationMask)
     }
     func rowsDragLeft() { dragLeft() }
