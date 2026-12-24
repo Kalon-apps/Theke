@@ -26,6 +26,7 @@ import FileWorker
     private let grip = GripView()
     private(set) var keysView: KeysView?
     private(set) var palette: PaletteView?
+    private(set) var about: AboutView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
 
@@ -180,6 +181,7 @@ import FileWorker
         placeSuggestions()
         keysView?.frame = root.bounds
         palette?.frame = root.bounds
+        about?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
     }
@@ -636,6 +638,12 @@ import FileWorker
             } else { keysKey(keysView, chords[0]) }
             return true
         }
+        if about != nil {
+            closeAbout()
+            // Only a key with Cmd does something as well.
+            if let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]) { run(command) }
+            return true
+        }
         if let palette {
             guard let chord = chords.first(where: { !$0.modifiers.isDisjoint(with: [.command, .control]) }), let command = app.keyMap.command(for: [chord]) else { return false }
             if command.yieldsToText { return ![.select_all, .copy_files, .cut_files, .paste, .undo, .redo].contains(command) }
@@ -692,6 +700,20 @@ import FileWorker
         isTypingName = true
         top.edit(.find, text, selectAll: false)
         typed(.find, text)
+    }
+
+    private func showAbout() {
+        guard about == nil else { return }
+        top.stopEditing()
+        let view = AboutView(look, app.outside)
+        view.onClose = { [weak self] in self?.closeAbout() }
+        root.addSubview(view)
+        about = view
+        view.frame = root.bounds
+    }
+    private func closeAbout() {
+        about?.removeFromSuperview()
+        about = nil
     }
 
     private func showPalette() {
@@ -847,6 +869,7 @@ import FileWorker
         case .command_palette: showPalette()
         case .show_keys: showKeys()
         case .open_settings: app.openSettingsFile()
+        case .about: showAbout()
         case .quit: app.outside.quit()
         }
     }

@@ -12,7 +12,7 @@ public enum Command: String, CaseIterable, Sendable {
     case new_window, open_in_window, close_window, switch_area
     case open_with, look_inside, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
     case copy_files, cut_files, paste, move_here, duplicate, rename, new_folder, new_file, trash, delete_for_good, undo, redo, stop_change
-    case command_palette, show_keys, open_settings, quit
+    case command_palette, show_keys, open_settings, about, quit
 
     public enum Group: String, CaseIterable, Sendable {
         case moving = "Moving", going = "Going places", finding = "Finding", selecting = "Selecting", looking = "Looking", sorting = "Sorting"
@@ -118,6 +118,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .command_palette: return ("All commands", .program, ["cmd+shift+p"], [])
         case .show_keys: return ("All keys", .program, ["cmd+/", "f1"], ["?"])
         case .open_settings: return ("Settings file", .program, ["cmd+,"], [])
+        case .about: return ("About \(Product.name)", .program, [], [])
         case .quit: return ("Quit", .program, ["cmd+q"], [])
         }
     }

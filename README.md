@@ -1,3 +1,5 @@
+<img src="assets/theke-app-icon.svg" width="128" alt="">
+
 # Theke
 
 A small, quick file manager for macOS that you use from the keyboard, or with the mouse. *Theke* (Θήκη) is

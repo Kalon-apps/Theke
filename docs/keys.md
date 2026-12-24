@@ -142,4 +142,5 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | All commands | `cmd+shift+p` |  | `command_palette` |
 | All keys | `cmd+/` `f1` | `?` | `show_keys` |
 | Settings file | `cmd+,` |  | `open_settings` |
+| About Theke |  |  | `about` |
 | Quit | `cmd+q` |  | `quit` |

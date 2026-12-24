@@ -7,7 +7,7 @@ import Testing
 
     @Test func everyCommandHasATitleAndKeysThatCanBeRead() {
         for c in Command.allCases {
-            #expect(!c.title.isEmpty && !(c.info.keys + c.info.vim).isEmpty)
+            #expect(!c.title.isEmpty && (c == .about || !(c.info.keys + c.info.vim).isEmpty))
             for k in c.info.keys + c.info.vim { #expect(KeySequence(keys: k) != nil, "\(k)") }
         }
         #expect(Set(Command.allCases.map(\.title)).count == Command.allCases.count)

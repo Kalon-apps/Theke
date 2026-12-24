@@ -51,7 +51,7 @@ extension App {
         func all(_ group: Command.Group) -> [NSMenuItem?] { Command.allCases.filter { $0.info.group == group }.map(command) }
 
         let program = NSMenu.make(Product.name, [
-            system("About \(Product.name)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, command(.open_settings), nil,
+            command(.about), nil, command(.open_settings), nil,
             system("Hide \(Product.name)", #selector(NSApplication.hide(_:)), "h"),
             system("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             system("Show All", #selector(NSApplication.unhideAllApplications(_:)), ""), nil, command(.quit),
