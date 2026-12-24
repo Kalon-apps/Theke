@@ -5,16 +5,19 @@ import Testing
 @testable import FileWorker
 
 @Suite(.serialized) struct FourteenthReviewTests {
-    /// What is said not to be done is not there either.
-    @Test func nothingIsMadeWithoutANote() {
-        let b = Bench()
-        b.folder.folder("in")
-        #expect(b.worker.perform(.newFolder(in: b.p("in"), name: "first")).problems == [])
-        chmod(b.p("notes"), 0o500); defer { chmod(b.p("notes"), 0o700) }
-        for change in [Change.newFolder(in: b.p("in"), name: "second"), .newFile(in: b.p("in"), name: "second")] {
-            let o = b.worker.perform(change)
-            #expect((access(b.p("in/second"), F_OK) == 0) == (o.count == 1), "\(o)")
+    /// Ended before every step: afterwards it is there and can be undone, or it is not there.
+    @Test(arguments: ["newFolder", "newFile"]) func nothingIsMadeWithoutANote(kind: String) {
+        for step in 1...50 {
+            let b = Bench()
+            b.folder.folder("in")
+            let ended = CrashTests.run([b.path, b.p("notes"), b.p("trash"), "\(step)", kind, "-", b.p("in"), "-"])
+            let again = Bench.worker(b.p("notes"), b.trash, b.path)
+            _ = again.recover()
+            let isThere = access(b.p("in/new"), F_OK) == 0
+            #expect(b.leftovers.isEmpty && isThere == again.canUndo, "step \(step): there \(isThere), can be undone \(again.canUndo), \(b.leftovers)")
+            if ended != nil { #expect(ended == 0 && isThere && step > 3); return }
         }
+        Issue.record("it never came to an end")
     }
     /// One protected file deep inside, and links that lead nowhere, which protect nothing.
     @Test func whatCanNotGoIsSeenBeforeAnythingGoes() {

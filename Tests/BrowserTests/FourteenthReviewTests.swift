@@ -91,6 +91,19 @@ import Testing
         await s.press("escape")
         #expect(s.pane.finding == nil)
     }
+    /// A closed folder that is found by its name is a find like any other: it goes as a whole, also in the grid.
+    @Test(arguments: [Command.view_list, .view_grid, .view_columns]) func aClosedFolderThatIsFound(view: Command) async {
+        let t = TestFolder(); t.file("Work/draft old/contract.pdf", "c"); t.file("Work/draft.txt", "d"); t.file("Work/other/x", "x")
+        let s = await Stage.changing(t, at: "Work", vim: false)
+        s.window.run(view); await s.settle()
+        s.pane.find(.filter, "draft"); await s.settle()
+        await s.press("cmd+a")
+        #expect(chosen(s) == ["draft old", "draft.txt"] && s.selected.contains("draft old"))
+        s.pane.shown.setCursor(s.rows.firstIndex(of: "draft old")!)
+        #expect(chosen(s) == ["draft old"])
+        await s.press("cmd+backspace"); _ = await s.until { !s.has("Work/draft old") }
+        #expect(!s.has("Work/draft old") && s.has(".Trash/draft old/contract.pdf") && s.has("Work/other/x"), "\(s.status)")
+    }
     /// In the finds of a search a folder and what is in it stand side by side.
     @Test func finds() async {
         let t = TestFolder()
