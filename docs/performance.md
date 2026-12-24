@@ -74,4 +74,20 @@ The memory of a window on the screen is about 120 MB in its first second, and 43
 The few late frames in the other folders came in one run and not in the next, so they say nothing about either version.
 Strokes on a real trackpad can't be made by the script; they are to be tried by hand.
 
+## Searching
+
+Made-up trees, a release build, no window; milliseconds until the last find on 25 December 2026, the middle of three rounds (`--measure-search`,
+trees from `scripts/make-search-tree.pl`). "Before" is one folder after the other, with size and dates of every file:
+
+| | 10,000 items | 100,000 | 1,000,000 |
+| --- | --- | --- | --- |
+| A rare name | 7 | 74 | 964 |
+| Before | 15 | 166 | 10,096 (one round) |
+| `find -iname` | 30 | 270 | 9,250 (two rounds) |
+| A word in texts | 16 | 204 | 3,845 |
+| Before | 33 | 327 | |
+
+A common name is there after 2 ms, a search ends within 1.3 ms when it is stopped, and a rare name among a million needs 10 MB more memory.
+For it the processor works about twice as much in the smaller trees, because six folders are read at once.
+
 A new number replaces an old one only when it is not worse, or the reason is written here.
