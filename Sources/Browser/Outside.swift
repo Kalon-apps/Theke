@@ -1,6 +1,7 @@
 import AppKit
 import BrowserCore
 import FileWorker
+import UniformTypeIdentifiers
 
 /// Everything the program asks of macOS and of other programs. This one only notes it down, for tests and for pictures
 /// of the window: there nothing may open, and the clipboard stays as it is.
@@ -8,7 +9,13 @@ import FileWorker
     private(set) var notes: [String] = []
     var showsWindows: Bool { false }
 
-    func open(_ file: URL, with program: URL?, done: @escaping @Sendable (NSRunningApplication?, Error?) -> Void) { notes.append("open \(file.path)" + (program.map { " with \($0.path)" } ?? "")) }
+    func open(_ file: URL, with program: URL?, done: @escaping @Sendable (NSRunningApplication?, Error?) -> Void) { notes.append("open \(file.isFileURL ? file.path : file.absoluteString)" + (program.map { " with \($0.path)" } ?? "")) }
+    /// From now on files of this kind open with that program, everywhere on the Mac.
+    func setUsual(_ program: URL, for type: UTType, done: @escaping @MainActor (Bool) -> Void) { notes.append("always \(type.identifier) with \(program.path)"); done(true) }
+    /// Where programs are; the first one is the one people know.
+    var programFolders = ["/Applications"]
+    func share(_ paths: [String], at rect: NSRect, in view: NSView) { notes.append("share " + paths.joined(separator: " ")) }
+    func eject(_ disk: String, done: @escaping @MainActor (Bool) -> Void) { notes.append("eject " + disk); done(true) }
     func reveal(_ paths: [String]) { notes.append("reveal " + paths.joined(separator: " ")) }
     func copy(_ text: String) { notes.append("copy " + text) }
     func copyFiles(_ paths: [String]) { clipboard = paths; notes.append("copy files " + paths.joined(separator: " ")) }
@@ -45,6 +52,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
     override init() {
         super.init()
         trash = MacTrash()
+        programFolders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
         patience = 0.5
         mayTouch = { Worker.belongsToUser($0) }
     }
@@ -63,6 +71,20 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
     override func open(_ file: URL, with program: URL?, done: @escaping @Sendable (NSRunningApplication?, Error?) -> Void) {
         let how = NSWorkspace.OpenConfiguration()
         if let program { NSWorkspace.shared.open([file], withApplicationAt: program, configuration: how, completionHandler: done) } else { NSWorkspace.shared.open(file, configuration: how, completionHandler: done) }
+    }
+    override func setUsual(_ program: URL, for type: UTType, done: @escaping @MainActor (Bool) -> Void) {
+        NSWorkspace.shared.setDefaultApplication(at: program, toOpen: type) { error in DispatchQueue.main.async { MainActor.assumeIsolated { done(error == nil) } } }
+    }
+    private var sharing: NSSharingServicePicker?
+    override func share(_ paths: [String], at rect: NSRect, in view: NSView) {
+        sharing = NSSharingServicePicker(items: paths.map { URL(fileURLWithPath: $0, isDirectory: false) })
+        sharing?.show(relativeTo: rect, of: view, preferredEdge: .minY)
+    }
+    override func eject(_ disk: String, done: @escaping @MainActor (Bool) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let isOut = (try? NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: disk))) != nil
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(isOut) } }
+        }
     }
     override func reveal(_ paths: [String]) { NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0, isDirectory: false) }) }
     override func copy(_ text: String) {

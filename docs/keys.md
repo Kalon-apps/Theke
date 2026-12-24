@@ -32,9 +32,12 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Desktop | `cmd+shift+d` | `g e` | `go_desktop` |
 | Documents | `cmd+shift+o` | `g o` | `go_documents` |
 | Downloads | `cmd+alt+l` | `g d` | `go_downloads` |
+| Applications | `cmd+shift+a` | `g a` | `go_applications` |
 | The whole disk | `cmd+shift+c` | `g /` | `go_root` |
 | Recent places | `cmd+ctrl+r` | `g r` | `recent_places` |
 | Type a path | `cmd+l` `cmd+shift+g` | `:` | `edit_path` |
+| Connect to a server | `cmd+k` | `g s` | `connect_server` |
+| Eject the disk | `cmd+e` | `g E` | `eject` |
 | Read the folder again | `f5` | `R` | `refresh` |
 
 ## Finding
@@ -120,6 +123,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | --- | --- | --- | --- |
 | Open with… |  | `O` | `open_with` |
 | Look inside a package |  | `L` | `look_inside` |
+| Share |  | `S` | `share` |
 | Show in Finder | `cmd+alt+r` | `g f` | `show_in_finder` |
 | Terminal here | `ctrl+`` `f4` | `!` | `open_terminal` |
 | Copy the path | `cmd+alt+c` | `c p` | `copy_path` |

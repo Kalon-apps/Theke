@@ -20,7 +20,7 @@ public enum Command: String, CaseIterable, Sendable {
     static let unfinished: Set<Command> = [
         .compress, .compress_as, .extract, .extract_to,
         .put_back, .empty_trash, .go_trash,
-        .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
+        .show_info, .edit_tags, .folder_sizes,
         .two_panes, .copy_to_other, .move_to_other,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
@@ -192,6 +192,10 @@ public enum Command: String, CaseIterable, Sendable {
         case .edit_path: return ["Go to"]
         case .pin_folder: return ["Bookmark", "Favourite"]
         case .full_screen: return ["Maximize"]
+        case .share: return ["Send", "AirDrop", "Mail"]
+        case .connect_server: return ["Network", "smb"]
+        case .eject: return ["Unmount", "Disconnect"]
+        case .go_applications: return ["Programs", "Apps"]
         case .bigger: return ["Zoom in", "Larger text", "Larger pictures"]
         case .smaller: return ["Zoom out", "Smaller text", "Smaller pictures"]
         case .usual_zoom: return ["Actual", "Reset"]

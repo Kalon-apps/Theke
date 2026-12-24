@@ -118,7 +118,7 @@ import FileWorker
             self.map { $0.dropped($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? false
         }
         sidebar.onFold = { [weak self] in self?.foldImages() }
-        sidebar.onEject = { [weak self] in self?.eject($0) }
+        sidebar.onEject = { [weak self] in self?.eject($0.path, $0.title) }
         sidebar.onMenu = { [weak self] in self?.menu(for: $0) }
         tabs.onSelect = { [weak self] in self?.selectTab($0) }
         tabs.onClose = { [weak self] in self?.closeTab($0) }

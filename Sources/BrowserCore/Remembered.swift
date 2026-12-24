@@ -22,6 +22,8 @@ public struct Remembered: Codable, Equatable, Sendable {
     public var entered: Set<String>?
     /// Folders that were visited, the latest first.
     public var recent: [String]?
+    /// Addresses, the last one first.
+    public var servers: [String]?
 
     private var sidebar: Kept<Bool>?
     private var preview: Kept<Bool>?
