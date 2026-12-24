@@ -47,6 +47,13 @@ import Testing
     /// The one file that writes the program's own files, and the one that starts the terminal the user named.
     static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Snapshot.swift": [".write(to"]]
 
+    /// Pictures of the window are for making the program. The one that people get can't write them.
+    @Test func picturesOnlyInADebugBuildAndNeverOverAFile() throws {
+        let text = try #require(repository("Sources/Browser/Snapshot.swift"))
+        #expect(text.hasPrefix("#if DEBUG\n") && text.hasSuffix("#endif\n") && text.contains(".withoutOverwriting"))
+        #expect(text.components(separatedBy: "#endif").count == 2)
+    }
+
     @Test func noPartOfTheProgramCanChangeAFile() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }

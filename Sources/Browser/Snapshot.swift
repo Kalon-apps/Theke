@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import BrowserCore
 
@@ -14,24 +15,14 @@ import BrowserCore
         NSApp.mainMenu = app.makeMainMenu()
         app.readDisks()
         let controller = app.openWindow([folder], size: NSSize(width: width, height: height))
-        settle()
+        Work.settle()
         for key in (value("--press") ?? "").split(separator: " ") {
             Press.send(String(key), to: controller)
-            settle()
+            Work.settle()
         }
         guard let picture = picture(of: controller.window), let data = picture.representation(using: .png, properties: [:]) else { exit(1) }
-        do { try data.write(to: URL(fileURLWithPath: arguments[i + 1])) } catch { print("\(error)"); exit(1) }
+        do { try data.write(to: URL(fileURLWithPath: arguments[i + 1]), options: .withoutOverwriting) } catch { print("\(error)"); exit(1) }
         exit(0)
-    }
-
-    /// Lets everything under way come to its end.
-    static func settle(_ limit: Double = 10) {
-        let end = Date(timeIntervalSinceNow: limit)
-        var calm = 0
-        while Date() < end, calm < 4 {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
-            calm = Work.open == 0 ? calm + 1 : 0
-        }
     }
 
     /// The whole window with its buttons.
@@ -77,3 +68,4 @@ import BrowserCore
         if !controller.window.performKeyEquivalent(with: event) { controller.window.sendEvent(event) }
     }
 }
+#endif

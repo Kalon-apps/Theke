@@ -30,7 +30,13 @@ MainActor.assumeIsolated {
     app.setActivationPolicy(isHidden ? .prohibited : .regular)
     let program = App(surroundings, isHidden ? Outside() : RealOutside(), keepsState: !isHidden, forcedDark: arguments.contains("--dark") ? true : arguments.contains("--light") ? false : nil)
     app.delegate = program
-    if arguments.contains("--snapshot") { Snapshot.run(arguments, program) }
+    if arguments.contains("--snapshot") {
+        #if DEBUG
+        Snapshot.run(arguments, program)
+        #endif
+        print("pictures are made by a debug build only")
+        exit(2)
+    }
     if arguments.contains("--measure") { Measure.run(arguments, program) }
     paths.forEach(program.open)
     withExtendedLifetime(program) { app.run() }

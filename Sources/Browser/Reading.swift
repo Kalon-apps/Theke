@@ -41,4 +41,14 @@ enum Reading {
     private(set) static var open = 0
     nonisolated static func begin() { MainActor.assumeIsolated { open += 1 } }
     nonisolated static func end() { MainActor.assumeIsolated { open -= 1 } }
+
+    /// Lets everything under way come to its end.
+    static func settle(_ limit: Double = 10) {
+        let end = Date(timeIntervalSinceNow: limit)
+        var calm = 0
+        while Date() < end, calm < 4 {
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
+            calm = open == 0 ? calm + 1 : 0
+        }
+    }
 }

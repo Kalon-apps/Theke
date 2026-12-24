@@ -11,7 +11,7 @@ import BrowserCore
         guard let view = controller.window.contentView, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
         view.cacheDisplay(in: view.bounds, to: picture)
         let first = sinceStart()
-        Snapshot.settle()
+        Work.settle()
         view.cacheDisplay(in: view.bounds, to: picture)
 
         let list = controller.list, end = list.frame.height - list.scroll.contentView.bounds.height
@@ -33,7 +33,7 @@ import BrowserCore
             view.cacheDisplay(in: view.bounds, to: picture)
             return seconds(since: began) * 1000
         } }.sorted()
-        Snapshot.settle()
+        Work.settle()
         func ms(_ x: [Double]) -> String { String(format: "%.2f (slowest of 20: %.2f)", x[x.count / 2], x[x.count * 19 / 20]) }
         print("items \(controller.pane.model.count)")
         print(String(format: "start to first picture %.0f ms", first))
