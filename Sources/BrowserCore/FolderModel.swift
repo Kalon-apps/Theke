@@ -79,6 +79,12 @@ public final class FolderModel {
         if cursor == nil { setCursor(0) }
     }
 
+    /// The first row whose name begins with the text.
+    public func row(startingWith text: String) -> Int? {
+        guard !text.isEmpty, let entry = listing.filter(rows, NameTest(start: text)).first else { return nil }
+        return rows.firstIndex(of: entry)
+    }
+
     private func visible() -> [Int32] {
         var shown = order
         if !showHidden { shown = shown.filter { !listing.entries[Int($0)].flags.contains(.hidden) } }

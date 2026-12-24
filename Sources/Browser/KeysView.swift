@@ -30,7 +30,7 @@ import BrowserCore
             for command in Command.allCases where command.info.group == group && (changes || !command.changesFiles) {
                 let keys = map.keys(for: command).map(\.symbols)
                 // Eight lines that say the same would only fill the page.
-                if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "alt+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "alt+8")!] { rows.append(("Tab 1 to 8", ["⌥1 … ⌥8"])); continue }
+                if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "cmd+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "cmd+8")!] { rows.append(("Tab 1 to 8", ["⌘1 … ⌘8"])); continue }
                 if rows.contains(where: { $0.title == "Tab 1 to 8" }), command.rawValue.hasPrefix("tab_") { continue }
                 if !keys.isEmpty { rows.append((command.title, keys)) }
             }

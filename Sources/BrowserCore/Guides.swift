@@ -12,7 +12,7 @@ public enum Guides {
             out += "\n# \(SettingRow.sectionHelp[section]!)\n[\(section)]\n"
             for row in SettingRow.all where row.section == section { out += "# \(row.name) = \(row.write(usual))  # \(row.help)\n" }
         }
-        out += "\n# Your own keys, for example: down = [\"j\", \"ctrl+n\"]. An empty list takes all keys away from a command.\n[keys]\n"
+        out += "\n# Your own keys, for example: down = [\"down\", \"ctrl+n\"]. An empty list takes all keys away from a command.\n[keys]\n"
         for command in Command.allCases {
             out += "# \(command.rawValue) = \(SettingRow.write(command.info.keys))  # \(command.title)\n"
         }
@@ -25,17 +25,21 @@ public enum Guides {
         var out = """
             # Keys
 
-            Every key can be changed under `[keys]` in `~/.config/\(Product.command)/config.toml`. Write the name of the command and its keys, for example \
-            `down = ["j", "ctrl+n"]`. Two keys with a space between them are pressed one after the other. `?` in the program shows this list with your own keys.
+            Usually letters type a name: the folder shows only what fits, and `return` opens what is marked. With `keys = "vim"` under `[general]` in \
+            `~/.config/\(Product.command)/config.toml` letters are keys as well; everything in the first column works in both.
+
+            Every key can be changed under `[keys]` in the same file. Write the name of the command and its keys, for example \
+            `down = ["down", "ctrl+n"]`. Two keys with a space between them are pressed one after the other. `cmd+shift+p` in the program finds every command, \
+            and `cmd+/` shows this list with your own keys.
 
             This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 
             """
         for group in Command.Group.allCases {
-            out += "\n## \(group.rawValue)\n\n| | Keys | Name in the settings |\n| --- | --- | --- |\n"
+            out += "\n## \(group.rawValue)\n\n| | Keys | More with `keys = \"vim\"` | Name in the settings |\n| --- | --- | --- | --- |\n"
             for command in Command.allCases where command.info.group == group {
-                let keys = command.info.keys.map { "`\($0)`" }.joined(separator: " ")
-                out += "| \(command.title) | \(keys) | `\(command.rawValue)` |\n"
+                func written(_ keys: [String]) -> String { keys.map { "`\($0)`" }.joined(separator: " ") }
+                out += "| \(command.title) | \(written(command.info.keys)) | \(written(command.info.vim)) | `\(command.rawValue)` |\n"
             }
         }
         return out

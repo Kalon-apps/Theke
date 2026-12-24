@@ -23,7 +23,8 @@ public struct SettingRow: Sendable {
         text("general", "start_in", \.startIn, accepts: "\"home\", \"last\" or a folder", "where a new window begins; \"last\" opens the tabs of the last window again") {
             $0 == "home" || $0 == "last" || $0.hasPrefix("/") || $0 == "~" || $0.hasPrefix("~/")
         },
-        choice("general", "typing", \.typing, "what letters do: work as keys as in Vim, filter this folder, or search below it"),
+        choice("general", "keys", \.keyStyle, "normal: letters type a name, everything else is done with arrows and Cmd; vim: letters are keys as well, as in Vim"),
+        choice("general", "typing", \.typing, "with normal keys, what typing a name does: filter this folder, or search below it"),
         flag("general", "single_click", \.singleClick, "open with one click instead of two"),
         flag("general", "file_changes", \.fileChanges, "let the program change files: copy, move, rename, Trash, undo; when off it can only show them"),
         flag("general", "new_tab_in_front", \.newTabInFront, "go to a folder that is opened in a new tab"),

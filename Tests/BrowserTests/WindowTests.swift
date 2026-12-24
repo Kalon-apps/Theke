@@ -119,9 +119,9 @@ import Testing
         #expect(s.folder == "/Downloads" && s.cursor == "three.jpg")
         await s.press("g t")
         #expect(s.folder == "" && s.cursor == "zebra.txt")
-        await s.press("opt+1")
+        await s.press("cmd+1")
         #expect(s.window.front == 0)
-        await s.press("opt+9")
+        await s.press("cmd+9")
         #expect(s.window.front == 1)
     }
     @Test func movingATab() async {
@@ -235,7 +235,7 @@ import Testing
         #expect(s.window.panes.count == 2)
     }
     @Test(arguments: ["filter", "search"]) func typingRightAway(typing: String) async {
-        let s = await Stage(.ordinary(), config: "[general]\ntyping = \"\(typing)\"", at: "Downloads")
+        let s = await Stage(.ordinary(), config: "[general]\ntyping = \"\(typing)\"", at: "Downloads", vim: false)
         await s.press("down")
         #expect(s.cursor == "three.jpg", "arrows still move")
         await s.press("two")

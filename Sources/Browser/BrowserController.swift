@@ -25,6 +25,7 @@ import FileWorker
     private let suggestions: SuggestionsView
     private let grip = GripView()
     private(set) var keysView: KeysView?
+    private(set) var palette: PaletteView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
 
@@ -178,6 +179,7 @@ import FileWorker
         message.frame = isList ? list.scroll.frame : files
         placeSuggestions()
         keysView?.frame = root.bounds
+        palette?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
     }
@@ -515,6 +517,7 @@ import FileWorker
 
     private func beginFinding(_ kind: Pane.Finding) {
         isInSidebar = false
+        isTypingName = false
         let text = top.editing == .find ? top.typed : pane.finding?.text ?? ""
         top.content.findKind = kind
         if !text.isEmpty { pane.find(kind, text) }
@@ -523,7 +526,10 @@ import FileWorker
 
     private func typed(_ field: TopBar.Field, _ text: String) {
         switch field {
-        case .find: pane.find(top.content.findKind, text)
+        case .find:
+            pane.find(top.content.findKind, text)
+            if isTypingName, text.isEmpty { leftField(.find, "", .escape); return }
+            if top.content.findKind == .filter, let row = pane.shown.row(startingWith: text) { moveTo(row) }
         case .pattern: break
         case .path: offerPaths(text)
         }
@@ -540,6 +546,8 @@ import FileWorker
             top.stopEditing()
             if pane.shown.cursor == nil { pane.shown.setCursor(0) }
             showSelection()
+            // With the usual keys one Return is enough. In Vim's way the first one only leaves the field.
+            if how == .enter, isNormal, !text.isEmpty { run(.open) }
         case .pattern:
             top.stopEditing()
             guard how == .enter, !text.isEmpty else { return }
@@ -628,6 +636,20 @@ import FileWorker
             } else { keysKey(keysView, chords[0]) }
             return true
         }
+        if let palette {
+            guard let chord = chords.first(where: { !$0.modifiers.isDisjoint(with: [.command, .control]) }), let command = app.keyMap.command(for: [chord]) else { return false }
+            if command.yieldsToText { return ![.select_all, .copy_files, .cut_files, .paste, .undo, .redo].contains(command) }
+            closePalette(palette)
+            if command != .command_palette { run(command) }
+            return true
+        }
+        if top.editing == .find, isNormal, !top.isBusyWithText, !top.typed.isEmpty,
+           let command = chords.lazy.compactMap({ self.app.keyMap.command(for: [$0]) }).first, command.isArrow || [.copy_files, .cut_files].contains(command),
+           isTypingName || ![.parent_folder, .enter_folder, .first, .last].contains(command) {
+            top.stopEditing()
+            run(command)
+            return true
+        }
         if top.editing != nil {
             guard let chord = chords.first(where: { $0.modifiers.contains(.command) || $0.key.count > 1 && $0.key.first == "f" && $0.key != "forwarddelete" }),
                   let command = app.keyMap.command(for: [chord]) else { return false }
@@ -652,19 +674,43 @@ import FileWorker
             return true
         case .unknown:
             let isText = event.modifierFlags.isDisjoint(with: [.command, .control])
-            if isText, look.settings.typing != .keys, let text = event.characters, text.count == 1, text.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && $0.value < 0xF700 }) {
-                beginTyping(text)
+            if isNormal, chords == [KeyChord("backspace")!], let text = pane.finding?.text, !text.isEmpty {
+                typeName(String(text.dropLast()))
+            } else if isText, isNormal, let text = event.characters, text.count == 1, text.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && $0.value < 0xF700 }) {
+                typeName((pane.finding?.text ?? "") + text)
             }
             // A letter without a meaning does nothing, without the sound macOS makes for it.
             return isText
         }
     }
 
-    private func beginTyping(_ text: String) {
-        beginFinding(look.settings.typing == .search ? .search : .filter)
-        let all = (pane.finding?.text ?? "") + text
-        top.edit(.find, all, selectAll: false)
-        typed(.find, all)
+    private var isNormal: Bool { look.settings.keyStyle == .normal }
+    /// The text came from letters typed among the files, not into a field that was asked for.
+    private var isTypingName = false
+    private func typeName(_ text: String) {
+        beginFinding(pane.finding?.kind ?? (look.settings.typing == .search ? .search : .filter))
+        isTypingName = true
+        top.edit(.find, text, selectAll: false)
+        typed(.find, text)
+    }
+
+    private func showPalette() {
+        top.stopEditing()
+        let view = PaletteView(look, app.keyMap)
+        view.onDone = { [weak self, weak view] command in
+            guard let self, let view else { return }
+            self.closePalette(view)
+            if let command { self.run(command) }
+        }
+        root.addSubview(view)
+        palette = view
+        view.frame = root.bounds
+        view.takeKeys()
+    }
+    private func closePalette(_ view: PaletteView) {
+        palette = nil
+        window.makeFirstResponder(nil)
+        view.removeFromSuperview()
     }
 
     private func keysKey(_ view: KeysView, _ chord: KeyChord) {
@@ -695,7 +741,10 @@ import FileWorker
         case .page_down: move(max(1, (active?.rowsOnScreen ?? 2) - 1))
         case .page_up: move(-max(1, (active?.rowsOnScreen ?? 2) - 1))
         case .open:
-            if isInSidebar { openSidebarRow() } else { openChosen() }
+            if isInSidebar { return openSidebarRow() }
+            openChosen()
+            // The name was typed to get here; afterwards all files are there again.
+            if isNormal, pane.finding?.kind == .filter, pane.shown.count > 0 { pane.stopFinding(); moved() }
         case .enter_folder:
             if isInSidebar { openSidebarRow() } else if let row = shown.cursor { enter(row) }
         case .look_inside: if let row = shown.cursor { enter(row, evenPackages: true) }
@@ -739,7 +788,7 @@ import FileWorker
             app.prefer { $0.preview = showsPreview }
             layout()
             showPreview()
-            if showsPreview, !room.preview { say("The window is too narrow for the preview; Space shows a large one") }
+            if showsPreview, !room.preview { say("The window is too narrow for the preview; \(app.keyMap.keys(for: .quick_preview).first?.symbols ?? "the quick preview") shows a large one") }
         case .toggle_sidebar:
             showsSidebar.toggle()
             app.prefer { $0.sidebar = showsSidebar }
@@ -795,6 +844,7 @@ import FileWorker
         case .copy_path: copy(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths, "path")
         case .copy_name: copy(pane.chosenPaths.map(Paths.name), "name")
         case .pin_folder: if let folder = folderHere() ?? (isInSidebar ? nil : pane.folder) { togglePin(folder) }
+        case .command_palette: showPalette()
         case .show_keys: showKeys()
         case .open_settings: app.openSettingsFile()
         case .quit: app.outside.quit()

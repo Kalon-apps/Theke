@@ -33,25 +33,16 @@ import BrowserCore
     private func give(_ answer: Answer?) { if let answer, answer.check(self) { onAnswer(answer) } }
     let content: Content
     private(set) var isForAll = false
-    private let field = NSTextField()
+    private let field: NSTextField
     var typed: String { field.stringValue }
     /// What is wrong with what was typed.
     var complaint: String? { didSet { rebuild() } }
 
     init(_ look: Look, _ content: Content) {
         self.content = content
+        field = .plain(look, content.field?.text ?? "", hint: content.field?.hint ?? "")
         super.init(look)
-        guard let text = content.field else { return }
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        field.font = look.lines.font(.normal)
-        field.textColor = look.palette[.text].nsColor
-        field.placeholderAttributedString = NSAttributedString(string: text.hint, attributes: [.font: field.font!, .foregroundColor: look.palette[.muted].nsColor])
-        field.stringValue = text.text
-        field.setAccessibilityLabel(text.hint)
+        guard content.field != nil else { return }
         field.delegate = self
         addSubview(field)
     }
@@ -59,8 +50,7 @@ import BrowserCore
 
     func takeKeys() {
         guard content.field != nil else { window?.makeFirstResponder(nil); return }
-        window?.makeFirstResponder(field)
-        (field.currentEditor() as? NSTextView)?.insertionPointColor = look.palette[.accent].nsColor
+        field.takeKeys(look)
     }
     func controlTextDidChange(_ notification: Notification) { if complaint != nil { complaint = nil } }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -128,9 +118,7 @@ import BrowserCore
     private var forAll: CGRect { CGRect(x: box.minX + 20, y: box.maxY - 86 - rowsAbove, width: box.width - 40, height: 26) }
 
     override func makeZones() -> [Zone] {
-        field.frame = fieldBox.insetBy(dx: 10, dy: 0)
-        let height = field.font.map { ceil($0.boundingRectForFont.height) } ?? 18
-        field.frame = CGRect(x: fieldBox.minX + 10, y: (fieldBox.midY - height / 2).rounded(), width: fieldBox.width - 20, height: height)
+        field.place(in: fieldBox.insetBy(dx: 10, dy: 0))
         var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: { [weak self] in self?.give(a) }) }
         if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
         return zones

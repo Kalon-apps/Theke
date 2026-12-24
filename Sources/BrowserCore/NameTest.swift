@@ -2,7 +2,7 @@ import Foundation
 
 /// Decides which names a filter, a search or a pattern accepts.
 public struct NameTest: Sendable {
-    private enum Rule: Sendable { case words([[UInt8]]), pattern([UInt8]) }
+    private enum Rule: Sendable { case words([[UInt8]]), pattern([UInt8]), start([UInt8]) }
     private let rule: Rule
 
     /// Every word must be in the name, in any order. Capitals and accents don't count.
@@ -13,6 +13,9 @@ public struct NameTest: Sendable {
     /// "*" stands for anything, "?" for one character. The whole name must fit.
     public init(pattern: String) { rule = .pattern(Array(Folding.fold(pattern).utf8)) }
 
+    /// The name begins with the text.
+    public init(start: String) { rule = .start(Array(Folding.fold(start).utf8)) }
+
     public var acceptsAll: Bool { if case .words(let w) = rule { return w.isEmpty }; return false }
 
     func accepts(_ name: Slice<UnsafeBufferPointer<UInt8>>, scratch: inout [UInt8]) -> Bool {
@@ -20,6 +23,7 @@ public struct NameTest: Sendable {
         Folding.fold(name, { folded in
             switch rule {
             case .words(let words): fits = words.allSatisfy { contains(folded, $0) }
+            case .start(let start): fits = folded.starts(with: start)
             case .pattern(let pattern): fits = pattern.withUnsafeBufferPointer { matches(folded, $0) }
             }
         }, scratch: &scratch)

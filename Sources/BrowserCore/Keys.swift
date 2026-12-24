@@ -96,22 +96,13 @@ public struct KeyMap: Sendable {
     private var beginnings: Set<KeySequence> = []
 
     /// `own` are the user's keys. They win over the usual ones; a command they name keeps none of its usual keys.
-    /// With `lettersType`, keys that would write a character are left for the filter or the search.
-    public init(own: [Command: [KeySequence]] = [:], lettersType: Bool = false) {
+    /// Usually letters type a name; with `vim` they are keys as well.
+    public init(own: [Command: [KeySequence]] = [:], vim: Bool = false) {
         func collides(_ a: KeySequence, _ b: KeySequence) -> Bool { a.starts(with: b) || b.starts(with: a) }
         let taken = own.values.flatMap { $0 }
         for command in Command.allCases {
-            let usual = command.info.keys.map { KeySequence(keys: $0)! }
-            var keys = own[command] ?? usual.filter { key in !taken.contains { collides($0, key) } }
-            if lettersType {
-                // The letters type, so Control goes with the first one, as far as that key is free.
-                let letters = keys.filter { $0[0].isText }
-                keys = keys.filter { !$0[0].isText }
-                if keys.isEmpty {
-                    keys = letters.map { [KeyChord(key: $0[0].key, modifiers: $0[0].modifiers.union(.control))] + $0.dropFirst() }
-                        .filter { key in !taken.contains { collides($0, key) } && !Command.allCases.contains { other in other.info.keys.contains { collides(KeySequence(keys: $0)!, key) } } }
-                }
-            }
+            let usual = ((vim ? command.info.vim : []) + command.info.keys).map { KeySequence(keys: $0)! }
+            let keys = own[command] ?? usual.filter { key in !taken.contains { collides($0, key) } }
             sequences[command] = keys
             for key in keys {
                 commands[key] = command

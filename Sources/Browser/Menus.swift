@@ -70,7 +70,7 @@ extension App {
         let go = NSMenu.make("Go", all(.going).filter { $0?.title != Command.refresh.title } + [command(.parent_folder)])
         let window = NSMenu.make("Window", [system("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), system("Zoom", #selector(NSWindow.performZoom(_:)), ""), nil,
                                             command(.next_tab), command(.previous_tab)])
-        let help = NSMenu.make("Help", [command(.show_keys)])
+        let help = NSMenu.make("Help", [command(.command_palette), command(.show_keys)])
         NSApp.windowsMenu = window
         NSApp.helpMenu = help
         return .make("", [program, file, edit, view, go, window, help].map { NSMenu.line($0.title, $0) })

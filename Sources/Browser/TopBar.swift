@@ -181,6 +181,8 @@ import BrowserCore
     func giveToText(_ event: NSEvent) { field.currentEditor()?.interpretKeyEvents([event]) }
 
     var typed: String { field.stringValue }
+    /// Some of the text is marked, or a letter is still being put together from several keys.
+    var isBusyWithText: Bool { (field.currentEditor() as? NSTextView).map { $0.hasMarkedText() || $0.selectedRange.length > 0 } ?? false }
 
     /// Offers the rest of a path: it is there, but selected, so the next letter replaces it.
     func suggest(_ whole: String) {

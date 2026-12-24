@@ -103,19 +103,6 @@ import Testing
         #expect(s.pane.shown.selectedCount == 0 && s.window.openWithMenu().items.first?.title != "Nothing is selected")
     }
 
-    @Test func everyCommandHasAKeyWhenLettersType() {
-        let map = KeyMap(lettersType: true)
-        for command in Command.allCases where !command.info.keys.isEmpty { #expect(!map.keys(for: command).isEmpty, "\(command.rawValue)") }
-        for keys in Command.allCases.flatMap(map.keys) { #expect(!keys[0].isText) }
-    }
-    @Test func controlStandsInForALetterThatTypes() async {
-        let s = await Stage(.ordinary(), config: "[general]\ntyping = \"filter\"", at: "Downloads")
-        let keys = KeyMap(lettersType: true).keys(for: .sort_size)[0]
-        #expect(keys[0].modifiers.contains(.control))
-        await s.press("ctrl+" + keys[0].key + " " + keys[1].key)
-        #expect(s.pane.shown.sort.key == .size && s.pane.finding == nil)
-    }
-
     @Test func theTabInFrontAndTheButtonAreAlwaysThere() async {
         let s = await Stage(.ordinary(), size: NSSize(width: 700, height: 500))
         for _ in 1...31 { s.window.openTab(s.home.path + "/Downloads") }

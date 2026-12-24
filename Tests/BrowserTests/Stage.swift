@@ -10,9 +10,9 @@ import TestFolders
     let outside = Outside()
     private(set) var window: BrowserController!
 
-    init(_ home: TestFolder = TestFolder(), config: String? = nil, at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640), dark: Bool = true) async {
+    init(_ home: TestFolder = TestFolder(), config: String? = nil, at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640), dark: Bool = true, vim: Bool = true) async {
         self.home = home
-        if let config { home.file(".config/\(Product.command)/config.toml", config) }
+        if let config = vim ? Stage.withVim(config ?? "") : config { home.file(".config/\(Product.command)/config.toml", config) }
         outside.trash = StandInTrash(home.path + "/.Trash")
         let inside = home.path + "/"
         outside.mayTouch = { $0.hasPrefix(inside) }
@@ -21,9 +21,13 @@ import TestFolders
         await settle()
     }
 
+    /// Most tests use the short keys of Vim; the others say vim: false.
+    private static func withVim(_ config: String) -> String {
+        config.contains("[general]\n") ? config.replacingOccurrences(of: "[general]\n", with: "[general]\nkeys = \"vim\"\n") : config + "\n[general]\nkeys = \"vim\"\n"
+    }
     /// A window that may change files.
-    static func changing(_ home: TestFolder = .ordinary(), config: String = "", at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640), dark: Bool = true) async -> Stage {
-        await Stage(home, config: "[general]\nfile_changes = true\n" + config, at: folder, size: size, dark: dark)
+    static func changing(_ home: TestFolder = .ordinary(), config: String = "", at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640), dark: Bool = true, vim: Bool = true) async -> Stage {
+        await Stage(home, config: "[general]\nfile_changes = true\n" + config, at: folder, size: size, dark: dark, vim: vim)
     }
     /// Keeps what the window looks like, if somebody wants to look at it.
     func picture(_ name: String) {

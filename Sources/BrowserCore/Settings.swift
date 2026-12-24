@@ -3,7 +3,8 @@ import Foundation
 /// Everything that can be set, with its usual value. The table in SettingsTable.swift gives each one a
 /// name in config.toml, a check and a help text.
 public struct Settings: Equatable, Sendable {
-    public enum Typing: String, CaseIterable, Sendable { case keys, filter, search }
+    public enum Keys: String, CaseIterable, Sendable { case normal, vim }
+    public enum Typing: String, CaseIterable, Sendable { case filter, search }
     public enum Appearance: String, CaseIterable, Sendable { case auto, light, dark }
     public enum Icons: String, CaseIterable, Sendable { case simple, system }
     public enum View: String, CaseIterable, Codable, Sendable { case list, columns }
@@ -15,7 +16,8 @@ public struct Settings: Equatable, Sendable {
     }
 
     public var startIn = "home"
-    public var typing = Typing.keys
+    public var keyStyle = Keys.normal
+    public var typing = Typing.filter
     public var singleClick = false
     public var newTabInFront = true
     public var terminal = "Terminal"
@@ -73,7 +75,7 @@ public struct Settings: Equatable, Sendable {
 
     public var sort: Sort { Sort(key: sortBy, reversed: sortReversed, foldersFirst: foldersFirst, hiddenLast: hiddenLast) }
     public var wording: Wording { Wording(dates: dates, clock24: clock == .h24, units: sizes) }
-    public var keyMap: KeyMap { KeyMap(own: keys, lettersType: typing != .keys) }
+    public var keyMap: KeyMap { KeyMap(own: keys, vim: keyStyle == .vim) }
 
     /// Reads config.toml. One mistake anywhere and nothing of it counts, so the window never shows half a change.
     public static func parse(_ text: String) throws -> Settings {

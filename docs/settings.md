@@ -11,7 +11,8 @@ How the program behaves.
 | Name | Usual value | It can be | What it does |
 | --- | --- | --- | --- |
 | `start_in` | `"home"` | "home", "last" or a folder | where a new window begins; "last" opens the tabs of the last window again |
-| `typing` | `"keys"` | "keys" or "filter" or "search" | what letters do: work as keys as in Vim, filter this folder, or search below it |
+| `keys` | `"normal"` | "normal" or "vim" | normal: letters type a name, everything else is done with arrows and Cmd; vim: letters are keys as well, as in Vim |
+| `typing` | `"filter"` | "filter" or "search" | with normal keys, what typing a name does: filter this folder, or search below it |
 | `single_click` | `false` | true or false | open with one click instead of two |
 | `file_changes` | `false` | true or false | let the program change files: copy, move, rename, Trash, undo; when off it can only show them |
 | `new_tab_in_front` | `true` | true or false | go to a folder that is opened in a new tab |
