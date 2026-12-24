@@ -14,9 +14,20 @@ public struct Settings: Equatable, Sendable {
     public enum Cut: String, CaseIterable, Sendable { case middle, end }
     public enum Clock: String, CaseIterable, Sendable { case h24 = "24h", h12 = "12h" }
     public enum Column: String, CaseIterable, Sendable {
-        case kind, size, changed, created, added
+        case kind, size, changed, created, added, items, tags, permissions, owner
+        /// These are not in what is read of a folder, so each item is asked for them when it is first seen; and nothing is sorted by them.
+        public var isAsked: Bool { [.items, .tags, .permissions, .owner].contains(self) }
         public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
     }
+
+    /// Puts a column where another one is; that one makes room.
+    public mutating func move(_ column: Column, to other: Column) {
+        guard column != other, let from = columns.firstIndex(of: column), let to = columns.firstIndex(of: other) else { return }
+        columns.remove(at: from)
+        columns.insert(column, at: to)
+    }
+    /// Shows a column at the end, or takes it away.
+    public mutating func turn(_ column: Column) { if columns.contains(column) { columns.removeAll { $0 == column } } else { columns.append(column) } }
 
     public var startIn = "home"
     public var keyStyle = Keys.normal
@@ -51,7 +62,7 @@ public struct Settings: Equatable, Sendable {
     public var rowHeight = 32.0
     public var iconSize = 18.0
     public var columns: [Column] = [.kind, .size, .changed]
-    public var widths: [Column: Double] = [.kind: 110, .size: 80, .changed: 130, .created: 130, .added: 130]
+    public var widths: [Column: Double] = [.kind: 110, .size: 80, .changed: 130, .created: 130, .added: 130, .items: 70, .tags: 130, .permissions: 100, .owner: 100]
     public var sortBy = Sort.Key.name
     public var sortReversed = false
     public var foldersFirst = true

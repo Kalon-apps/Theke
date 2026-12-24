@@ -109,6 +109,7 @@ import BrowserCore
             let part: RowsView.Part = path == pane.folder ? .column : i < trail.count ? .trail : .peek
             let rows = columns.first { $0.path == path }?.rows ?? RowsView(look, part, model)
             rows.dots.folder = path
+            rows.asked.folder = path
             if rows.model !== model { rows.model = model }
             rows.part = part
             rows.isActive = isActive && part == .column

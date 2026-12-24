@@ -110,9 +110,8 @@ import BrowserCore
         NotificationCenter.default.addObserver(self, selector: #selector(scrollerChanged), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         registerForDraggedTypes([.fileURL])
-        dots.mayLook = { [weak self] in self?.owner?.placesToLook ?? { _ in false } }
-        dots.onScreen = { [weak self] in self.map { view in view.visibleRows.map(view.model.relativePath) } ?? [] }
-        dots.changed = { [weak self] names in self.map { view in view.visibleRows.filter { names.contains(view.model.relativePath($0)) }.forEach { view.setNeedsDisplay(view.rect($0)) } } }
+        connect(dots)
+        connect(asked)
     }
     required init?(coder: NSCoder) { nil }
     /// Out of the window for good. The two hold each other, so without this neither would ever leave the memory.
@@ -126,7 +125,24 @@ import BrowserCore
     @objc private func scrollerChanged() { scroll.scrollerStyle = .overlay }
 
     /// The colours of the tags; it has to know the folder.
-    let dots = TagDots()
+    let dots = OnDemand<[Tag.Color]>([]) { path, mayLook in mayLook ? Tag.of(path).map(\.color).filter { $0 != .none }.suffix(3) : [] }
+    /// What stands in the columns that need a question of their own. It has to know the folder, too.
+    let asked = OnDemand<[Settings.Column: String]>([:]) { _, _ in [:] }
+    private var askedFor: (columns: Set<Settings.Column>, showHidden: Bool) = ([], false)
+    private func connect<Value>(_ one: OnDemand<Value>) {
+        one.mayLook = { [weak self] in self?.owner?.placesToLook ?? { _ in false } }
+        one.onScreen = { [weak self] in self.map { view in view.visibleRows.map(view.model.relativePath) } ?? [] }
+        one.changed = { [weak self] names in self.map { view in view.visibleRows.filter { names.contains(view.model.relativePath($0)) }.forEach { view.setNeedsDisplay(view.rect($0)) } } }
+    }
+    private func answer(_ column: Settings.Column, _ row: Int) -> String {
+        let columns = Set(look.settings.columns.filter(\.isAsked)), showHidden = model.showHidden
+        if askedFor != (columns, showHidden) {
+            askedFor = (columns, showHidden)
+            asked.forget()
+            asked.ask = { AskedColumns.of($0, columns, showHidden: showHidden, mayLook: $1) }
+        }
+        return asked.of(model.relativePath(row))[column] ?? ""
+    }
 
     // MARK: Small pictures
 
@@ -348,6 +364,8 @@ import BrowserCore
         case .changed: return w.date(entry.modified, now: now)
         case .created: return w.date(entry.created, now: now)
         case .added: return w.date(entry.added, now: now)
+        case .items: return entry.opensAsFolder ? answer(column, row) : "–"
+        case .tags, .permissions, .owner: return answer(column, row)
         }
     }
 

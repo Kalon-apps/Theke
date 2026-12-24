@@ -52,12 +52,16 @@ The list of files.
 | `view` | `"list"` | "list" or "columns" or "grid" | how a new window shows folders |
 | `row_height` | `32` | a number from 18 to 80 | in points |
 | `icon_size` | `18` | a number from 10 to 64 | in points |
-| `columns` | `["kind", "size", "changed"]` | a list out of "kind", "size", "changed", "created", "added" | what stands beside the name, in this order |
+| `columns` | `["kind", "size", "changed"]` | a list out of "kind", "size", "changed", "created", "added", "items", "tags", "permissions", "owner" | what stands beside the name, in this order |
 | `kind_width` | `110` | a number from 40 to 600 | of the column, in points |
 | `size_width` | `80` | a number from 40 to 600 | of the column, in points |
 | `changed_width` | `130` | a number from 40 to 600 | of the column, in points |
 | `created_width` | `130` | a number from 40 to 600 | of the column, in points |
 | `added_width` | `130` | a number from 40 to 600 | of the column, in points |
+| `items_width` | `70` | a number from 40 to 600 | of the column, in points |
+| `tags_width` | `130` | a number from 40 to 600 | of the column, in points |
+| `permissions_width` | `100` | a number from 40 to 600 | of the column, in points |
+| `owner_width` | `100` | a number from 40 to 600 | of the column, in points |
 | `sort` | `"name"` | "name" or "kind" or "size" or "changed" or "created" or "added" | the usual order |
 | `reverse` | `false` | true or false | turn the order around |
 | `group` | `"none"` | "none" or "kind" or "changed" or "size" | headings in list and grid: by kind, by date changed or by size |

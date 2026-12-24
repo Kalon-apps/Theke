@@ -64,14 +64,14 @@ public struct SettingRow: Sendable {
         choice("list", "view", \.view, "how a new window shows folders"),
         number("list", "row_height", \.rowHeight, 18...80, "in points"),
         number("list", "icon_size", \.iconSize, 10...64, "in points"),
-        SettingRow(section: "list", name: "columns", accepts: "a list out of \"kind\", \"size\", \"changed\", \"created\", \"added\"",
+        SettingRow(section: "list", name: "columns", accepts: "a list out of " + Settings.Column.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", "),
                    help: "what stands beside the name, in this order", read: { value, settings in
                        guard let columns = value.array?.map({ $0.string.flatMap(Settings.Column.init(rawValue:)) }), !columns.contains(nil),
                              Set(columns).count == columns.count else { return false }
                        settings.columns = columns.compactMap { $0 }
                        return true
                    }, write: { write($0.columns.map(\.rawValue)) }, control: .list(Settings.Column.allCases.map(\.rawValue))),
-        width(.kind), width(.size), width(.changed), width(.created), width(.added),
+        width(.kind), width(.size), width(.changed), width(.created), width(.added), width(.items), width(.tags), width(.permissions), width(.owner),
         choice("list", "sort", \.sortBy, "the usual order"),
         flag("list", "reverse", \.sortReversed, "turn the order around"),
         choice("list", "group", \.group, "headings in list and grid: by kind, by date changed or by size"),

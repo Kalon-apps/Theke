@@ -44,6 +44,8 @@ import BrowserCore
         }
         list.iconFromMac = { [weak self] row in self?.icon(row, self?.list) }
         header.onSort = { [weak self] key in self.map { $0.owner.turn(to: $0); $0.owner.sort(by: key) } }
+        header.onMove = { [weak app = owner.app] column, other in app?.change { $0.move(column, to: other) } }
+        header.onSwitch = { [weak app = owner.app] column in app?.change { $0.turn(column) } }
         header.onResize = { [weak app = owner.app] column, width in app?.change { $0.widths[column] = width } }
         message.onButton = { [weak self] in self.map { $0.owner.turn(to: $0); $0.owner.messageButton() } }
         name.onPress = { [weak self] in self.map { $0.owner.turn(to: $0) } }
@@ -90,7 +92,7 @@ import BrowserCore
     /// Puts the tab's rows into the views.
     func show(_ pane: Pane, _ said: MessageView.Content?) {
         self.pane = pane
-        for view in [list, grid].compactMap({ $0 }) { view.dots.folder = pane.folder }
+        for view in [list, grid].compactMap({ $0 }) { view.dots.folder = pane.folder; view.asked.folder = pane.folder }
         if list.model !== pane.shown { list.model = pane.shown } else { list.relayout() }
         list.showsPlaces = pane.found != nil
         list.spokenName = "Items in \(pane.title)"
@@ -185,7 +187,7 @@ import BrowserCore
     }
 
     /// Somebody may have changed them.
-    func lookAtTagsAgain() { ([list, grid].compactMap { $0 } + columns.shownRows).forEach { $0.dots.lookAgain() } }
+    func lookAtTagsAgain() { ([list, grid].compactMap { $0 } + columns.shownRows).forEach { $0.dots.lookAgain(); $0.asked.lookAgain() } }
 
     func apply(_ look: Look) {
         for view in [header, message, name, bar, searchBar] as [ZonedView?] { view?.look = look }

@@ -95,7 +95,7 @@ public struct SettingsPage: Sendable {
                 item("list.long_names", "Long names are cut", isRare: true, names: ["middle": "In the middle", "end": "At the end"]),
             ]),
             Group(title: "Beside the name", items: [
-                item("list.columns", "Shown", "In the order in which you switch them on.", words: "columns details"),
+                item("list.columns", "Shown", "Drag a heading in the list to change the order.", words: "columns details items owner permissions tags"),
                 item("list.dates", "Dates", names: ["friendly": "Yesterday", "iso": "2026-12-03", "relative": "3 weeks ago"], words: "time"),
                 item("list.clock", "Time", isRare: true, names: ["24h": "19:34", "12h": "7:34 pm"], words: "clock hours", waits: unless({ $0.dates != .relative }, "Dates are shown without a time.")),
                 item("list.sizes", "Sizes", isRare: true, names: ["decimal": "1 MB is 1000 KB", "binary": "1 MiB is 1024 KiB"], words: "units"),

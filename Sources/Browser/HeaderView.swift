@@ -1,14 +1,17 @@
 import AppKit
 import BrowserCore
 
-/// The headings above the list. A click sorts, a drag between two makes them wider.
+/// The headings above the list. A click sorts, a drag moves one to another place, a drag between two makes them wider, and the menu shows other columns.
 @MainActor final class HeaderView: ZonedView {
     static let height: CGFloat = 30
     var layout: () -> RowLayout?
     var sort = Sort() { didSet { if sort != oldValue { rebuild() } } }
     var onSort: (Sort.Key) -> Void = { _ in }
     var onResize: (Settings.Column, Double) -> Void = { _, _ in }
+    var onMove: (_ column: Settings.Column, _ to: Settings.Column) -> Void = { _, _ in }
+    var onSwitch: (Settings.Column) -> Void = { _ in }
     private var dragged: (column: Settings.Column, start: CGFloat, width: Double)?
+    private var moving: (column: Settings.Column, start: CGFloat, isUnderWay: Bool)?
 
     init(_ look: Look, layout: @escaping () -> RowLayout?) {
         self.layout = layout
@@ -39,7 +42,9 @@ import BrowserCore
     override func paint(_ p: Painter) {
         let middle = bounds.midY - 1
         for (i, h) in headings.enumerated() {
-            let isOn = h.key == sort.key, lit = isOn || hovered.map { zones[$0].rect.minX == h.x - 6 } == true
+            let isOn = h.key != nil && h.key == sort.key, isMoving = moving?.isUnderWay == true && moving?.column == h.column
+            if isMoving { p.fill(CGRect(x: h.x - 6, y: 3, width: h.width + 6, height: bounds.height - 8), .field, radius: look.radius * 0.6) }
+            let lit = isMoving || isOn || hovered.map { zones[$0].rect.minX == h.x - 6 } == true
             let width = p.text(h.title, .small, lit ? .text : .muted, x: h.x, middle: middle, width: h.width - (isOn ? 14 : 0))
             if isOn { p.symbol(sort.reversed ? "chevron.down" : "chevron.up", .accent, at: CGPoint(x: h.x + width + 9, y: middle), size: 7.5, bold: true) }
             if hovered != nil, i > 0 { p.fill(CGRect(x: h.x - RowLayout.gap / 2 - 0.5, y: 8, width: 1, height: bounds.height - 17), .line) }
@@ -61,13 +66,36 @@ import BrowserCore
         window?.invalidateCursorRects(for: self)
     }
     override func mouseDown(with event: NSEvent) {
-        if let h = edge(event), let column = h.column { dragged = (column, event.locationInWindow.x, Double(h.width)) } else { super.mouseDown(with: event) }
+        if let h = edge(event), let column = h.column { dragged = (column, event.locationInWindow.x, Double(h.width)); return }
+        let x = convert(event.locationInWindow, from: nil).x
+        moving = headings.first { x >= $0.x - 6 && x <= $0.x + $0.width }?.column.map { ($0, x, false) }
+        super.mouseDown(with: event)
     }
     override func mouseDragged(with event: NSEvent) {
-        guard let dragged else { return }
+        guard let dragged else { return move(convert(event.locationInWindow, from: nil).x) }
         onResize(dragged.column, min(600, max(40, dragged.width - Double(event.locationInWindow.x - dragged.start))))
     }
     override func mouseUp(with event: NSEvent) {
-        if dragged != nil { dragged = nil } else { super.mouseUp(with: event) }
+        let hasMoved = moving?.isUnderWay == true
+        moving = nil
+        if dragged != nil { dragged = nil } else if hasMoved { needsDisplay = true } else { super.mouseUp(with: event) }
+    }
+
+    // MARK: Order
+
+    private func move(_ x: CGFloat) {
+        guard let now = moving, now.isUnderWay || abs(x - now.start) > 6 else { return }
+        if !now.isUnderWay { moving!.isUnderWay = true; needsDisplay = true }
+        let all = headings
+        guard let own = all.firstIndex(where: { $0.column == now.column }), let to = all.firstIndex(where: { x >= $0.x && x <= $0.x + $0.width }), to != own, let other = all[to].column else { return }
+        // Only when the pointer would also be on the heading after the change; otherwise two of different width would swap back and forth.
+        guard to > own ? x > all[to].x + all[to].width - all[own].width : x < all[to].x + all[own].width else { return }
+        onMove(now.column, other)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? { columnMenu() }
+    func columnMenu() -> NSMenu {
+        let shown = look.settings.columns
+        return .make("Columns", Settings.Column.allCases.map { column in MenuLine(column.title, isOn: shown.contains(column)) { [weak self] in self?.onSwitch(column) } })
     }
 }
