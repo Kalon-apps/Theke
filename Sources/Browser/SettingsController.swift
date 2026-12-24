@@ -211,13 +211,17 @@ import BrowserCore
         if !chord.modifiers.isDisjoint(with: [.command, .control]) { return handleCommand(chords) }
         if isTyping { return false }
         switch chord.key {
-        case "down", "j" where !isNormal: list.move(line: 1)
-        case "up", "k" where !isNormal: if !list.move(line: -1) { goToSearch() }
+        case "down",
+             "j" where !isNormal: list.move(line: 1)
+        case "up",
+             "k" where !isNormal: if !list.move(line: -1) { goToSearch() }
         case "tab": if !list.move(line: chord.modifiers.contains(.shift) ? -1 : 1) { goToSearch() }
         case "pagedown", "end": list.move(line: chord.key == "end" ? 10_000 : 8)
         case "pageup", "home": list.move(line: chord.key == "home" ? -10_000 : -8)
-        case "left", "h" where !isNormal: list.move(part: -1)
-        case "right", "l" where !isNormal: list.move(part: 1)
+        case "left",
+             "h" where !isNormal: list.move(part: -1)
+        case "right",
+             "l" where !isNormal: list.move(part: 1)
         case "return", "space": list.pressFocus()
         case "backspace", "forwarddelete": list.removeFocus()
         case "escape": escape()

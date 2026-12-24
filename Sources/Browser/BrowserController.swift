@@ -29,12 +29,12 @@ import FileWorker
     var columns: ColumnsView { area.columns }
     var message: MessageView { area.message }
     var grid: GridView? { area.grid }
-    private let suggestions: SuggestionsView
-    private let grip = GripView()
-    private(set) var keysView: KeysView?
-    private(set) var palette: ChoiceView?
-    private(set) var about: AboutView?
-    private(set) var info: InfoView?
+    let suggestions: SuggestionsView
+    let grip = GripView()
+    var keysView: KeysView?
+    var palette: ChoiceView?
+    var about: AboutView?
+    var info: InfoView?
     var renameSheet: RenameView?
     var isLookingIntoTrash = false
     let quickLook = QuickLook()
@@ -42,33 +42,39 @@ import FileWorker
     private let previewLoader = PreviewLoader()
 
     /// This window's own; new windows begin with what was chosen last.
-    private(set) var showsSidebar: Bool
-    private(set) var showsPreview: Bool
+    var showsSidebar: Bool
+    var showsPreview: Bool
     var isInSidebar = false
     /// The key that is being handled comes from macOS repeating it.
-    private(set) var isKeyHeld = false
+    var isKeyHeld = false
     var question: QuestionView?
     /// The field that had the keys before a question came, and what was selected in it.
     var interrupted: (field: NSTextField, selection: NSRange)?
     /// Questions that came while another one was open or a name was being typed.
     var waiting: [QuestionView.Content] = []
     /// Goes up with everything the user does here.
-    private(set) var acts = 0
+    var acts = 0
     /// Until then letters are dropped, because they were meant for something that is gone.
-    private var deafUntil: DispatchTime?
+    var deafUntil: DispatchTime?
     func ignoreLetters() { deafUntil = .now() + app.outside.patience }
     /// The name that is being changed in its row, with the row's name and path.
     var renaming: (field: NameField, name: String, path: String)?
     private(set) var isClosed = false
-    private var reader = KeyReader()
+    var reader = KeyReader()
     /// -1 or 1 while the key that is being handled points left or right.
     var sideways = 0
     /// Shift+Tab goes round the other way.
-    private var isBackwards = false
+    var isBackwards = false
     /// What was asked about the items that are dragged, for pinning.
     var draggedFolders: (paths: [String], areAll: Bool)?
-    private var said: String?
+    var said: String?
     private var saidTimer: Timer?
+    var lastPath = ""
+    /// The text came from letters typed among the files, not into a field that was asked for.
+    var isTypingName = false
+    /// What was typed to jump to a name, and until when more letters belong to it.
+    var jumped: (text: String, until: DispatchTime)?
+    var showsImages = false
 
     init(_ app: App, folders: [String], front: Int = 0, item: String? = nil, size: NSSize) {
         self.app = app
@@ -146,7 +152,7 @@ import FileWorker
     // MARK: Layout
 
     /// Too narrow for everything: first the preview goes, then the sidebar.
-    private var room: (sidebar: Bool, preview: Bool) {
+    var room: (sidebar: Bool, preview: Bool) {
         let width = root.bounds.width, s = look.settings, least: CGFloat = pane.beside == nil ? 380 : 2 * BrowserController.sideWidth + 1
         var sidebar = showsSidebar, preview = showsPreview
         func rest() -> CGFloat { width - (sidebar ? s.sidebarWidth : s.spacing) - s.spacing - (preview ? s.previewWidth : 0) }
@@ -359,7 +365,7 @@ import FileWorker
         return .init(symbol: "folder", title: "Empty", text: hidden > 0 ? "\(Wording.count(hidden, "hidden item")) here" : "", button: hidden > 0 ? "Show hidden files" : nil)
     }
 
-    private func leftOut(_ pane: Pane) -> String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
+    func leftOut(_ pane: Pane) -> String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
 
     func messageButton() {
         if case .failed(.archive(_, nil)) = pane.state { run(.extract) } else if case .failed = pane.state { run(.refresh) } else if pane.finding != nil { beginFinding(.search) } else { run(.toggle_hidden) }
@@ -422,7 +428,7 @@ import FileWorker
         saidTimer = Timer.scheduledTimer(withTimeInterval: app.outside.readingTime, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.unsay() } }
         showStatus()
     }
-    private func unsay() {
+    func unsay() {
         guard said != nil else { return }
         said = nil
         saidTimer?.invalidate()
@@ -431,7 +437,7 @@ import FileWorker
 
     // MARK: Preview
 
-    private func showPreview() {
+    func showPreview() {
         guard room.preview else { previewLoader.cancel(); preview.preview = nil; return }
         let shown = pane.shown
         if shown.selectedCount > 1 {
@@ -471,7 +477,7 @@ import FileWorker
         }
     }
 
-    private func enter(_ row: Int, evenOthers: Bool = false) {
+    func enter(_ row: Int, evenOthers: Bool = false) {
         let entry = pane.shown.entry(row)
         guard opensHere(pane.shown, row) || evenOthers && (entry.flags.contains(.package) || entry.isReadableFile) else { return }
         // An archive in an archive has to come out first.
@@ -479,13 +485,13 @@ import FileWorker
         go(pane.path(row))
     }
     /// Folders, and archives as if they were folders.
-    private func opensHere(_ model: FolderModel, _ row: Int) -> Bool {
+    func opensHere(_ model: FolderModel, _ row: Int) -> Bool {
         let entry = model.entry(row)
         return entry.opensAsFolder || model.listing.archive == nil && Inside.opens(model.listing.fileExtension(Int(model.rows[row])), entry)
     }
 
     /// Folders open here, files with their program.
-    private func openChosen() {
+    func openChosen() {
         let shown = pane.shown
         // Nothing is selected: first show where the cursor is, the next Return opens it.
         if shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
@@ -501,7 +507,7 @@ import FileWorker
         if count > 30 { say("Opening \(Wording.grouped(count)) at once is too much; 30 is the most") }
         return count > 30
     }
-    private func openFile(_ path: String, _ entry: Entry, with program: URL? = nil) {
+    func openFile(_ path: String, _ entry: Entry, with program: URL? = nil) {
         guard !isInArchive(path) else { return sayTakeOut() }
         let name = Paths.name(path), url = URL(fileURLWithPath: path, isDirectory: entry.opensAsFolder || entry.flags.contains(.package))
         if entry.flags.contains(.brokenLink) { return say("There is nothing where “\(name)” leads") }
@@ -563,7 +569,7 @@ import FileWorker
         front = panes.firstIndex { $0 === wasFront } ?? 0
         updateTabs()
     }
-    private func pane(at removed: Int, _ moved: Pane) -> Pane { removed == front ? moved : panes[front > removed ? front - 1 : front] }
+    func pane(at removed: Int, _ moved: Pane) -> Pane { removed == front ? moved : panes[front > removed ? front - 1 : front] }
 
     // MARK: Order and view
 
@@ -576,7 +582,7 @@ import FileWorker
         }
         set(sort)
     }
-    private func set(_ sort: Sort) {
+    func set(_ sort: Sort) {
         columns.setSort(sort)
         pane.setSort(sort)
         keepView { $0.sortBy = sort.key; $0.sortReversed = sort.reversed }
@@ -588,585 +594,6 @@ import FileWorker
         pane.view = view
         keepView { $0.view = view }
         showPane()
-    }
-
-    // MARK: Fields
-
-    private func beginFinding(_ kind: Pane.Finding) {
-        isInSidebar = false
-        isTypingName = false
-        let text = top.editing == .find ? top.typed : pane.finding?.text ?? ""
-        top.content.findKind = kind
-        if !text.isEmpty { pane.find(kind, text) }
-        top.edit(.find, text)
-    }
-
-    private func typed(_ field: TopBar.Field, _ text: String) {
-        switch field {
-        case .find:
-            pane.find(top.content.findKind, text)
-            if isTypingName, text.isEmpty { leftField(.find, "", .escape); return }
-            if top.content.findKind == .filter, let row = pane.shown.row(startingWith: text) { moveTo(row) }
-        case .pattern: break
-        case .path: offerPaths(text)
-        }
-    }
-
-    private func leftField(_ field: TopBar.Field, _ text: String, _ how: TopBar.Leaving) {
-        suggestions.isHidden = true
-        switch field {
-        case .path:
-            top.stopEditing()
-            if how == .enter { open(typed: text) }
-        case .find:
-            // Nothing is found yet: Return can be pressed again when something is.
-            if how == .enter, isNormal, !text.isEmpty, pane.shown.count == 0 { return }
-            if how == .escape || text.isEmpty { pane.stopFinding() }
-            top.stopEditing()
-            if pane.shown.cursor == nil { pane.shown.setCursor(0) }
-            showSelection()
-            // With the usual keys one Return is enough. In Vim's way the first one only leaves the field.
-            if how == .enter, isNormal, !text.isEmpty { run(.open) }
-        case .pattern:
-            top.stopEditing()
-            guard how == .enter, !text.isEmpty else { return }
-            pane.shown.select(NameTest(pattern: text))
-            showSelection()
-            if pane.shown.selectedCount == 0 { say("No name fits “\(text)”") }
-        }
-    }
-
-    private func offerPaths(_ text: String) {
-        let folder = pane.folder, home = app.surroundings.home, isLonger = text.count > lastPath.count
-        lastPath = text
-        let asked = Paths.expand(text.hasSuffix("/") ? text : Paths.parent(Paths.expand(text, from: folder, home: home)) ?? "/", from: folder, home: home), mayLook = text.isEmpty || app.mayLook(into: asked)
-        DispatchQueue.global(qos: .userInitiated).async {
-            let all = mayLook ? Paths.completions(of: text, from: folder, home: home) : []
-            DispatchQueue.main.async { [weak self] in
-                // By now more may have been typed.
-                guard let self, self.top.editing == .path, self.lastPath == text else { return }
-                self.suggestions.items = all
-                self.suggestions.chosen = nil
-                self.suggestions.isHidden = all.isEmpty
-                self.placeSuggestions()
-                if isLonger, let first = all.first { self.top.suggest(first) }
-            }
-        }
-    }
-    private var lastPath = ""
-
-    private func placeSuggestions() {
-        let box = top.pathRect
-        suggestions.frame = CGRect(x: box.minX, y: box.maxY + 4, width: min(box.width, 420), height: suggestions.height)
-    }
-
-    /// Up, down and Tab go through the suggested paths.
-    private func pathKey(_ selector: Selector) -> Bool {
-        let all = suggestions.items
-        guard !suggestions.isHidden, !all.isEmpty else { return false }
-        let now = suggestions.chosen
-        switch selector {
-        case #selector(NSResponder.moveDown(_:)): suggestions.chosen = min(all.count - 1, (now ?? -1) + 1)
-        case #selector(NSResponder.moveUp(_:)): suggestions.chosen = max(0, (now ?? 1) - 1)
-        case #selector(NSResponder.insertTab(_:)):
-            let path = all[now ?? 0]
-            top.replaceTyped(path)
-            offerPaths(path)
-            return true
-        case #selector(NSResponder.insertNewline(_:)):
-            guard let now else { return false }
-            leftField(.path, all[now], .enter)
-            return true
-        default: return false
-        }
-        top.replaceTyped(all[suggestions.chosen!])
-        lastPath = all[suggestions.chosen!]
-        return true
-    }
-
-    // MARK: Keys
-
-    /// true if the key was used.
-    func handle(_ event: NSEvent) -> Bool {
-        isKeyHeld = event.isARepeat
-        defer { isKeyHeld = false; sideways = 0 }
-        let chords = KeyChord.possible(event)
-        sideways = BrowserController.sideways(chords)
-        isBackwards = chords.first?.modifiers.contains(.shift) == true
-        if let until = deafUntil, !chords.contains(where: { $0.key == "escape" || !$0.modifiers.isDisjoint(with: [.command, .control]) }) {
-            if DispatchTime.now() < until { ignoreLetters(); return true }
-            deafUntil = nil
-        }
-        if question == nil { acts += 1 }
-        return overlayKey(event, chords) ?? fieldKey(event, chords) ?? gridKey(chords) ?? filesKey(event, chords)
-    }
-    private func command(_ chords: [KeyChord], with modifiers: KeyChord.Modifiers = .command) -> Command? {
-        chords.lazy.filter { !$0.modifiers.isDisjoint(with: modifiers) }.compactMap { self.app.keyMap.command(for: [$0]) }.first
-    }
-    /// A key that belongs to the text that is being written, such as Cmd+Up, which goes to its beginning. It must not come to the menu, where it means the files.
-    private func leaveToText(_ event: NSEvent, _ command: Command) -> Bool {
-        if command.isOfEditMenu { return false }
-        if event.specialKey != nil || event.keyCode == 51 { (window.firstResponder as? NSTextView)?.interpretKeyEvents([event]) }
-        return true
-    }
-
-    /// Something lies over the window. Nil if nothing does.
-    private func overlayKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool? {
-        if let question {
-            if let command = command(chords, with: [.command, .control]) {
-                if [.quit, .close_window, .stop_change, .pause_change].contains(command) { run(command); return true }
-                return question.content.field != nil && command.yieldsToText ? leaveToText(event, command) : true
-            }
-            return chords.contains(where: question.press)
-        }
-        if let sheet = renameSheet {
-            if chords.contains(where: sheet.press) { return true }
-            guard let command = command(chords, with: [.command, .control]) else { return false }
-            if [.quit, .close_window].contains(command) { run(command); return true }
-            return command.yieldsToText ? leaveToText(event, command) : true
-        }
-        guard keysView != nil || about != nil || palette != nil || info != nil else { return nil }
-        let command = command(chords)
-        if let info {
-            guard let command else { chords.first.map(info.press); return true }
-            if [.undo, .redo, .stop_change, .pause_change].contains(command) { run(command); return true }
-        }
-        if let palette {
-            guard let command else { return false }
-            if command.yieldsToText { return leaveToText(event, command) }
-            if command == .open_in_tab, palette.openInTab() { return true }
-        } else if command == nil, let keysView, let chord = chords.first {
-            keysKey(keysView, chord)
-            return true
-        }
-        let isAgain = command != nil && command == palette?.opener || command == .show_info && info != nil
-        closeOverlays()
-        if let command, !isAgain { run(command) }
-        return true
-    }
-
-    /// A text is being written. Nil if none is, or if the key means the files.
-    private func fieldKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool? {
-        if let field = renaming?.field {
-            guard let command = command(chords) else { return false }
-            if command.yieldsToText { return leaveToText(event, command) }
-            // The new name counts, as after a click somewhere else.
-            field.finish()
-            run(command)
-            return true
-        }
-        guard let editing = top.editing else { return nil }
-        if editing == .find, isNormal, !top.isBusyWithText, !top.typed.isEmpty, let command = command(chords, with: [.command, .control, .shift]) ?? chords.lazy.compactMap({ self.app.keyMap.command(for: [$0]) }).first {
-            let ofFiles = isTypingName ? command.isArrow || [.copy_files, .cut_files, .trash].contains(command)
-                : [.up, .down, .page_up, .page_down, .select_up, .select_down, .copy_files, .cut_files].contains(command)
-            if ofFiles { top.stopEditing(); run(command); return true }
-        }
-        guard let command = command(chords) ?? chords.lazy.filter({ $0.key.count > 1 && $0.key.first == "f" && $0.key != "forwarddelete" }).compactMap({ self.app.keyMap.command(for: [$0]) }).first else { return false }
-        if command.yieldsToText { return leaveToText(event, command) }
-        if ![.filter, .search, .edit_path, .select_pattern].contains(command) { top.stopEditing(); suggestions.isHidden = true }
-        run(command)
-        return true
-    }
-
-    private func filesKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool {
-        unsay()
-        if let jumped, DispatchTime.now() < jumped.until, chords.contains(KeyChord("space")!) { jump(" "); return true }
-        if let own = app.ownCommands.first(where: { $0.key.map(chords.contains) == true }) { run(own); return true }
-        switch reader.press(chords, app.keyMap) {
-        case .command(let command):
-            showStatus()
-            // There it opens, also where it changes the name of a file.
-            run(isInSidebar && chords.contains { $0.key == "return" } ? .open : command)
-            return true
-        case .waiting, .dropped:
-            showStatus()
-            return true
-        case .unknown:
-            let isText = event.modifierFlags.isDisjoint(with: [.command, .control])
-            if isText, isNormal { typeName(event, chords) }
-            // A letter without a meaning does nothing, without the sound macOS makes for it.
-            return isText
-        }
-    }
-
-    var isNormal: Bool { look.settings.keyStyle == .normal }
-    /// The text came from letters typed among the files, not into a field that was asked for.
-    private var isTypingName = false
-    /// The field gets the key itself, so that accents and other scripts are put together as everywhere.
-    private func typeName(_ event: NSEvent, _ chords: [KeyChord]) {
-        let written = event.characters ?? "", text = pane.finding?.text ?? "", isBack = chords == [KeyChord("backspace")!]
-        guard isBack ? !text.isEmpty : written.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }) else { return }
-        if look.settings.typing == .jump, pane.finding == nil { return jump(written) }
-        beginFinding(pane.finding?.kind ?? (look.settings.typing == .search ? .search : .filter))
-        isTypingName = true
-        top.edit(.find, text, selectAll: false)
-        (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
-    }
-
-    /// What was typed to jump to a name, and until when more letters belong to it.
-    var jumped: (text: String, until: DispatchTime)?
-    private func jump(_ written: String) {
-        let text = (jumped.flatMap { DispatchTime.now() < $0.until ? $0.text : nil } ?? "") + written
-        jumped = (text, .now() + app.outside.typingTime)
-        if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("Nothing here begins with “\(text)”") }
-    }
-
-    func closeOverlays() {
-        keysView?.removeFromSuperview()
-        about?.removeFromSuperview()
-        palette?.removeFromSuperview()
-        renameSheet?.removeFromSuperview()
-        info?.stop()
-        info?.removeFromSuperview()
-        if palette != nil || renameSheet != nil { window.makeFirstResponder(nil) }
-        (keysView, about, palette, renameSheet, info) = (nil, nil, nil, nil, nil)
-    }
-    func show(_ view: InfoView) {
-        closeOverlays()
-        top.stopEditing()
-        view.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(view)
-        info = view
-        view.frame = root.bounds
-    }
-
-    private func showAbout() {
-        closeOverlays()
-        top.stopEditing()
-        let view = AboutView(look, app.outside)
-        view.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(view)
-        about = view
-        view.frame = root.bounds
-    }
-
-    /// A list that is found by typing, over the window.
-    func show(_ list: ChoiceView) {
-        closeOverlays()
-        top.stopEditing()
-        list.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(list)
-        palette = list
-        list.frame = root.bounds
-        list.takeKeys()
-    }
-
-    private func keysKey(_ view: KeysView, _ chord: KeyChord) {
-        switch app.keyMap.command(for: [chord]) {
-        case .down: view.scrollBy(0.2)
-        case .up: view.scrollBy(-0.2)
-        case .half_page_down, .page_down, .quick_preview: view.scrollBy(0.8)
-        case .half_page_up, .page_up: view.scrollBy(-0.8)
-        default: closeOverlays()
-        }
-    }
-    // MARK: Commands
-
-    func run(_ command: Command) {
-        let pane = pane, shown = pane.shown
-        guard pane.archive == nil || isInSidebar || command.worksInArchive else { return sayTakeOut() }
-        switch command {
-        case .down: isInSidebar ? moveInSidebar(1) : moveLines(1)
-        case .up: isInSidebar ? moveInSidebar(-1) : moveLines(-1)
-        case .first: isInSidebar ? moveInSidebar(-1000) : moveTo(0)
-        case .last: isInSidebar ? moveInSidebar(1000) : moveTo(shown.count - 1)
-        case .half_page_down: moveLines(max(1, (active?.rowsOnScreen ?? 2) / 2))
-        case .half_page_up: moveLines(-max(1, (active?.rowsOnScreen ?? 2) / 2))
-        case .page_down: moveLines(max(1, (active?.rowsOnScreen ?? 2) - 1))
-        case .page_up: moveLines(-max(1, (active?.rowsOnScreen ?? 2) - 1))
-        case .open:
-            if isInSidebar { return openSidebarRow() }
-            openChosen()
-            // The name was typed to get here; afterwards all files are there again.
-            if isNormal, pane.finding?.kind == .filter, pane.shown.count > 0 { pane.stopFinding(); moved() }
-        case .enter_folder:
-            if stepSideways(1) { return }
-            if isInSidebar { openSidebarRow() } else if let row = shown.cursor { enter(row) }
-        case .unfold:
-            guard !isInSidebar, let row = shown.cursor else { return }
-            if pane.view != .list { say("Folders open inside the list only") } else if !pane.canUnfold(row) { say("Only a folder can be opened in the list") } else { pane.unfold(row) }
-        case .fold: if !isInSidebar, let row = shown.cursor, pane.view == .list { pane.fold(row) }
-        case .look_inside: if let row = shown.cursor { enter(row, evenOthers: true) }
-        case .parent_folder:
-            guard !isInSidebar, !stepSideways(-1) else { return }
-            keepScroll()
-            pane.goUp(ready: pane.view == .columns ? Paths.parent(pane.folder).flatMap(columns.model) : nil)
-
-        case .back: keepScroll(); pane.back()
-        case .forward: keepScroll(); pane.forward()
-        case .go_home: go(app.surroundings.home)
-        case .go_desktop: go(app.surroundings.home + "/Desktop")
-        case .go_documents: go(app.surroundings.home + "/Documents")
-        case .go_downloads: go(app.surroundings.home + "/Downloads")
-        case .go_root: go("/")
-        case .edit_path:
-            isInSidebar = false
-            let path = Paths.short(pane.folder, home: app.surroundings.home)
-            lastPath = path
-            top.edit(.path, path.hasSuffix("/") ? path : path + "/")
-        case .refresh: pane.refresh(asked: true); app.readDisks()
-
-        // The same key once more changes between the folder and all below it.
-        case .filter: beginFinding(top.editing == .find && top.content.findKind == .filter ? .search : .filter)
-        case .search: beginFinding(top.editing == .find && top.content.findKind == .search ? .filter : .search)
-        case .select_pattern: top.edit(.pattern, "")
-        case .select_down: moveLines(1, extending: true)
-        case .select_up: moveLines(-1, extending: true)
-        case .toggle_selection: toggleHere()
-        case .select_range:
-            pane.moving = pane.moving == .range ? .plain : .range
-            if pane.moving == .range { shown.setCursor(shown.cursor ?? 0) }
-            showSelection()
-        case .select_all: shown.selectAll(); showSelection()
-        case .invert_selection: shown.invert(); showSelection()
-        case .clear: clear()
-
-        case .quick_preview: if !pane.chosenPaths.isEmpty, app.outside.showsWindows { quickLook.toggle(pane.chosenPaths) }
-        case .toggle_preview:
-            showsPreview.toggle()
-            app.prefer { $0.preview = showsPreview }
-            layout()
-            showPreview()
-            if showsPreview, !room.preview { say("The window is too narrow for the preview; \(app.keyMap.keys(for: .quick_preview).first?.symbols ?? "the quick preview") shows a large one") }
-        case .toggle_sidebar:
-            showsSidebar.toggle()
-            app.prefer { $0.sidebar = showsSidebar }
-            isInSidebar = false
-            layout()
-            if showsSidebar, !room.sidebar { say("The window is too narrow for the sidebar") }
-        case .toggle_hidden:
-            let show = !pane.model.showHidden
-            columns.setShowHidden(show)
-            pane.setShowHidden(show)
-            app.prefer { $0.showHidden = show }
-            if let c = pane.shown.cursor { active?.reveal(c) }
-            say(show ? "Hidden files are shown" : "Hidden files are left out")
-        case .view_list: set(Settings.View.list)
-        case .view_columns: set(Settings.View.columns)
-        case .forget_view: forgetView()
-        case .bigger, .smaller, .usual_zoom: arrange(command)
-        case .full_screen: if app.outside.showsWindows { window.toggleFullScreen(nil) }
-        case .sort_name: sort(by: .name)
-        case .sort_kind: sort(by: .kind)
-        case .sort_size: sort(by: .size)
-        case .sort_changed: sort(by: .changed)
-        case .sort_created: sort(by: .created)
-        case .sort_added: sort(by: .added)
-        case .reverse_sort: var s = shown.sort; s.reversed.toggle(); set(s)
-
-        case .new_tab: openTab(pane.folder, inFront: true)
-        case .close_tab: closeTab(front)
-        case .reopen_tab: if let last = app.closedTabs.popLast() { openTab(last.folder, inFront: true, visit: last) }
-        case .next_tab: selectTab((front + 1) % panes.count)
-        case .previous_tab: selectTab((front + panes.count - 1) % panes.count)
-        case .open_in_tab: folderHere().map { openTab($0) }
-        case .open_in_background_tab: folderHere().map { openTab($0, inFront: !look.settings.newTabInFront) }
-        case .tab_1, .tab_2, .tab_3, .tab_4, .tab_5, .tab_6, .tab_7, .tab_8: selectTab(Int(String(command.rawValue.last!))! - 1)
-        case .last_tab: selectTab(panes.count - 1)
-        case .new_window: app.openWindow([pane.folder])
-        case .open_in_window: if let folder = folderHere() { app.openWindow([folder]) }
-        case .close_window: if windowShouldClose(window) { window.close() }
-        case .switch_area:
-            if switchSide(backwards: isBackwards) { return }
-            guard room.sidebar || isInSidebar else { return }
-            isInSidebar.toggle()
-            sidebar.cursor = isInSidebar ? sidebar.rows.firstIndex { $0.place.path == pane.folder } ?? 0 : nil
-            showSelection()
-
-        case .open_with: popUp(openWithMenu())
-        case .show_menu: popUp(menuForRows())
-        case .show_in_finder: app.outside.reveal(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths)
-        case .open_terminal: app.outside.openTerminal(pane.folder, look.settings) { [weak self] in self?.say($0) }
-        case .cut_files, .paste, .move_here, .duplicate, .rename, .new_folder, .new_file, .trash, .delete_for_good, .undo, .redo, .stop_change, .pause_change: change(command)
-        case .copy_files:
-            let paths = pane.chosenPaths
-            guard !paths.isEmpty else { return }
-            changes.setCut(nil)
-            app.outside.copyFiles(paths)
-            say(paths.count == 1 ? "Copied “\(Paths.name(paths[0]))”" : "Copied \(Wording.grouped(paths.count)) items")
-        case .copy_path: copy(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths, "path")
-        case .copy_name: copy(pane.chosenPaths.map(Paths.name), "name")
-        case .pin_folder: if let folder = folderHere() ?? (isInSidebar ? nil : pane.folder) { togglePin(folder) }
-        case .compress, .compress_as, .extract, .extract_to: archive(command)
-        case .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash: tidy(command)
-        case .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications: extra(command)
-        case .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places: arrange(command)
-        case .open_settings_file: app.openSettingsFile()
-        case .command_palette: show(allCommands())
-        case .show_keys: showKeys()
-        case .open_settings: app.openSettings()
-        case .about: showAbout()
-        case .quit: app.outside.quit()
-        }
-    }
-
-    func move(_ step: Int, extending: Bool = false) {
-        guard let cursor = pane.shown.cursor else { pane.shown.move(step); return moved() }
-        moveTo(cursor + step, extending: extending)
-    }
-    func moveTo(_ row: Int, extending: Bool = false) {
-        if pane.moving == .marks, !extending { pane.shown.setCursorAlone(row) } else { pane.shown.setCursor(row, extending: extending || pane.moving == .range) }
-        moved()
-    }
-    private func moved() {
-        showSelection()
-        if let c = pane.shown.cursor { active?.reveal(c) }
-    }
-    private func toggleHere() {
-        let shown = pane.shown
-        guard let row = shown.cursor else { return }
-        // The first time the row is already selected, because the cursor is on it; then it just stays selected.
-        if pane.moving == .marks || !shown.isSelected(row) { shown.toggle(row) }
-        pane.moving = .marks
-        if shown.selectedCount == 0 { pane.moving = .plain; shown.setCursor(row) }
-        moveTo(row + 1)
-    }
-
-    /// One thing at a time, the nearest first.
-    private func clear() {
-        if quickLook.isOpen { quickLook.close() } else if pane.measuring != nil { run(.stop_change) } else if isInSidebar { leaveSidebar() } else if pane.moving == .range { pane.moving = .plain; showSelection() }
-        else if pane.shown.selectedCount > 1 || pane.moving == .marks { pane.moving = .plain; pane.shown.setCursor(pane.shown.cursor); showSelection() }
-        else if pane.finding != nil { pane.stopFinding(); top.stopEditing() }
-        else if let c = pane.shown.cursor, !pane.shown.isSelected(c) { pane.shown.setCursor(c); showSelection() }
-    }
-
-    /// The folder under the cursor, for "open in a new tab".
-    private func folderHere() -> String? {
-        if isInSidebar, let i = sidebar.cursor, sidebar.rows.indices.contains(i) { return sidebar.rows[i].isFolder ? sidebar.rows[i].place.path : nil }
-        guard let row = pane.shown.cursor, opensHere(pane.shown, row) else { return nil }
-        return pane.path(row)
-    }
-
-    func copy(_ texts: [String], _ what: String) {
-        guard !texts.isEmpty else { return }
-        app.outside.copy(texts.joined(separator: "\n"))
-        say(texts.count == 1 ? "Copied the \(what): \(texts[0])" : "Copied \(texts.count) \(what)s")
-    }
-
-    private func showKeys() {
-        closeOverlays()
-        let view = KeysView(look, app.keyMap, app.ownCommands)
-        view.onClose = { [weak self] in self?.closeOverlays() }
-        root.addSubview(view)
-        keysView = view
-        view.frame = root.bounds
-    }
-
-    // MARK: Sidebar
-
-    func updatePlaces() {
-        var rows = Places.from(look.settings.places, home: app.surroundings.home).map { SidebarView.Row(section: .places, place: $0) }
-        rows += app.pins.places(home: app.surroundings.home).map { .init(section: .pins, place: $0) }
-        if look.settings.disks {
-            func row(_ disk: Disk) -> SidebarView.Row { .init(section: .disks, place: Place(title: disk.name, path: disk.path, symbol: disk.isImage ? "opticaldiscdrive" : disk.canEject ? "externaldrive" : "internaldrive"), disk: disk) }
-            rows += app.disks.filter { !$0.isImage }.map(row)
-            let images = look.settings.diskImages == .none ? [] : app.disks.filter(\.isImage)
-            // One is what the user has just opened. Several are leftovers, and one row tells that they are there.
-            let isFolded = look.settings.diskImages == .folded && images.count > 1
-            if isFolded { rows.append(.init(section: .disks, place: Place(title: "\(images.count) disk images", path: "", symbol: "opticaldiscdrive"), fold: (images.count, showsImages))) }
-            if !isFolded || showsImages { rows += images.map(row) }
-        }
-        sidebar.rows = rows
-        showStatus()
-    }
-    private var showsImages = false
-    private func foldImages() {
-        showsImages.toggle()
-        updatePlaces()
-    }
-    private func moveInSidebar(_ step: Int) {
-        guard !sidebar.rows.isEmpty else { return }
-        sidebar.cursor = min(sidebar.rows.count - 1, max(0, (sidebar.cursor ?? 0) + step))
-    }
-    private func openSidebarRow() {
-        guard let i = sidebar.cursor, sidebar.rows.indices.contains(i) else { return }
-        guard sidebar.rows[i].isFolder else { return foldImages() }
-        leaveSidebar()
-        go(sidebar.rows[i].place.path)
-    }
-    private func leaveSidebar() {
-        isInSidebar = false
-        sidebar.cursor = nil
-        showSelection()
-    }
-    func togglePin(_ folder: String) {
-        let was = app.pins.places(home: app.surroundings.home).contains { $0.path == folder }
-        if app.togglePin(folder) { say(was ? "“\(Paths.name(folder))” is no longer pinned" : "“\(Paths.name(folder))” is pinned") } else { say("The file with the pins can't be written") }
-    }
-
-    // MARK: Mouse in the rows
-
-    private func leaveOtherAreas() {
-        acts += 1
-        top.stopEditing()
-        suggestions.isHidden = true
-        if isInSidebar { isInSidebar = false; sidebar.cursor = nil }
-        unsay()
-    }
-    /// A column that isn't the tab's own folder becomes it.
-    private func other(_ view: RowsView) -> String? {
-        turn(to: view)
-        return view === list || view === grid || view === columns.active ? nil : columns.path(of: view)
-    }
-
-    func rows(_ view: RowsView, pressed row: Int, _ modifiers: NSEvent.ModifierFlags) {
-        turn(to: view)
-        leaveOtherAreas()
-        if let folder = other(view) { go(folder, item: view.model.name(row)); return }
-        let shown = pane.shown
-        pane.moving = .plain
-        if modifiers.contains(.shift) { shown.setCursor(row, extending: true) } else if modifiers.contains(.command) { shown.toggle(row) } else if !shown.isSelected(row) { shown.setCursor(row) }
-        showSelection()
-    }
-    func rows(_ view: RowsView, released row: Int, _ modifiers: NSEvent.ModifierFlags) {
-        guard modifiers.isDisjoint(with: [.shift, .command]), other(view) == nil else { return }
-        pane.shown.setCursor(row)
-        showSelection()
-        if look.settings.singleClick { openChosen() }
-    }
-    func canUnfold(_ view: RowsView, _ row: Int) -> Bool { view.model === side(of: view).pane.model && side(of: view).pane.canUnfold(row) }
-    func isUnfolded(_ view: RowsView, _ row: Int) -> Bool { side(of: view).pane.isUnfolded(row) }
-    func rows(_ view: RowsView, unfolds row: Int) {
-        turn(to: view)
-        leaveOtherAreas()
-        if pane.isUnfolded(row) { pane.fold(row) } else { pane.unfold(row) }
-    }
-    var placesToLook: @Sendable (String) -> Bool { app.placesToLook }
-    func rows(_ view: RowsView, opened row: Int) {
-        // The first click has opened it already.
-        if look.settings.singleClick { return }
-        leaveOtherAreas()
-        if let folder = other(view) {
-            let entry = view.model.entry(row), path = Paths.join(folder, view.model.name(row))
-            if opensHere(view.model, row) { opensTab ? openTab(path) : go(path) } else { openFile(path, entry) }
-            return
-        }
-        pane.shown.setCursor(row)
-        if opensTab, opensHere(pane.shown, row) { moved(); return openTab(pane.path(row)) }
-        openChosen()
-    }
-    private var opensTab: Bool { look.settings.doubleClick == .tab }
-    func rows(_ view: RowsView, middleClicked row: Int) {
-        let path = other(view).map { Paths.join($0, view.model.name(row)) } ?? pane.path(row)
-        if opensHere(view.model, row) { openTab(path) }
-    }
-    func rows(_ view: RowsView, dragged over: IndexSet) {
-        turn(to: view)
-        leaveOtherAreas()
-        guard other(view) == nil else { return }
-        if over.isEmpty { pane.shown.deselect() } else { pane.shown.select(rows: over) }
-        showSelection()
-    }
-    func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu? {
-        leaveOtherAreas()
-        if let folder = other(view) { go(folder, item: row.map(view.model.name)) } else if let row, !pane.shown.isSelected(row) { pane.shown.setCursor(row); showSelection() }
-        return row == nil ? menuForFolder() : menuForRows()
-    }
-
-    private func popUp(_ menu: NSMenu) {
-        guard let view = active else { return }
-        let r = pane.shown.cursor.map(view.rect) ?? .zero
-        app.outside.popUp(menu, at: NSPoint(x: r.minX + 60, y: r.maxY), in: view)
     }
 
     // MARK: Window
