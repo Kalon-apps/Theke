@@ -1,0 +1,200 @@
+/// The rows of one folder: their order, what is on show, the cursor and the selection.
+/// Views ask it for "row n". It knows nothing about windows.
+public final class FolderModel {
+    public private(set) var listing = Listing()
+    /// Every item, in order.
+    private var order: [Int32] = []
+    /// The items on show, in order.
+    public private(set) var rows: [Int32] = []
+    private var isSelected: [Bool] = []
+    public private(set) var selectedCount = 0
+    /// The row that keys act on.
+    public private(set) var cursor: Int?
+    /// Where a selection with Shift begins.
+    private var anchor: Int?
+
+    public private(set) var sort: Sort
+    public private(set) var showHidden: Bool
+    public private(set) var filter = ""
+
+    public init(sort: Sort = Sort(), showHidden: Bool = false) {
+        self.sort = sort
+        self.showHidden = showHidden
+    }
+
+    public var count: Int { rows.count }
+    /// Items in the folder that are not on show because they are hidden.
+    public var hiddenCount: Int { showHidden ? 0 : listing.entries.reduce(0) { $0 + ($1.flags.contains(.hidden) ? 1 : 0) } }
+
+    // MARK: Asking for a row
+
+    public func entry(_ row: Int) -> Entry { listing.entries[Int(rows[row])] }
+    public func name(_ row: Int) -> String { listing.name(Int(rows[row])) }
+    public func relativePath(_ row: Int) -> String { listing.relativePath(Int(rows[row])) }
+    public func kind(_ row: Int) -> Kind { Kind.of(listing, Int(rows[row])) }
+    public func isSelected(_ row: Int) -> Bool { isSelected[Int(rows[row])] }
+    public func row(named name: String) -> Int? { rows.indices.first { relativePath($0) == name } }
+    public var selectedRows: [Int] { selectedCount == 0 ? [] : rows.indices.filter { isSelected($0) } }
+    /// Bytes of all selected files. Folders count nothing, since their size is not known.
+    public var selectedSize: Int64 { selectedRows.reduce(0) { $0 + (entry($1).flags.contains(.folder) ? 0 : entry($1).size) } }
+
+    // MARK: Changing what is shown
+
+    /// Puts a new reading in place of the old one. Cursor and selection stay on the items of the same name.
+    /// `order` was made away from the main thread; without it the order is made here.
+    public func replace(_ new: Listing, order newOrder: [Int32]? = nil) {
+        let marks = Marks(self)
+        listing = new
+        order = newOrder ?? sort.order(new)
+        isSelected = [Bool](repeating: false, count: new.count)
+        selectedCount = 0
+        rows = visible()
+        marks.restore(in: self)
+    }
+
+    public func setSort(_ new: Sort) {
+        guard new != sort else { return }
+        sort = new
+        keepingItems { order = new.order(listing) }
+    }
+
+    public func setShowHidden(_ show: Bool) {
+        guard show != showHidden else { return }
+        showHidden = show
+        keepingItems {}
+    }
+
+    public func setFilter(_ text: String) {
+        guard text != filter else { return }
+        filter = text
+        keepingItems {}
+        if cursor == nil { setCursor(0) }
+    }
+
+    private func visible() -> [Int32] {
+        var shown = order
+        if !showHidden { shown = shown.filter { !listing.entries[Int($0)].flags.contains(.hidden) } }
+        let test = NameTest(words: filter)
+        return test.acceptsAll ? shown : listing.filter(shown, test)
+    }
+
+    /// Runs a change of order or filter. The cursor follows its item, and what is no longer on show is no longer selected.
+    private func keepingItems(_ change: () -> Void) {
+        let item = cursor.map { rows[$0] }, start = anchor.map { rows[$0] }, old = cursor
+        change()
+        rows = visible()
+        if selectedCount > 0 {
+            var kept = [Bool](repeating: false, count: isSelected.count)
+            for r in rows where isSelected[Int(r)] { kept[Int(r)] = true }
+            isSelected = kept
+            selectedCount = kept.reduce(0) { $0 + ($1 ? 1 : 0) }
+        }
+        cursor = item.flatMap { rows.firstIndex(of: $0) }
+        anchor = start.flatMap { rows.firstIndex(of: $0) } ?? cursor
+        if cursor == nil, let old, !rows.isEmpty { setCursor(min(old, rows.count - 1)) }
+    }
+
+    // MARK: Cursor and selection
+
+    /// Moves the cursor and selects its row, or everything from the anchor to it.
+    public func setCursor(_ row: Int?, extending: Bool = false) {
+        guard let row, !rows.isEmpty else { cursor = nil; anchor = nil; deselect(); return }
+        let to = min(max(0, row), rows.count - 1)
+        if extending, let start = anchor ?? cursor {
+            select(min(start, to)...max(start, to))
+            anchor = start
+        } else {
+            select(to...to)
+            anchor = to
+        }
+        cursor = to
+    }
+
+    /// Moves by `step` rows. Without a cursor, down begins at the first row and up at the last.
+    public func move(_ step: Int, extending: Bool = false) {
+        guard let cursor else { setCursor(step >= 0 ? 0 : rows.count - 1); return }
+        setCursor(cursor + step, extending: extending)
+    }
+
+    /// Selects or unselects one row and leaves the others alone.
+    public func toggle(_ row: Int) {
+        guard rows.indices.contains(row) else { return }
+        mark(row, !isSelected(row))
+        cursor = row
+        anchor = row
+    }
+
+    public func selectAll() { mark { _ in true } }
+    public func invert() { mark { !isSelected($0) } }
+    public func select(_ test: NameTest) { mark { test.accepts(name($0)) } }
+    /// Selects exactly these rows, for example those under a dragged area.
+    public func select(rows wanted: IndexRange) {
+        select(wanted)
+        cursor = min(wanted.upperBound, rows.count - 1)
+        anchor = max(0, wanted.lowerBound)
+    }
+    public typealias IndexRange = ClosedRange<Int>
+
+    /// Nothing is selected; the cursor stays where it is.
+    public func deselect() {
+        guard selectedCount > 0 else { return }
+        isSelected = [Bool](repeating: false, count: listing.count)
+        selectedCount = 0
+    }
+
+    private func select(_ wanted: ClosedRange<Int>) {
+        deselect()
+        for row in wanted.clamped(to: 0...max(0, rows.count - 1)) where rows.indices.contains(row) { mark(row, true) }
+    }
+
+    private func mark(_ wanted: (Int) -> Bool) {
+        let marks = rows.indices.map(wanted)
+        for row in rows.indices { mark(row, marks[row]) }
+    }
+
+    private func mark(_ row: Int, _ on: Bool) {
+        let i = Int(rows[row])
+        guard isSelected[i] != on else { return }
+        isSelected[i] = on
+        selectedCount += on ? 1 : -1
+    }
+
+    /// What the cursor and the selection stood on, to find it again in a new reading.
+    private struct Marks {
+        let old: Listing
+        let rows: [Int32]
+        let cursor: Int?
+        let anchor: Int?
+        let selected: Set<String>
+
+        init(_ m: FolderModel) {
+            old = m.listing
+            rows = m.rows
+            cursor = m.cursor
+            anchor = m.anchor
+            selected = Set(m.selectedRows.map(m.relativePath))
+        }
+
+        func restore(in m: FolderModel) {
+            m.cursor = nil
+            m.anchor = nil
+            guard cursor != nil || !selected.isEmpty else { return }
+            var place: [String: Int] = [:]
+            place.reserveCapacity(m.rows.count)
+            for row in m.rows.indices { place[m.relativePath(row)] = row }
+            func now(_ row: Int) -> Int? { place[old.relativePath(Int(rows[row]))] }
+            for name in selected { if let row = place[name] { m.mark(row, true) } }
+            m.anchor = anchor.flatMap(now)
+            if let cursor {
+                m.cursor = now(cursor)
+                if m.cursor == nil {
+                    // The item is gone: the next one that is still there takes its place, or else the one before.
+                    let next = rows[cursor...].indices.lazy.compactMap(now).first ?? rows[..<cursor].indices.reversed().lazy.compactMap(now).first
+                    m.cursor = next ?? (m.rows.isEmpty ? nil : 0)
+                    if m.selectedCount == 0, let row = m.cursor { m.mark(row, true) }
+                }
+            }
+            if m.anchor == nil { m.anchor = m.cursor }
+        }
+    }
+}
