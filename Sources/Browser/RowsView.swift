@@ -18,6 +18,8 @@ import BrowserCore
     func isCut(_ view: RowsView, _ row: Int) -> Bool
     /// Other programs may also move what is dragged to them, and not only copy it.
     var dragsMove: Bool { get }
+    /// Says which places may be read without a question of macOS.
+    var placesToLook: @Sendable (String) -> Bool { get }
 }
 
 /// Where the parts of a row stand, for the list and for its headings.
@@ -101,12 +103,18 @@ import BrowserCore
         NotificationCenter.default.addObserver(self, selector: #selector(scrollerChanged), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         registerForDraggedTypes([.fileURL])
+        dots.mayLook = { [weak self] in self?.owner?.placesToLook ?? { _ in false } }
+        dots.onScreen = { [weak self] in self.map { view in view.visibleRows.map(view.model.relativePath) } ?? [] }
+        dots.changed = { [weak self] names in self.map { view in view.visibleRows.filter { names.contains(view.model.relativePath($0)) }.forEach { view.setNeedsDisplay(view.rect($0)) } } }
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     /// macOS goes back to wide scroll bars when a mouse is connected; they would cover the last column.
     @objc private func scrollerChanged() { scroll.scrollerStyle = .overlay }
+
+    /// The colours of the tags; it has to know the folder.
+    let dots = TagDots()
 
     // MARK: Small pictures
 
@@ -260,6 +268,9 @@ import BrowserCore
             width -= 16
             p.symbol("chevron.right", strong ? .on_accent : isSelected ? .on_selection : .muted, at: CGPoint(x: r.maxX - 14, y: middle), size: 9, bold: true)
         }
+        let colors = dots.of(model.relativePath(row))
+        if !colors.isEmpty { width -= CGFloat(colors.count) * RowsView.dotStep + 4 }
+        for (i, color) in colors.enumerated() { p.dot(color, at: CGPoint(x: layout.name.lowerBound + width + 4 + (CGFloat(i) + 0.5) * RowsView.dotStep, y: middle), size: RowsView.dotSize) }
         p.text(model.name(row), .normal, textRole, x: layout.name.lowerBound, middle: middle, width: width, cutMiddle: look.settings.longNames == .middle)
         for other in layout.others {
             let text: String
@@ -271,6 +282,8 @@ import BrowserCore
         }
         if faded { p.context.restoreGState() }
     }
+
+    static let dotSize: CGFloat = 8, dotStep: CGFloat = 11
 
     func isFaded(_ row: Int, _ entry: Entry) -> Bool { entry.flags.contains(.hidden) || entry.flags.contains(.onlyInCloud) || owner?.isCut(self, row) == true }
 
@@ -447,7 +460,8 @@ import BrowserCore
         e.setAccessibilityParent(self)
         e.setAccessibilityRole(.staticText)
         let under = model.headings.isEmpty ? [] : [model.headings[flow.group(of: row)].title]
-        e.setAccessibilityLabel(([model.name(row)] + details + under).joined(separator: ", "))
+        let tags = dots.of(model.relativePath(row)).map { "tag \($0.name)" }
+        e.setAccessibilityLabel(([model.name(row)] + details + tags + under).joined(separator: ", "))
         e.setAccessibilitySelected(model.isSelected(row))
         e.setAccessibilityFocused(model.cursor == row)
         e.setAccessibilityFrameInParentSpace(CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height))

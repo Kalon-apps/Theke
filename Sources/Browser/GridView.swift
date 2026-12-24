@@ -38,6 +38,8 @@ import BrowserCore
         if faded { p.context.saveGState(); p.context.setAlpha(0.6) }
         let box = pictureBox(cell)
         if let image = thumbnail(row, entry) { drawPicture(image, in: box, p) } else { drawIcon(row, entry, iconBox(box), nil, p) }
+        // In the free corner beside the picture, one below the other.
+        for (i, color) in dots.of(model.relativePath(row)).enumerated() { p.dot(color, at: CGPoint(x: back.maxX - 8, y: back.minY + 10 + CGFloat(i) * RowsView.dotStep), size: RowsView.dotSize) }
         for (i, line) in lines.enumerated() { p.line(line, .normal, x: cell.midX - line.width / 2, middle: nameTop(cell) + (CGFloat(i) + 0.5) * textLine) }
         if faded { p.context.restoreGState() }
     }

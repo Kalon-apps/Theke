@@ -12,7 +12,8 @@ import Foundation
 /// One tab: a folder, its history, and the filter or search in it. It has no views of its own.
 @MainActor final class Pane {
     enum State: Equatable { case reading, ready, failed(ReadError) }
-    enum Change { case folder, rows, selection }
+    /// With `nothing` the folder was read again and has the same items; what else is known of them may be old.
+    enum Change { case folder, rows, selection, nothing }
     enum Finding { case filter, search }
 
     weak var owner: PaneOwner?
@@ -207,7 +208,7 @@ import Foundation
             switch result {
             case .success(let new):
                 let isSame = new.listing == self.model.listing
-                guard !isSame || !wanted.isEmpty else { return }
+                guard !isSame || !wanted.isEmpty else { self.owner?.pane(self, changed: .nothing); return }
                 if !isSame { self.model.replace(new.listing, order: self.model.sort == sort ? new.order : nil) }
                 self.select(wanted)
                 self.owner?.pane(self, changed: .rows)

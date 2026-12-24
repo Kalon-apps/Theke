@@ -239,7 +239,8 @@ import FileWorker
         guard pane === self.pane else { if what == .folder { updateTabs() }; return }
         switch what {
         case .folder: showPane()
-        case .rows: showRows()
+        case .rows: showRows(); lookAtTagsAgain()
+        case .nothing: lookAtTagsAgain()
         case .selection: showSelection()
         }
     }
@@ -272,8 +273,11 @@ import FileWorker
 
     func redrawRows() { list.needsDisplay = true; grid?.needsDisplay = true; columns.redraw() }
 
+    private func lookAtTagsAgain() { (pane.view == .columns ? columns.shownRows : [list, grid].compactMap { $0 }).forEach { $0.dots.lookAgain() } }
+
     private func showRows() {
         let pane = pane
+        list.dots.folder = pane.folder
         if list.model !== pane.shown { list.model = pane.shown } else { list.relayout() }
         list.showsPlaces = pane.found != nil
         if pane.view == .grid { showGrid() }

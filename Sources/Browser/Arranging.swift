@@ -51,6 +51,7 @@ extension BrowserController {
 
     func showGrid() {
         guard let view = flat as? GridView else { return }
+        view.dots.folder = pane.folder
         if view.model !== pane.shown { view.model = pane.shown } else { view.relayout() }
         view.spokenName = "Items in \(pane.title)"
     }
