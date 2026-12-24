@@ -277,10 +277,6 @@ extension Worker {
 }
 
 extension Hand {
-    func makeLink(_ name: String, in folder: Folder, to goal: String) throws {
-        try check(folder, name, "link")
-        if symlinkat(goal, folder.descriptor, name) != 0 { throw Trouble(errno) }
-    }
     /// An alias keeps what macOS needs to find the original again, also after it was renamed.
     func makeAlias(_ name: String, in folder: Folder, to original: String) throws {
         try check(folder, name, "alias")
