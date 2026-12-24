@@ -151,7 +151,7 @@ extension Command {
         case .moving, .going, .finding, .selecting, .sorting, .tabs, .program: true
         case .looking: ![.quick_preview, .show_info, .folder_sizes].contains(self)
         case .files: [.look_inside, .copy_path, .copy_name, .show_menu].contains(self)
-        case .changing: [.extract, .extract_to, .undo, .redo, .stop_change].contains(self)
+        case .changing: [.extract, .extract_to, .undo, .redo, .stop_change, .pause_change].contains(self)
         }
     }
 }

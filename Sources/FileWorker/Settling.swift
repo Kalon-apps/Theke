@@ -95,7 +95,10 @@ extension Worker {
             for (planned, find) in [(plan.source, places.source), (plan.target, places.target), (plan.work ?? "", places.work), (plan.leaving ?? "", places.leaving)] where Worker.split(planned).folder == folder {
                 return try find().map { Spot(folder: $0.folder, name: name) }
             }
-            if plan.kind == .make, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
+            if plan.kind == .make, folder == plan.work, let box = try places.work() {
+                // Already gone, if everything out of it is in its place.
+                do { return Spot(folder: try Folder(box.name, in: box.folder), name: name) } catch Trouble.notThere { return nil }
+            }
             return nil
         }
         if try place(holding.from)?.facts() != nil, let held = try place(holding.path) { try hand.removeHolder(held.name, in: held.folder) }

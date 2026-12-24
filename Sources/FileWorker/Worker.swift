@@ -88,6 +88,10 @@ public struct Outcome: Equatable, Sendable {
     /// Folders as they were asked for, by their real paths, for those that are reached by a link.
     public var places: [String: String] = [:]
 }
+extension Outcome {
+    /// Of a change that was stopped before it began.
+    public static func stopped(_ title: String) -> Outcome { Outcome(title: title, isStopped: true) }
+}
 
 /// The only part of the program that changes files. It works on the thread it is called on, one change at a time, and knows no window.
 /// Each item is done whole or not at all, also when the program ends in the middle: `recover` sorts that out at the next start.

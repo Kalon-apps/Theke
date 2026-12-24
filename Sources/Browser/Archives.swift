@@ -49,7 +49,7 @@ extension BrowserController {
                 return view.complaint == nil
             }) { [weak self] view in if let view { self?.start(.compress(paths, to: Paths.join(folder, goal(view).name), goal(view).kind)) } },
             .init(title: "Cancel", key: "escape") { _ in },
-        ], field: (proposed, "Name"), ways: ArchiveKind.allCases.map { ($0.rawValue, $0.note) }))
+        ], field: (proposed, "Name"), ways: ArchiveKind.allCases.map { .init(title: $0.rawValue, note: $0.note) }))
     }
 
     /// Folders to choose from: those that are open, those at the side, and any path that is typed.

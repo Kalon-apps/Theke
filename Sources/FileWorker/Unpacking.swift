@@ -196,7 +196,11 @@ final class Unpacker {
             guard bytes.count + piece.count <= Unpacker.mostMarks else { throw Trouble.damaged }
             bytes += piece
         }
-        guard let marks = Archives.Marks.unpack(bytes)?.filter({ Hand.isForAll($0.name) }) else { return try write(bytes, beside: path) }
+        guard let marks = Archives.Marks.unpack(bytes)?.filter({ Hand.isForAll($0.name) }) else {
+            // A file of its own that only has such a name. It was not asked for if something else was.
+            if only == nil { try write(bytes, beside: path) }
+            return
+        }
         if join(marks, to: path) { return }
         early[path] = marks
         earlySize += bytes.count

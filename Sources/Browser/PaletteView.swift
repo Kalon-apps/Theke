@@ -184,7 +184,10 @@ extension BrowserController {
     func allCommands() -> ChoiceView {
         // First what one does with files; at the end what is only a key.
         let order: [Command.Group] = [.changing, .tabs, .files, .finding, .going, .looking, .selecting, .sorting, .moving]
-        let list = ChoiceView(look, hint: "What do you want to do?", nothing: "No command is called that", Command.all.filter { $0 != .command_palette }.map { c in
+        let own = app.ownCommands.enumerated().map { i, c in
+            Choice(id: "own.\(i)", title: c.name, detail: c.key?.symbols ?? "", words: ["own command"], rank: order.count) { [weak self] in self?.closeOverlays(); self?.run(c) }
+        }
+        let list = ChoiceView(look, hint: "What do you want to do?", nothing: "No command is called that", own + Command.all.filter { $0 != .command_palette }.map { c in
             Choice(id: c.rawValue, title: c.title, detail: app.keyMap.keys(for: c).prefix(2).map(\.symbols).joined(separator: "   "), words: [c.rawValue] + c.otherWords, rank: (order.firstIndex(of: c.info.group) ?? order.count) + (look.settings.isOff(c) ? 100 : 0),
                    isRare: c.isOnlyAKey, note: look.settings.isOff(c) ? Settings.whyOff : nil) { [weak self] in self?.closeOverlays(); self?.run(c) }
         })

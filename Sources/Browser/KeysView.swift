@@ -8,9 +8,10 @@ import BrowserCore
     private let scroll = NSScrollView()
     var onClose: () -> Void = {}
 
-    init(_ look: Look, _ map: KeyMap) {
+    init(_ look: Look, _ map: KeyMap, _ own: [OwnCommand] = []) {
         self.look = look
-        page = Page(look, KeysView.groups(map, look.settings.fileChanges))
+        let mine = own.compactMap { c in c.key.map { (title: c.name, keys: [$0.symbols], isOff: false) } }
+        page = Page(look, KeysView.groups(map, look.settings.fileChanges) + (mine.isEmpty ? [] : [("Your own", mine)]))
         super.init(frame: .zero)
         scroll.documentView = page
         scroll.drawsBackground = false

@@ -54,7 +54,7 @@ extension BrowserController {
     func askNewFile() {
         weak var asked: QuestionView?
         askName("New file in “\(pane.title)”") { folder, name in
-            asked?.choice.map { .fromTemplate($0, in: folder, name: name) } ?? .newFile(in: folder, name: name)
+            asked?.chosen?.value.map { .fromTemplate($0, in: folder, name: name) } ?? .newFile(in: folder, name: name)
         }
         asked = question
         let templates = app.surroundings.settingsFolder + "/templates"
@@ -64,16 +64,16 @@ extension BrowserController {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     Work.end()
-                    if !all.isEmpty { asked?.choices = [("Empty file", nil)] + all }
+                    if !all.isEmpty { asked?.ways = [.init(title: "Empty file", name: "")] + all.map { .init(title: $0.name, name: $0.name, value: $0.path) } }
                 }
             }
         }
     }
 
     /// The files in a folder by name, each where it really is, so that a link stands for what it leads to.
-    nonisolated static func templates(in folder: String) -> [(title: String, value: String?)] {
+    nonisolated static func templates(in folder: String) -> [(name: String, path: String)] {
         guard AskDisk.what(folder) == .folder, let names = try? FolderReader.read(folder) else { return [] }
-        return (0..<names.count).map(names.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.prefix(200).compactMap { name -> (String, String?)? in
+        return (0..<names.count).map(names.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.prefix(200).compactMap { name -> (String, String)? in
             guard !name.hasPrefix("."), let real = AskDisk.realPath(folder + "/" + name), AskDisk.what(real) == .file else { return nil }
             return (name, real)
         }.prefix(12).map { $0 }

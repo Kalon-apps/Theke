@@ -19,6 +19,7 @@ public struct Surroundings: Sendable {
     public var colorsFile: String { settingsFolder + "/colors.toml" }
     public var palettesFolder: String { settingsFolder + "/palettes" }
     public var pinsFile: String { settingsFolder + "/pins.txt" }
+    public var commandsFile: String { settingsFolder + "/commands.toml" }
 }
 
 /// "/" is looked for as a byte: with an accent after it, Swift takes both for one letter, but macOS doesn't.

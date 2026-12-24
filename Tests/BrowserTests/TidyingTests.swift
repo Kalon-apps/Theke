@@ -235,7 +235,7 @@ import Testing
         s.home.file("Stick/.Trashes/\(getuid())/old.txt", "old")
         s.app.show([Disk(name: "Stick", path: disk, free: 1, total: 2, canEject: true)])
         await s.press("d E")
-        #expect(s.question?.dropFirst().first == "2 items, 4 bytes", "\(s.question ?? [])")
+        #expect(s.question?.dropFirst().first == "2 items, 4 bytes, on 2 disks", "\(s.question ?? [])")
         await s.press("e")
         #expect(!s.has("Stick/.Trashes/\(getuid())/old.txt") && !s.has(".Trash/one.jpg"), "\(s.status)")
     }

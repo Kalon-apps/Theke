@@ -73,7 +73,7 @@ extension App: NSMenuDelegate {
                                            .show_info, .quick_preview, .share, .pin_folder, nil) + whyOff
                                 + all(.new_folder, .folder_with_selection, .new_file, .rename, .rename_many, .duplicate, .make_alias, .make_link, .edit_tags)
                                 + [NSMenu.line("Archives", .make("Archives", all(.compress, .compress_as, nil, .extract, .extract_to)))]
-                                + all(nil, .trash, .put_back, .delete_for_good, .empty_trash, nil, .stop_change, nil, .close_tab, .close_window))
+                                + all(nil, .trash, .put_back, .delete_for_good, .empty_trash, nil, .pause_change, .stop_change, nil, .close_tab, .close_window))
         // The first ones belong to the text field that is in use; macOS finds it.
         let edit = NSMenu.make("Edit", [system("Undo", Selector(("undo:")), "z"), system("Redo", Selector(("redo:")), "z", [.command, .shift]), nil,
                                         system("Cut", #selector(NSText.cut(_:)), "x"), system("Copy", #selector(NSText.copy(_:)), "c"), system("Paste", #selector(NSText.paste(_:)), "v"), nil] + whyOff
@@ -155,8 +155,15 @@ extension BrowserController {
         items += [nil] + app.whyOff + all(.trash, .delete_for_good, nil) + looking + all(one == nil ? .rename_many : .rename, .duplicate, .make_alias) + (one == nil ? all(.folder_with_selection) : [])
         items += all(nil, .compress, .compress_as) + (areArchives ? all(.extract, .extract_to) : [])
         items += [nil, line(.cut_files, "Cut"), line(.copy_files), line(.paste), line(.copy_path, one == nil ? "Copy the paths" : nil)] + all(nil, .edit_tags, .share)
-        let more = [line(.copy_name, one == nil ? "Copy the names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other)
+        let more = [line(.copy_name, one == nil ? "Copy the names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other) + ownLines(for: paths)
         return .make("", items + [nil, NSMenu.line("More", .make("", more))])
+    }
+
+    /// The user's own commands, for the items the menu was opened for.
+    private func ownLines(for paths: [String]) -> [NSMenuItem?] {
+        [nil] + app.ownCommands.map { c in MenuLine(c.name) { [weak self] in
+            if paths.isEmpty { self?.run(c) } else { self?.ifStillChosen(paths) { self?.run(c) } }
+        } }
     }
 
     /// For the folder itself.
@@ -169,7 +176,8 @@ extension BrowserController {
         return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + (app.hasOwnView(pane.folder) ? all(.forget_view) : []) + all(.toggle_hidden, .folder_sizes, nil) + [
             MenuLine(.open_terminal, app), MenuLine("Copy the path of this folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
             MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } },
-            MenuLine(.show_info, app, title: "Info about this folder") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh))
+            MenuLine(.show_info, app, title: "Info about this folder") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh)
+            + (app.ownCommands.isEmpty ? [] : [NSMenu.line("More", .make("", ownLines(for: [])))]))
     }
 
     /// The programs that can open the selected files, the usual one first.
