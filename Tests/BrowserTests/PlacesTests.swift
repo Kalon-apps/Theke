@@ -5,7 +5,7 @@ import Testing
 @testable import Browser
 
 @Suite(.serialized) @MainActor struct RecentPlacesTests {
-    private func titles(_ s: Stage) -> [String] { s.window.places?.shown.map(\.title) ?? [] }
+    private func titles(_ s: Stage) -> [String] { s.window.palette?.found.map(\.title) ?? [] }
 
     /// Home, then Documents, then Downloads.
     private func wandered(_ config: String = "") async -> Stage {
@@ -20,16 +20,16 @@ import Testing
         #expect(titles(s).prefix(2) == ["Documents", "Home"], "the folder one is in is not offered")
         #expect(titles(s).last == "Forget all recent places")
         await s.press("return")
-        #expect(s.window.places == nil && s.folder == "/Documents")
+        #expect(s.window.palette == nil && s.folder == "/Documents")
         await s.press("cmd+ctrl+r cmd+ctrl+r")
-        #expect(s.window.places == nil, "the same key closes it")
+        #expect(s.window.palette == nil, "the same key closes it")
     }
     @Test func typingNarrowsAndCmdReturnOpensATab() async {
         let s = await wandered()
         await s.press("cmd+ctrl+r"); await s.press("docu")
         #expect(titles(s) == ["Documents"])
         await s.press("cmd+return")
-        #expect(s.window.panes.count == 2 && s.folder == "/Documents" && s.window.places == nil)
+        #expect(s.window.panes.count == 2 && s.folder == "/Documents" && s.window.palette == nil)
     }
     @Test func pinsAndDisksAreThereToo() async {
         let home = TestFolder.ordinary()

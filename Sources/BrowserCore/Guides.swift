@@ -50,9 +50,10 @@ public enum Guides {
         var out = """
             # Settings
 
-            They stand in `~/.config/\(Product.command)/config.toml`. The file is not needed, and it only has to name what you want different. \
+            `Cmd+,` opens a window for them. It writes into `~/.config/\(Product.command)/config.toml` and leaves everything else in the file \
+            as it is, also your comments. The file is not needed, and it only has to name what you want different. \
             It is read again as soon as you save it. If there is a mistake in it, nothing changes, and the line at the bottom of the window says where it is. \
-            `\(Product.command) --check` checks the file without opening a window. `Cmd+,` opens it, and makes one with every setting in it if there is none.
+            `\(Product.command) --check` checks the file without opening a window. `Cmd+Alt+,` opens it, and makes one with every setting in it if there is none.
 
             This page is made by `scripts/make-docs.sh` from the table in `SettingsTable.swift`.
 

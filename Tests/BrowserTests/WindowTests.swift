@@ -192,6 +192,7 @@ import Testing
         s.window.rows(list, dragged: [])
         #expect(s.selected.isEmpty)
         s.window.rows(list, opened: 1)
+        await s.settle()
         #expect(s.outside.notes == ["open \(s.home.path)/Downloads/three.jpg"])
     }
 }

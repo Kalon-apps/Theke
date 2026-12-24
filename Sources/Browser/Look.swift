@@ -29,7 +29,7 @@ extension RGBA {
 }
 
 /// The few kinds of text in the window.
-enum TextFont: Int, CaseIterable { case normal, strong, small, title, mono }
+enum TextFont: Int, CaseIterable { case normal, strong, small, title, mono, heading }
 
 struct Fonts {
     let all: [NSFont]
@@ -42,7 +42,7 @@ struct Fonts {
         }
         let mono = s.monoFont.isEmpty ? nil : NSFont(name: s.monoFont, size: s.fontSize - 1.5) ?? Fonts.family(s.monoFont, s.fontSize - 1.5, .regular)
         all = [font(s.fontSize, .regular), font(s.fontSize, .medium), font(s.fontSize - 1.5, .medium), font(s.fontSize + 1.5, .semibold),
-               mono ?? .monospacedSystemFont(ofSize: s.fontSize - 1.5, weight: .regular)]
+               mono ?? .monospacedSystemFont(ofSize: s.fontSize - 1.5, weight: .regular), font(s.fontSize + 8, .bold)]
     }
 
     private static func family(_ name: String, _ size: Double, _ weight: NSFont.Weight) -> NSFont? {
@@ -106,6 +106,16 @@ struct Fonts {
         if keptWrapped.count >= TextLines.limit { keptWrapped.removeAll(keepingCapacity: true) }
         keptWrapped[key] = lines
         return lines
+    }
+
+    /// Cut into lines between its words.
+    func wrapped(_ text: String, _ style: Style, width: CGFloat) -> [String] {
+        var all: [String] = [], here = ""
+        for word in text.split(separator: " ", omittingEmptySubsequences: false) {
+            let longer = here.isEmpty ? String(word) : here + " " + word
+            if !here.isEmpty, line(longer, style).width > width { all.append(here); here = String(word) } else { here = longer }
+        }
+        return all + [here]
     }
 
     func string(_ text: String, _ style: Style) -> CFAttributedString {
@@ -235,6 +245,14 @@ struct Fonts {
         image(s.image, CGRect(origin: CGPoint(x: x, y: y), size: s.size))
     }
 
+    /// The dot of a tag; without a colour only a ring.
+    func dot(_ color: Tag.Color, at center: CGPoint, size: CGFloat) {
+        let rect = CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)
+        guard let fill = color.shown else { return frame(rect.insetBy(dx: 0.5, dy: 0.5), .muted, radius: size, width: 1.2) }
+        context.setFillColor(fill)
+        context.fillEllipse(in: rect)
+    }
+
     func fill(_ rect: CGRect, _ role: Palette.Role, radius: CGFloat = 0, opacity: CGFloat = 1) {
         context.setFillColor(look.color(role).copy(alpha: look.palette[role].alpha * opacity)!)
         if radius <= 0 { context.fill(rect); return }
@@ -252,6 +270,24 @@ struct Fonts {
     static func rounded(_ rect: CGRect, _ radius: CGFloat) -> CGPath {
         let r = min(radius, rect.width / 2, rect.height / 2)
         return CGPath(roundedRect: rect, cornerWidth: max(0, r), cornerHeight: max(0, r), transform: nil)
+    }
+}
+
+extension Tag.Color {
+    /// The colours everybody knows from the Finder. They mean something, so they are the same in every palette.
+    var shown: CGColor? {
+        let hex: String
+        switch self {
+        case .none: return nil
+        case .gray: hex = "#98989d"
+        case .green: hex = "#4cc35c"
+        case .purple: hex = "#b266d9"
+        case .blue: hex = "#3d8ef7"
+        case .yellow: hex = "#f0bd1c"
+        case .red: hex = "#f5524a"
+        case .orange: hex = "#f7922d"
+        }
+        return RGBA(hex: hex)!.cgColor
     }
 }
 

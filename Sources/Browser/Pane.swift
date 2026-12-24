@@ -72,8 +72,7 @@ import Foundation
     var selectedPaths: [String] { shown.selectedRows.map(path) }
     /// The selected items, or else the one under the cursor.
     /// The selected rows, or the one with the cursor.
-    var chosenRows: [Int] { shown.chosenRows }
-    var chosenPaths: [String] { chosenRows.map(path) }
+    var chosenPaths: [String] { shown.selectedRows.map(path) }
 
     /// These go away by a change of our own.
     func willLeave(_ paths: [String]) {

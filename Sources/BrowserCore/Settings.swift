@@ -67,6 +67,9 @@ public struct Settings: Equatable, Sendable {
     public var previewWidth = 290.0
     /// Off until the owner of the files wants it.
     public var fileChanges = false
+    /// For those commands, where they are shown.
+    public static let whyOff = "Changing files waits for its safety check"
+    public func isOff(_ command: Command) -> Bool { command.changesFiles && !fileChanges }
     public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
     public var diskImages = DiskImages.folded
     public var previewText = true
@@ -139,7 +142,7 @@ public struct Settings: Equatable, Sendable {
                     mistakes.append((place, "\"\(text)\" is not a key. Examples: \"j\", \"G\", \"g g\", \"cmd+shift+t\", \"space\""))
                     continue
                 }
-                if let other = used.first(where: { ($0.0.starts(with: sequence) || sequence.starts(with: $0.0)) }) {
+                if let other = used.first(where: { $0.0.collides(with: sequence) }) {
                     mistakes.append((place, "\"\(text)\" is already used by \"\(other.1.rawValue)\""))
                     continue
                 }

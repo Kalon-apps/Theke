@@ -27,10 +27,7 @@ import FileWorker
     private let suggestions: SuggestionsView
     private let grip = GripView()
     private(set) var keysView: KeysView?
-    /// The list of all commands or of recent places.
-    private(set) var chooser: ChoiceView?
-    var palette: PaletteView? { chooser as? PaletteView }
-    var places: PlacesView? { chooser as? PlacesView }
+    private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
@@ -116,9 +113,7 @@ import FileWorker
         sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
         sidebar.onDragOver = { [weak self] place, info in self.map { $0.drop($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? [] }
         sidebar.onDrop = { [weak self] place, info in
-            guard let self else { return false }
-            let paths = app.outside.files(on: info.draggingPasteboard)
-            return dropped(paths, on: place.path, drop(paths, on: place.path, info.draggingSourceOperationMask))
+            self.map { $0.dropped($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? false
         }
         sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0) }
@@ -191,7 +186,7 @@ import FileWorker
         if look.settings.listPictures, flat === list { list.showPictures { [weak self] in self?.pane.path($0) ?? "" } } else { list.hidePictures() }
         placeSuggestions()
         keysView?.frame = root.bounds
-        chooser?.frame = root.bounds
+        palette?.frame = root.bounds
         about?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
@@ -377,7 +372,7 @@ import FileWorker
         }
         if let disk = Disk.holding(pane.folder, in: app.disks), disk.total > 0 { content.right = look.settings.wording.size(disk.free) + " free" }
         status.onStop = { [weak self] in self?.run(.stop_change) }
-        status.onWarning = { [weak self] in self?.run(.open_settings) }
+        status.onWarning = { [weak self] in self?.run(.open_settings_file) }
         status.content = content
     }
 
@@ -443,9 +438,9 @@ import FileWorker
     /// Folders open here, files with their program.
     private func openChosen() {
         let shown = pane.shown
-        // What was under the cursor has gone by itself: first show what is there now, the next Return opens it.
-        if shown.isAdrift, shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
-        let rows = pane.chosenRows
+        // Nothing is selected: first show where the cursor is, the next Return opens it.
+        if shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
+        let rows = shown.selectedRows
         if rows.count == 1, shown.entry(rows[0]).opensAsFolder { enter(rows[0]); return }
         guard !isTooMuch(rows.count) else { return }
         for row in rows {
@@ -465,10 +460,12 @@ import FileWorker
             guard error != nil else { return }
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No program could open “\(name)”") } }
         }
-        app.outside.open(url, with: program, done: done)
+        // An alias is a small file. It is looked at away from the main thread before it is opened.
+        guard program == nil, entry.size < 1 << 20, entry.flags.isDisjoint(with: [.link, .folder]) else { return app.outside.open(url, with: program, done: done) }
+        follow(path) { [weak self] in self?.app.outside.open(url, with: nil, done: done) }
     }
     func openChosen(with program: URL) {
-        let rows = pane.chosenRows.filter { !pane.shown.entry($0).opensAsFolder }
+        let rows = pane.shown.selectedRows.filter { !pane.shown.entry($0).opensAsFolder }
         guard !isTooMuch(rows.count) else { return }
         for row in rows { openFile(pane.path(row), pane.shown.entry(row), with: program) }
     }
@@ -668,17 +665,17 @@ import FileWorker
             }
             return chords.contains(where: question.press)
         }
-        guard keysView != nil || about != nil || chooser != nil else { return nil }
+        guard keysView != nil || about != nil || palette != nil else { return nil }
         let command = command(chords)
-        if let chooser {
+        if let palette {
             guard let command else { return false }
             if command.yieldsToText { return leaveToText(event, command) }
-            if chooser.takes(command) { return true }
+            if command == .open_in_tab, palette.openInTab() { return true }
         } else if command == nil, let keysView, let chord = chords.first {
             keysKey(keysView, chord)
             return true
         }
-        let isAgain = command == .command_palette && palette != nil || command == .recent_places && places != nil
+        let isAgain = command != nil && command == palette?.opener
         closeOverlays()
         if let command, !isAgain { run(command) }
         return true
@@ -741,19 +738,9 @@ import FileWorker
     func closeOverlays() {
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()
-        chooser?.removeFromSuperview()
-        if chooser != nil { window.makeFirstResponder(nil) }
-        (keysView, about, chooser) = (nil, nil, nil)
-    }
-
-    /// Lays a list over the window and gives it the keys.
-    func show(_ view: ChoiceView) {
-        closeOverlays()
-        top.stopEditing()
-        root.addSubview(view)
-        chooser = view
-        view.frame = root.bounds
-        view.takeKeys()
+        palette?.removeFromSuperview()
+        if palette != nil { window.makeFirstResponder(nil) }
+        (keysView, about, palette) = (nil, nil, nil)
     }
 
     private func showAbout() {
@@ -766,13 +753,15 @@ import FileWorker
         view.frame = root.bounds
     }
 
-    private func showPalette() {
-        let view = PaletteView(look, app.keyMap)
-        view.onDone = { [weak self] command in
-            self?.closeOverlays()
-            if let command { self?.run(command) }
-        }
-        show(view)
+    /// A list that is found by typing, over the window.
+    func show(_ list: ChoiceView) {
+        closeOverlays()
+        top.stopEditing()
+        list.onClose = { [weak self] in self?.closeOverlays() }
+        root.addSubview(list)
+        palette = list
+        list.frame = root.bounds
+        list.takeKeys()
     }
 
     private func keysKey(_ view: KeysView, _ chord: KeyChord) {
@@ -909,9 +898,9 @@ import FileWorker
         case .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications: extra(command)
         case .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places: arrange(command)
         case .open_settings_file: app.openSettingsFile()
-        case .command_palette: showPalette()
+        case .command_palette: show(allCommands())
         case .show_keys: showKeys()
-        case .open_settings: app.openSettingsFile()
+        case .open_settings: app.openSettings()
         case .about: showAbout()
         case .quit: app.outside.quit()
         }
