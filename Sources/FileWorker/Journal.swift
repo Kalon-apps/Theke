@@ -209,7 +209,7 @@ final class Journal {
         // The last line may have been cut off by the crash.
         _ = write(file, "\n", 1)
     }
-    /// On the disk before anything that follows it.
+    /// On the disk before anything that is done after it.
     func add(_ line: Line) throws {
         beforeNote?()
         var data = try JSONEncoder().encode(line)
@@ -221,7 +221,12 @@ final class Journal {
             if written > 0 { ftruncate(file, lseek(file, 0, SEEK_END) - off_t(written)) }
             throw written < 0 ? Trouble(number) : Trouble.full
         }
-        if fcntl(file, F_BARRIERFSYNC) != 0, fsync(file) != 0 { throw Trouble(errno) }
+        switch line {
+        // Nothing of the item follows these. The next note takes them along to the disk before anything else is done, and should the power fail
+        // in between, the item is found as after a crash just before them. That halves the waiting for many small items.
+        case .done, .turned, .written: return
+        default: if fcntl(file, F_BARRIERFSYNC) != 0, fsync(file) != 0 { throw Trouble(errno) }
+        }
     }
     func end() { if file >= 0 { close(file); file = -1 } }
     /// Takes away the notes that can't be undone or done again any more.
