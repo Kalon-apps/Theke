@@ -74,3 +74,50 @@ enum TidyingCrash {
         Issue.record("it never came to an end")
     }
 }
+
+@Suite struct LinkTests {
+    let b = Bench()
+    init() {
+        b.folder.file("in/a.txt", "a")
+        b.folder.file("in/dir/b.txt", "b")
+        b.folder.folder("out")
+        b.worker.home = b.path
+    }
+    private var all: [String] { [b.p("in/a.txt"), b.p("in/dir")] }
+    private func leadsTo(_ name: String) throws -> String { try URL(resolvingAliasFileAt: URL(fileURLWithPath: b.p(name)), options: [.withoutUI, .withoutMounting]).path }
+    private func goal(_ name: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: b.p(name)) }
+
+    @Test func anAliasIsNamedAsTheFinderDoesAndLeadsToTheOriginal() throws {
+        let start = b.tree("in")
+        let o = b.worker.perform(.alias(all, to: b.p("in")))
+        #expect(o.problems == [] && o.results == [b.p("in/a.txt alias"), b.p("in/dir alias")] && b.leftovers.isEmpty, "\(o)")
+        #expect(try URL(fileURLWithPath: b.p("in/dir alias")).resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey]).isAliasFile == true)
+        #expect(try leadsTo("in/a.txt alias") == b.p("in/a.txt") && leadsTo("in/dir alias") == b.p("in/dir"))
+        _ = b.worker.perform(.alias([b.p("in/a.txt")], to: b.p("in")))
+        #expect(try leadsTo("in/a.txt alias 2") == b.p("in/a.txt"))
+        _ = b.worker.undo(); _ = b.worker.undo()
+        #expect(b.tree("in") == start && b.leftovers.isEmpty)
+        #expect(b.worker.redo()?.problems == [] && (try? leadsTo("in/dir alias")) == b.p("in/dir"))
+    }
+    @Test func aLinkBelowHomeIsRelative() {
+        let start = b.tree("out")
+        let o = b.worker.perform(.link(all, to: b.p("out")))
+        #expect(o.problems == [] && goal("out/a.txt link") == "../in/a.txt" && goal("out/dir link") == "../in/dir" && b.folder.text("out/dir link/b.txt") == "b", "\(o)")
+        #expect(b.worker.undo()?.problems == [] && b.tree("out") == start && b.folder.text("in/a.txt") == "a")
+    }
+    @Test func aLinkBesideItsOriginalIsItsName() {
+        _ = b.worker.perform(.link([b.p("in/a.txt")], to: b.p("in")))
+        #expect(goal("in/a.txt link") == "a.txt")
+    }
+    /// One end outside of Home: there the whole path stays right when the link is moved.
+    @Test func elsewhereALinkHasTheWholePath() {
+        b.worker.home = b.p("in")
+        _ = b.worker.perform(.link([b.p("in/a.txt")], to: b.p("out")))
+        #expect(goal("out/a.txt link") == b.p("in/a.txt"))
+    }
+    @Test func nothingIsMadeOfWhatIsNotThere() {
+        let o = b.worker.perform(.link([b.p("in/no")], to: b.p("out")))
+        #expect(o.problems == [.init(name: "no", trouble: .notThere)] && !b.worker.canUndo && b.leftovers.isEmpty)
+    }
+    @Test(arguments: ["link", "alias"]) func endedBeforeEveryStep(what: String) { TidyingCrash.tryAll(what) { b in [b.p("out"), b.p("in/a.txt"), b.p("in/dir")] } }
+}

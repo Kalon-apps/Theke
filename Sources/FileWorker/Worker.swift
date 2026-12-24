@@ -83,6 +83,8 @@ public struct Outcome: Equatable, Sendable {
 public final class Worker: @unchecked Sendable {
     public typealias Ask = (Conflict) -> (Conflict.Answer, forAll: Bool)
     let journal: Journal
+    /// Where Home is, for links that may be relative.
+    public var home = NSHomeDirectory()
     private let trashCan: TrashCan
     let hand: Hand
     /// The start of the names of hidden working folders.

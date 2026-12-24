@@ -127,6 +127,8 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Paste | `cmd+v` | `p` | `paste` |
 | Move here what was copied | `cmd+alt+v` | `P` | `move_here` |
 | Duplicate | `cmd+d` | `c c` | `duplicate` |
+| Make an alias | `cmd+ctrl+a` | `c l` | `make_alias` |
+| Make a link |  | `c L` | `make_link` |
 | Rename | `cmd+r` `f2` | `r` | `rename` |
 | New folder | `cmd+shift+n` | `a` | `new_folder` |
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |

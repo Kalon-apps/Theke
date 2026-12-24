@@ -49,7 +49,55 @@ extension Worker {
         }
     }
 
-    func link(_ paths: [String], _ folder: String, isAlias: Bool, _ outcome: inout Outcome) throws { throw Trouble.other(ENOTSUP) }
+    /// Aliases, as the Finder makes them, or symbolic links.
+    func link(_ paths: [String], _ folder: String, isAlias: Bool, _ outcome: inout Outcome) throws {
+        let target = try Folder(folder)
+        outcome.places[target.path] = folder
+        try each(paths, &outcome) { path in
+            let (parent, given) = Worker.split(path)
+            let source = try Folder(parent), name = source.stored(given), original = source.path(name)
+            guard try source.facts(name) != nil else { throw Trouble.notThere }
+            let ending = isAlias ? " alias" : " link"
+            var start = name
+            while (start + ending).utf16.count > 255 { start.removeLast() }
+            let new = target.path(try Names.spare(start + ending, in: target))
+            let goal = self.isBelowHome(source, target) ? Worker.relative(original, from: target.path) : original
+            try self.makeNew(new) { work, name in
+                if isAlias { try self.hand.makeAlias(name, in: work, to: original) } else { try self.hand.makeLink(name, in: work, to: goal) }
+            }
+            return new
+        }
+    }
+    /// A relative link stays right when a folder around both is moved or restored elsewhere, as happens within Home.
+    /// Everywhere else the whole path stays right when the link alone is moved.
+    private func isBelowHome(_ a: Folder, _ b: Folder) -> Bool {
+        guard let home = try? Folder(home), a.volume == b.volume else { return false }
+        let path = home.path + "/"
+        return (a.path + "/").hasPrefix(path) && (b.path + "/").hasPrefix(path)
+    }
+    static func relative(_ path: String, from folder: String) -> String {
+        let goal = path.split(separator: "/"), here = folder.split(separator: "/")
+        let shared = zip(goal.dropLast(), here).prefix { $0 == $1 }.count
+        return (Array(repeating: "..", count: here.count - shared) + goal.dropFirst(shared).map(String.init)).joined(separator: "/")
+    }
     func putBack(_ paths: [String], _ outcome: inout Outcome) throws { throw Trouble.other(ENOTSUP) }
     func emptyTrash(_ outcome: inout Outcome) throws { throw Trouble.other(ENOTSUP) }
+}
+
+extension Hand {
+    func makeLink(_ name: String, in folder: Folder, to goal: String) throws {
+        try check(folder, name, "link")
+        if symlinkat(goal, folder.descriptor, name) != 0 { throw Trouble(errno) }
+    }
+    /// An alias keeps what macOS needs to find the original again, also after it was renamed.
+    func makeAlias(_ name: String, in folder: Folder, to original: String) throws {
+        try check(folder, name, "alias")
+        do {
+            let data = try URL(fileURLWithPath: original).bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+            try URL.writeBookmarkData(data, to: URL(fileURLWithPath: folder.path(name), isDirectory: false))
+        } catch let error as NSError {
+            let below = error.userInfo[NSUnderlyingErrorKey] as? NSError
+            throw below?.domain == NSPOSIXErrorDomain ? Trouble(Int32(below!.code)) : Trouble.noPermission
+        }
+    }
 }

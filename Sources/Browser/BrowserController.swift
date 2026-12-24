@@ -447,7 +447,9 @@ import FileWorker
             guard error != nil else { return }
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No program could open “\(name)”") } }
         }
-        app.outside.open(url, with: program, done: done)
+        // An alias is a small file. It is looked at away from the main thread before it is opened.
+        guard program == nil, entry.size < 1 << 20, entry.flags.isDisjoint(with: [.link, .folder]) else { return app.outside.open(url, with: program, done: done) }
+        follow(path) { [weak self] in self?.app.outside.open(url, with: nil, done: done) }
     }
     func openChosen(with program: URL) {
         let rows = pane.chosenRows.filter { !pane.shown.entry($0).opensAsFolder }
