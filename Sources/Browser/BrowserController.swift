@@ -25,7 +25,7 @@ import FileWorker
     private let suggestions: SuggestionsView
     private let grip = GripView()
     private(set) var keysView: KeysView?
-    private(set) var palette: PaletteView?
+    private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
@@ -718,7 +718,7 @@ import FileWorker
         (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
     }
 
-    private func closeOverlays() {
+    func closeOverlays() {
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()
         palette?.removeFromSuperview()
@@ -736,18 +736,15 @@ import FileWorker
         view.frame = root.bounds
     }
 
-    private func showPalette() {
+    /// A list that is found by typing, over the window.
+    func show(_ list: ChoiceView) {
         closeOverlays()
         top.stopEditing()
-        let view = PaletteView(look, app.keyMap)
-        view.onDone = { [weak self] command in
-            self?.closeOverlays()
-            if let command { self?.run(command) }
-        }
-        root.addSubview(view)
-        palette = view
-        view.frame = root.bounds
-        view.takeKeys()
+        list.onClose = { [weak self] in self?.closeOverlays() }
+        root.addSubview(list)
+        palette = list
+        list.frame = root.bounds
+        list.takeKeys()
     }
 
     private func keysKey(_ view: KeysView, _ chord: KeyChord) {
@@ -882,7 +879,7 @@ import FileWorker
         case .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications: extra(command)
         case .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places: arrange(command)
         case .open_settings_file: app.openSettingsFile()
-        case .command_palette: showPalette()
+        case .command_palette: show(allCommands())
         case .show_keys: showKeys()
         case .open_settings: app.openSettingsFile()
         case .about: showAbout()
