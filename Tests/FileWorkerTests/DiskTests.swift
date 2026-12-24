@@ -118,7 +118,7 @@ final class SmallDisk: @unchecked Sendable {
         for name in ["a", "A"] { try! Data(name.utf8).write(to: URL(fileURLWithPath: from + "/" + name)) }
         b.folder.folder("out")
         let o = b.worker.perform(.move([from], to: b.p("out")))
-        #expect(o.problems == [.init(name: "both", trouble: .taken)], "the other disk can't hold both names, so nothing is moved")
+        #expect(o.problems == [.init(name: "both/A", trouble: .taken)], "the other disk can't hold both names, so nothing is moved")
         #expect(tree(from) == ["": "folder", "/a": "file a", "/A": "file A"] && tree(b.p("out")) == ["": "folder"] && b.leftovers.isEmpty)
     }
 
@@ -180,7 +180,7 @@ final class SmallDisk: @unchecked Sendable {
         let o = b.worker.perform(.move([b.p("in/dir")], to: disk.path))
         #expect(o.problems == [.init(name: "dir", trouble: .restStays)] && b.leftovers.isEmpty)
         #expect(tree(disk.path)["/dir/keep"] == "file k" && tree(disk.path)["/dir/x"] == "file x" && b.folder.text("in/dir/keep") == "k")
-        #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [.init(name: "dir", trouble: .noPermission)])
+        #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [.init(name: "dir/keep", trouble: .noPermission)])
         #expect(b.leftovers.isEmpty && b.folder.text("in/dir/keep") == "k")
         let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/chmod"); p.arguments = ["-N", b.p("in/dir/keep")]; try! p.run(); p.waitUntilExit()
     }

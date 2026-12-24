@@ -3,6 +3,7 @@ import Testing
 import TestFolders
 @testable import Browser
 @testable import BrowserCore
+@testable import FileWorker
 
 /// What the reviewer of the usual keys found.
 @Suite(.serialized) @MainActor struct ThirdReviewTests {
@@ -138,5 +139,49 @@ import TestFolders
         await s.press("ban"); await s.press("cmd+r")
         #expect(s.question?.joined().contains("file_changes = true") == true)
         s.picture("off-small")
+    }
+
+    // MARK: Changing files
+
+    private func hold(_ key: String, _ s: Stage) async {
+        for _ in 1...5 { _ = s.window.handle(Press.event(KeyChord(key)!, in: s.window.window, isHeld: true)!); await s.settle() }
+    }
+    @Test func aHeldKeyDoesNotGoThroughAllFiles() async {
+        let s = await stage()
+        await s.press("cmd+backspace")
+        let left = s.rows
+        await hold("cmd+backspace", s); await hold("cmd+d", s)
+        #expect(s.rows == left && left.count == 3)
+        await s.press("cmd+z"); await hold("cmd+z", s)
+        #expect(s.rows.count == 4)
+        await s.press("home"); await hold("down", s)
+        #expect(s.cursor == s.rows.last, "going through the list by holding a key is as it was")
+        await s.press("cmd+d")
+        #expect(s.rows.count == 5)
+    }
+    @Test func theTrashKeyInTheSidebarIsAnswered() async {
+        let s = await stage()
+        await s.press("tab cmd+backspace")
+        #expect(s.rows.count == 4 && s.status == "The keys are in the sidebar. ⇥ goes back to the files", "\(s.status)")
+    }
+    @Test func aQuestionLetsTheMacSleep() async {
+        let s = await stage()
+        s.home.file("Documents/banana.txt", "another")
+        s.app.outside.copyFiles([s.home.path + "/Documents/banana.txt"])
+        await s.press("cmd+v")
+        #expect(s.question != nil && !s.app.changes.keepsAwake)
+        await s.press("b")
+        #expect(s.question == nil && !s.app.changes.keepsAwake && s.rows.count == 5)
+    }
+    @Test func afterACrashItSaysWhatIsTrue() async {
+        let s = await stage()
+        s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", isNothing: true)])
+        #expect(s.status == "Interrupted: Copy 3 items to “Empty”. Nothing was done")
+        s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", damaged: ["one.jpg"], areInTrash: false)])
+        #expect(s.question?.last?.contains("The copy is deleted again; the original is where it was") == true, "\(s.question ?? [])")
+        await s.press("escape")
+        s.app.changes.tell([.init(title: "Move “a” to “Stick”", waiting: "/x/.theke-1/a")])
+        #expect(s.question?.last?.contains("the original waits in the hidden folder “/x/.theke-1”") == true, "\(s.question ?? [])")
+        s.picture("waiting original")
     }
 }

@@ -23,6 +23,11 @@ import FileWorker
     private var whenIdle: (() -> Void)?
     /// While something is being done the Mac doesn't go to sleep by itself, and macOS doesn't slow the program down.
     private var activity: NSObjectProtocol?
+    var keepsAwake: Bool { activity != nil }
+    private func keepAwake(_ on: Bool) {
+        if on, activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Changing files") }
+        if !on { activity.map(ProcessInfo.processInfo.endActivity); activity = nil }
+    }
 
     init(_ app: App) {
         self.app = app
@@ -49,10 +54,11 @@ import FileWorker
     func tell(_ all: [Worker.Interrupted]) {
         guard let window = app.frontWindow else { return }
         for one in all where !one.damaged.isEmpty {
-            let what = one.damaged.count == 1 ? "“\(one.damaged[0])” was not whole. The copy is in the Trash; the original is where it was." : "\(one.damaged.count) copies were not whole. They are in the Trash; the originals are where they were."
-            window.tell("“\(one.title)” was interrupted", what)
+            let isOne = one.damaged.count == 1, what = isOne ? "“\(one.damaged[0])” was not whole. The copy is" : "\(one.damaged.count) copies were not whole. They are"
+            window.tell("Interrupted: \(one.title)", what + (one.areInTrash ? " in the Trash; " : " deleted again; ") + (isOne ? "the original is where it was." : "the originals are where they were."))
         }
-        if let last = all.last(where: \.damaged.isEmpty) { window.say("“\(last.title)” was interrupted. What was done is whole and can be undone") }
+        for one in all { if let path = one.waiting { window.tell("Interrupted: \(one.title)", "The other disk is not connected. Until it is, the original waits in the hidden folder “\(Paths.parent(path) ?? path)”.") } }
+        if let last = all.last(where: { $0.damaged.isEmpty && $0.waiting == nil }) { window.say("Interrupted: \(last.title). " + (last.isNothing ? "Nothing was done" : "What was done is whole and can be undone")) }
     }
 
     func start(_ change: Change, in window: BrowserController, done: @escaping (Outcome) -> Void) {
@@ -74,7 +80,7 @@ import FileWorker
     private func run(_ title: String, _ window: BrowserController, _ work: @escaping (Job) -> Outcome?, done: @escaping (Outcome?) -> Void) {
         let job = Job(title, window)
         jobs.append(job)
-        if activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Changing files") }
+        keepAwake(true)
         Work.begin()
         // The program stays until this is done.
         let app = app
@@ -88,8 +94,7 @@ import FileWorker
                     self.jobs.removeAll { $0 === job }
                     done(outcome)
                     if self.jobs.isEmpty {
-                        self.activity.map(ProcessInfo.processInfo.endActivity)
-                        self.activity = nil
+                        self.keepAwake(false)
                         self.whenIdle?()
                         self.whenIdle = nil
                     }
@@ -109,9 +114,11 @@ import FileWorker
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard let window = job.window, !window.isClosed, !job.stop.isUp else { return _ = gate.signal() }
-                // While a question waits nothing is under way.
+                // While a question waits nothing is under way, so the Mac may sleep.
+                let changes = window.changes
                 Work.end()
-                window.ask(conflict) { Work.begin(); answer = ($0, $1); gate.signal() }
+                changes.keepAwake(false)
+                window.ask(conflict) { Work.begin(); changes.keepAwake(true); answer = ($0, $1); gate.signal() }
             }
         }
         gate.wait()

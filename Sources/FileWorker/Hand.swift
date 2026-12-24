@@ -160,7 +160,13 @@ final class Hand: @unchecked Sendable {
     /// Told before an empty item is made that holds a name: its path, and that of the item that shall have the name.
     var onHolding: ((String, String) throws -> Void)?
 
+    /// The way down to the item that ended the last work on a whole folder.
+    var culprit: [String] = []
+
     init(mayTouch: @escaping @Sendable (String) -> Bool) { self.mayTouch = mayTouch }
+
+    /// Goes around the work on each item in a folder, so that the one that fails can be named.
+    func naming(_ name: String, _ work: () throws -> Void) throws { do { try work() } catch { culprit.insert(name, at: 0); throw error } }
 
     func check(_ folder: Folder, _ name: String, _ what: String) throws {
         guard Names.isPossible(name) else { throw Trouble.badName }
@@ -277,17 +283,19 @@ final class Hand: @unchecked Sendable {
     /// It never goes on to another disk that is mounted inside.
     /// `each` is called after every item and can end it there.
     func remove(_ name: String, in folder: Folder, force: Bool = false, each: () throws -> Void = {}) throws {
-        guard let facts = try folder.facts(name) else { throw Trouble.notThere }
-        if facts.isLocked { if force { try? setFlags(name, in: folder, facts.flags & ~Facts.locks) } else { throw Trouble.locked } }
-        if facts.kind == .folder {
-            guard facts.device == folder.facts?.device else { throw Trouble.forbidden }
-            if force, facts.mode & 0o700 != 0o700 { try check(folder, name, "mode"); fchmodat(folder.descriptor, name, 0o700, AT_SYMLINK_NOFOLLOW) }
-            let inside = try Folder(name, in: folder)
-            // Some go by themselves, as the "._" files of other systems.
-            for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force, each: each) }
+        try naming(name) {
+            guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+            if facts.isLocked { if force { try? setFlags(name, in: folder, facts.flags & ~Facts.locks) } else { throw Trouble.locked } }
+            if facts.kind == .folder {
+                guard facts.device == folder.facts?.device else { throw Trouble.forbidden }
+                if force, facts.mode & 0o700 != 0o700 { try check(folder, name, "mode"); fchmodat(folder.descriptor, name, 0o700, AT_SYMLINK_NOFOLLOW) }
+                let inside = try Folder(name, in: folder)
+                // Some go by themselves, as the "._" files of other systems.
+                for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force, each: each) }
+            }
+            try check(folder, name, "remove")
+            try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
+            try each()
         }
-        try check(folder, name, "remove")
-        try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
-        try each()
     }
 }

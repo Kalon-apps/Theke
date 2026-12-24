@@ -51,7 +51,7 @@ import BrowserCore
         "f1": (122, "\u{f704}"), "f2": (120, "\u{f705}"), "f5": (96, "\u{f708}"), "f8": (100, "\u{f70b}"), "f9": (101, "\u{f70c}"),
     ]
 
-    static func event(_ chord: KeyChord, in window: NSWindow) -> NSEvent? {
+    static func event(_ chord: KeyChord, in window: NSWindow, isHeld: Bool = false) -> NSEvent? {
         var flags: NSEvent.ModifierFlags = []
         if chord.modifiers.contains(.command) { flags.insert(.command) }
         if chord.modifiers.contains(.option) { flags.insert(.option) }
@@ -60,7 +60,7 @@ import BrowserCore
         // 200 is no key of any keyboard, so only the characters count.
         let (code, written) = codes[chord.key] ?? (200, chord.modifiers.contains(.shift) ? chord.key.uppercased() : chord.key)
         return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                                characters: written, charactersIgnoringModifiers: written, isARepeat: false, keyCode: code)
+                                characters: written, charactersIgnoringModifiers: written, isARepeat: isHeld, keyCode: code)
     }
 
     private static func send(_ chord: KeyChord, to controller: BrowserController) {

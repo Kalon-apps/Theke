@@ -30,14 +30,16 @@ extension Hand {
 
     /// Copies an item with everything in it to a name that is free. Nothing is left out silently: what can't be copied ends the copy.
     func copy(_ from: Folder, _ name: String, to: Folder, _ new: String, _ course: Course) throws {
-        guard let facts = try from.facts(name) else { throw Trouble.notThere }
-        course.name = name
-        try course.add(1)
-        switch facts.kind {
-        case .file: try copyFile(from, name, facts, to: to, new, course)
-        case .folder: try copyFolder(from, name, facts, to: to, new, course)
-        case .link: try copyLink(from, name, facts, to: to, new)
-        case .special: throw Trouble.special(name)
+        try naming(name) {
+            guard let facts = try from.facts(name) else { throw Trouble.notThere }
+            course.name = name
+            try course.add(1)
+            switch facts.kind {
+            case .file: try copyFile(from, name, facts, to: to, new, course)
+            case .folder: try copyFolder(from, name, facts, to: to, new, course)
+            case .link: try copyLink(from, name, facts, to: to, new)
+            case .special: throw Trouble.special(name)
+            }
         }
     }
 
@@ -134,42 +136,44 @@ extension Hand {
 
     /// Reads both and throws at the first difference. `b` is read from the disk and not from memory.
     func compare(_ a: Folder, _ name: String, _ b: Folder, _ other: String, _ course: Course) throws {
-        guard let x = try a.facts(name), let y = try b.facts(other), x.kind == y.kind else { throw Trouble.differs }
-        try course.add(1)
-        switch x.kind {
-        case .special: throw Trouble.differs
-        case .link:
-            func goal(_ f: Folder, _ n: String) -> [CChar] {
-                var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
-                return readlinkat(f.descriptor, n, &goal, Int(MAXPATHLEN)) >= 0 ? goal : []
+        try naming(name) {
+            guard let x = try a.facts(name), let y = try b.facts(other), x.kind == y.kind else { throw Trouble.differs }
+            try course.add(1)
+            switch x.kind {
+            case .special: throw Trouble.differs
+            case .link:
+                func goal(_ f: Folder, _ n: String) -> [CChar] {
+                    var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
+                    return readlinkat(f.descriptor, n, &goal, Int(MAXPATHLEN)) >= 0 ? goal : []
+                }
+                let first = goal(a, name)
+                guard !first.isEmpty, first == goal(b, other) else { throw Trouble.differs }
+            case .folder:
+                let one = try Folder(name, in: a), two = try Folder(other, in: b), names = try one.items()
+                try compareMarks(one.descriptor, two.descriptor)
+                for child in names { try compare(one, child, two, child, course) }
+                guard try two.items().count == names.count else { throw Trouble.differs }
+            case .file:
+                guard x.size == y.size else { throw Trouble.differs }
+                let one = openat(a.descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), two = openat(b.descriptor, other, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                defer { if one >= 0 { close(one) }; if two >= 0 { close(two) } }
+                guard one >= 0, two >= 0 else { throw Trouble(errno) }
+                _ = fcntl(two, F_NOCACHE, 1)
+                let size = 1 << 20
+                let p = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096), q = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096)
+                defer { p.deallocate(); q.deallocate() }
+                var place: off_t = 0
+                while place < x.size {
+                    let wanted = Int(min(Int64(size), x.size - place))
+                    try fill(one, p, wanted, place)
+                    try fill(two, q, wanted, place)
+                    guard memcmp(p, q, wanted) == 0 else { throw Trouble.differs }
+                    place += off_t(wanted)
+                    try course.add(Int64(wanted))
+                }
+                try compareMarks(one, two)
+                guard now(one) == x else { throw Trouble.changedMeanwhile }
             }
-            let first = goal(a, name)
-            guard !first.isEmpty, first == goal(b, other) else { throw Trouble.differs }
-        case .folder:
-            let one = try Folder(name, in: a), two = try Folder(other, in: b), names = try one.items()
-            try compareMarks(one.descriptor, two.descriptor)
-            for child in names { try compare(one, child, two, child, course) }
-            guard try two.items().count == names.count else { throw Trouble.differs }
-        case .file:
-            guard x.size == y.size else { throw Trouble.differs }
-            let one = openat(a.descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), two = openat(b.descriptor, other, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            defer { if one >= 0 { close(one) }; if two >= 0 { close(two) } }
-            guard one >= 0, two >= 0 else { throw Trouble(errno) }
-            _ = fcntl(two, F_NOCACHE, 1)
-            let size = 1 << 20
-            let p = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096), q = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096)
-            defer { p.deallocate(); q.deallocate() }
-            var place: off_t = 0
-            while place < x.size {
-                let wanted = Int(min(Int64(size), x.size - place))
-                try fill(one, p, wanted, place)
-                try fill(two, q, wanted, place)
-                guard memcmp(p, q, wanted) == 0 else { throw Trouble.differs }
-                place += off_t(wanted)
-                try course.add(Int64(wanted))
-            }
-            try compareMarks(one, two)
-            guard now(one) == x else { throw Trouble.changedMeanwhile }
         }
     }
     /// Those that macOS gives each file by itself don't count.
@@ -227,11 +231,13 @@ extension Hand {
 
     /// Calls for the item and for everything in it, with the path below the item.
     func walk(_ folder: Folder, _ name: String, _ path: String = "", _ visit: (String, Facts) throws -> Void) throws {
-        guard let facts = try folder.facts(name) else { throw Trouble.notThere }
-        try visit(path, facts)
-        guard facts.kind == .folder, facts.device == folder.facts?.device else { return }
-        let inside = try Folder(name, in: folder)
-        for child in try inside.items().sorted() { try walk(inside, child, path + "/" + child, visit) }
+        try naming(name) {
+            guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+            try visit(path, facts)
+            guard facts.kind == .folder, facts.device == folder.facts?.device else { return }
+            let inside = try Folder(name, in: folder)
+            for child in try inside.items().sorted() { try walk(inside, child, path + "/" + child, visit) }
+        }
     }
 
     /// A number that changes when anything in the item does: names, sizes and dates of all files. Finder's own notes don't count.

@@ -162,7 +162,7 @@ import Testing
         #expect(b.worker.perform(.trash([b.p("in/nothing")])).problems.first?.trouble == .notThere)
         #expect(b.worker.perform(.rename(b.p("in/a.txt"), to: "dir")).problems.first?.trouble == .taken)
         b.folder.pipe("in/pipe")
-        #expect(b.worker.perform(.copy([b.p("in")], to: b.p("out"))).problems == [.init(name: "in", trouble: .special("pipe"))])
+        #expect(b.worker.perform(.copy([b.p("in")], to: b.p("out"))).problems == [.init(name: "in/pipe", trouble: .special("pipe"))])
         #expect(b.tree("out") == ["": "folder"] && b.leftovers.isEmpty)
         #expect(!b.worker.canUndo, "what did not happen can't be undone")
         b.folder.file("in/dir/dir", "inner")

@@ -15,7 +15,8 @@ extension BrowserController {
     }
     /// The selected items, but not while the keys belong to the sidebar.
     private func chosen() -> [String]? {
-        guard mayChange(), !isInSidebar else { return nil }
+        guard mayChange() else { return nil }
+        if isInSidebar { say("The keys are in the sidebar" + (app.keyMap.keys(for: .switch_area).first.map { ". \($0.map(\.symbols).joined(separator: " ")) goes back to the files" } ?? "")); return nil }
         let paths = pane.chosenPaths
         if paths.isEmpty { say("Nothing is selected") }
         return paths.isEmpty ? nil : paths
@@ -24,6 +25,8 @@ extension BrowserController {
     func change(_ command: Command) {
         // First the answer, then something new.
         guard question == nil || command == .stop_change else { return }
+        // A key that is held down must not go on through all files.
+        guard !isKeyHeld else { return }
         switch command {
         case .cut_files:
             guard let paths = chosen() else { return }

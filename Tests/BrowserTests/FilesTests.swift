@@ -402,7 +402,7 @@ import Testing
         s.home.mode(".Trash", 0o300)
         defer { s.home.mode(".Trash", 0o700) }
         await s.press("u")
-        #expect(s.question?.last?.contains("The Finder can put it back") == true && s.question?.last?.hasSuffix("goes on with the one before it") == true, "\(s.question ?? []) \(s.status)")
+        #expect(s.question?.last?.contains("You can drag it out in the Finder") == true && s.question?.last?.hasSuffix("goes on with the one before it") == true, "\(s.question ?? []) \(s.status)")
         s.picture("trashclosed-\(width)")
         await s.press("escape")
         #expect(s.question == nil)
@@ -430,10 +430,10 @@ import Testing
     @Test func aCopyThatWasNotWholeIsSaid() async {
         let s = await Stage.changing(at: "Documents")
         s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", damaged: ["one.jpg"])])
-        #expect(s.question?.first == "“Copy 3 items to “Empty”” was interrupted" && s.question?.last?.contains("“one.jpg” was not whole") == true, "\(s.question ?? [])")
+        #expect(s.question?.first == "Interrupted: Copy 3 items to “Empty”" && s.question?.last?.contains("“one.jpg” was not whole") == true, "\(s.question ?? [])")
         await s.press("escape")
         s.app.changes.tell([.init(title: "Copy 3 items to “Empty”")])
-        #expect(s.question == nil && s.status.contains("was interrupted"))
+        #expect(s.question == nil && s.status.contains("Interrupted"))
     }
 
     // MARK: Crashes
@@ -443,7 +443,7 @@ import Testing
         s.app.changes.recover()
         await s.settle()
         #expect(!s.has("Library/Application Support/\(Product.name)/changes"), "Nothing is made for someone who only looks")
-        #expect(!s.status.contains("interrupted"))
+        #expect(!s.status.contains("Interrupted"))
         await s.press("G c c")
         // The last note of a change says that it is over.
         let notes = "Library/Application Support/\(Product.name)/changes/1.jsonl", lines = s.home.text(notes)?.split(separator: "\n") ?? []
@@ -451,7 +451,7 @@ import Testing
         s.home.file(notes, lines.dropLast().joined(separator: "\n") + "\n")
         s.app.changes.recover()
         await s.settle()
-        #expect(s.status.contains("interrupted"), "\(s.status)")
+        #expect(s.status.contains("Interrupted"), "\(s.status)")
         await s.press("u")
         #expect(s.rows == ["Notes", "plan.txt"])
     }

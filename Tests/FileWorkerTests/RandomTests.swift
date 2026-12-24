@@ -15,7 +15,7 @@ private struct Model: Equatable {
         if !isCopy { remove(path) }
         for (p, text) in all { items.updateValue(text, forKey: goal + p.dropFirst(path.count)) }
     }
-    mutating func bring(_ path: String, _ folder: String, isCopy: Bool, _ answer: (Bool) -> Conflict.Answer) {
+    mutating func bring(_ path: String, _ folder: String, isCopy: Bool, isMerging: Bool = false, _ answer: (Bool) -> Conflict.Answer) {
         let name = Worker.name(path), parent = String(path.dropLast(name.count + 1)), goal = folder + "/" + name
         if folder == path || folder.hasPrefix(path + "/") || (parent == folder && !isCopy) { return }
         func free(_ isSame: Bool) -> String {
@@ -25,7 +25,9 @@ private struct Model: Equatable {
         guard has(goal) else { return place(path, goal, isCopy: isCopy) }
         if parent == folder { return place(path, free(true), isCopy: true) }
         let isAbove = parent == goal || parent.hasPrefix(goal + "/")
-        switch answer(isFolder(path) && isFolder(goal) && !isAbove) {
+        let canMerge = isFolder(path) && isFolder(goal) && !isAbove
+        // Said for the folder above, it holds for all in it.
+        switch isMerging && canMerge ? .merge : answer(canMerge) {
         case .keepBoth: place(path, free(false), isCopy: isCopy)
         case .replace where isAbove: break
         case .replace:
@@ -36,7 +38,7 @@ private struct Model: Equatable {
             for (p, text) in new.items { items.updateValue(text, forKey: goal + p.dropFirst(path.count)) }
         case .merge:
             let children = items.keys.filter { $0.hasPrefix(path + "/") && !$0.dropFirst(path.count + 1).contains("/") }.map { Worker.name($0).precomposedStringWithCanonicalMapping }.sorted().map { path + "/" + $0 }
-            for child in children { bring(child, goal, isCopy: isCopy, answer) }
+            for child in children { bring(child, goal, isCopy: isCopy, isMerging: true, answer) }
             if !isCopy, below(path) == [path] { remove(path) }
         case .skip, .stop: break
         }

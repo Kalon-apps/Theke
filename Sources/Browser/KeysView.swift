@@ -60,6 +60,11 @@ import BrowserCore
     override func mouseDown(with event: NSEvent) { onClose() }
     override func rightMouseDown(with event: NSEvent) { onClose() }
 
+    /// Where not all fits, the bar at the side shows for a moment that there is more.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if page.frame.height > scroll.frame.height { scroll.flashScrollers() }
+    }
     func scrollBy(_ pages: CGFloat) {
         let clip = scroll.contentView
         let y = max(0, min(clip.bounds.minY + clip.bounds.height * pages, page.frame.height - clip.bounds.height))

@@ -134,6 +134,12 @@ public final class Worker: @unchecked Sendable {
         public var title: String
         /// Copies that were not whole. They are gone again, and what they were copied from is there.
         public var damaged: [String] = []
+        /// They are in the Trash. If not, their disk has none.
+        public var areInTrash = true
+        /// Nothing was done, so there is nothing to undo.
+        public var isNothing = false
+        /// The original of a move, which waits here, out of sight, until the other disk is there again.
+        public var waiting: String?
     }
     /// Sorts out what a crash has left. Called once at the start.
     public func recover() -> [Interrupted] {
@@ -146,33 +152,41 @@ public final class Worker: @unchecked Sendable {
                 guard (try? journal.goOn(number)) != nil else { return nil }
                 defer { journal.end() }
                 guard let title = journal.note(number)?.title else { journal.forget(number); return nil }
-                var damaged: [String] = []
+                var found = Interrupted(title: title)
                 do {
                     try sortOut(journal.lines(number))
                     try turnBack(number)
-                    damaged = try takeAwayDamaged(number)
+                    try takeAwayDamaged(number, &found)
                     guard cleanWorkFolders() else { return nil }
                     try journal.add(.end)
-                } catch { return nil }   // The disk is away. The next start tries again.
-                if journal.items(number).isEmpty { journal.forget(number) }
-                return Interrupted(title: title, damaged: damaged)
+                } catch {
+                    // The disk is away. The next start tries again.
+                    _ = cleanWorkFolders()
+                    found.waiting = waiting(number)
+                    return found.waiting == nil ? nil : found
+                }
+                if journal.items(number).isEmpty { journal.forget(number); found.isNothing = true }
+                return found
             }
         }) ?? []
     }
     /// The end was not noted, so the disks may not have got everything that was written.
-    private func takeAwayDamaged(_ number: Int) throws -> [String] {
-        var names: [String] = []
+    private func takeAwayDamaged(_ number: Int, _ found: inout Interrupted) throws {
         for (path, twin, mark, at) in journal.written(number) {
             let (a, name) = Worker.split(path), (b, other) = Worker.split(twin)
             guard let copy = try? Folder(a), let original = try? Folder(b), mark.fits(original.facts(orNil: other)), let print = try? hand.fingerprint(copy, name), let state = try? hand.isCutShort(copy, name, original, other, at: at), state.isCut else { continue }
             do { try trash(path) } catch Trouble.noTrash {
                 guard !state.isMore else { continue }
                 try delete(path, print: print)
+                found.areInTrash = false
             }
             try journal.add(.void(path))
-            names.append(name)
+            found.damaged.append(name)
         }
-        return names
+    }
+    private func waiting(_ number: Int) -> String? {
+        for (plan, _) in Worker.open(journal.lines(number)).reversed() { if let there = try? Places(plan: plan, find: find).leaving(), there.folder.facts(orNil: there.name) != nil { return there.path } }
+        return nil
     }
 
     // MARK: One change
@@ -204,15 +218,23 @@ public final class Worker: @unchecked Sendable {
         return outcome
     }
 
+    /// If a single one deep in a folder was the reason, that is named.
+    private func problem(_ name: String, _ trouble: Trouble) -> Outcome.Problem {
+        defer { hand.culprit = [] }
+        let isAboutAll = [.partDeleted, .restStays, .originalStays, .partGone, .diskGone].contains(trouble)
+        return .init(name: isAboutAll || hand.culprit.isEmpty ? name : hand.culprit.joined(separator: "/"), trouble: trouble)
+    }
+
     /// One item that fails doesn't stop the others, unless all of them would fail.
     private func each(_ paths: [String], _ outcome: inout Outcome, _ work: (String) throws -> String?) throws {
         for path in paths {
             guard course.goOn() else { throw Trouble.stopped }
+            hand.culprit = []
             do {
                 if let result = try work(path) { outcome.results.append(result) }
                 outcome.count += 1
             } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble {
-                outcome.problems.append(.init(name: Worker.name(path), trouble: trouble))
+                outcome.problems.append(problem(Worker.name(path), trouble))
                 if trouble == .full { return }
             }
         }
@@ -251,15 +273,16 @@ public final class Worker: @unchecked Sendable {
 
     // MARK: Copy and move with conflicts
 
-    /// Remembers an answer that shall hold for all that follow, for files and folders apart.
+    /// Remembers an answer that shall hold for all that follow of the same kind: files on files, folders on folders, one on the other.
     private struct Answers {
         let ask: Ask
-        var kept: [Bool: Conflict.Answer] = [:]
+        var kept: [[Bool]: Conflict.Answer] = [:]
         init(_ ask: @escaping Ask) { self.ask = ask }
         mutating func answer(_ conflict: Conflict) -> Conflict.Answer {
-            if let known = kept[conflict.canMerge], known != .replace || conflict.canReplace { return known }
+            let kinds = [conflict.sourceFacts, conflict.targetFacts].map { $0.kind == .folder }
+            if let known = kept[kinds], known != .replace || conflict.canReplace { return known }
             let (answer, forAll) = ask(conflict)
-            if forAll { kept[conflict.canMerge] = answer }
+            if forAll { kept[kinds] = answer }
             return answer
         }
     }
@@ -289,11 +312,14 @@ public final class Worker: @unchecked Sendable {
         if room > 0, fstatfs(target.descriptor, &s) == 0, Int64(s.f_bavail) * Int64(s.f_bsize) < room { throw Trouble.full }
     }
 
-    private func bring(_ path: String, _ target: Folder, isCopy: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
+    /// `isMerging`: it was said for the folder it is in that the two become one, so that holds for the folders in it too.
+    private func bring(_ path: String, _ target: Folder, isCopy: Bool, isMerging: Bool = false, _ answers: inout Answers, _ outcome: inout Outcome) throws {
         guard course.goOn() else { throw Trouble.stopped }
-        var name = Worker.name(path)
+        hand.culprit = []
+        var name = Worker.name(path), parent: Folder?
         do {
             let source = try Folder(Worker.split(path).folder)
+            parent = source
             name = source.stored(name)
             guard let facts = try source.facts(name) else { throw Trouble.notThere }
             if facts.kind == .folder, try Worker.isInside(target, facts) { throw Trouble.intoItself }
@@ -306,7 +332,7 @@ public final class Worker: @unchecked Sendable {
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
                     let conflict = Conflict(source: path, target: target.path(name), sourceFacts: facts, targetFacts: taken,
                                             canReplace: !isAbove && Worker.canSwap(target), canMerge: facts.kind == .folder && taken.kind == .folder && !isAbove)
-                    switch answers.answer(conflict) {
+                    switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return
                     case .keepBoth: goal = try Names.free(name, in: target, isFolder: facts.kind == .folder, isCopy: false)
@@ -325,19 +351,24 @@ public final class Worker: @unchecked Sendable {
             outcome.results.append(try isCopy ? carry(.copy, from, to: new, replacing: old) : move(from, to: new, replacing: old))
             outcome.count += 1
         } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble {
-            outcome.problems.append(.init(name: name, trouble: trouble))
-            if trouble == .full { throw Trouble.stopped }
+            // A folder gives no facts any more when its disk was pulled out.
+            let isGone = target.facts == nil || parent.map { $0.facts == nil } == true
+            outcome.problems.append(problem(name, isGone ? .diskGone : trouble))
+            if trouble == .full || isGone { throw Trouble.stopped }
         }
     }
 
     /// The items of one folder go into another, one by one. What was not taken stays where it was.
     private func merge(_ parent: Folder, _ name: String, into target: Folder, isCopy: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
-        let source = try Folder(name, in: parent)
-        for child in try source.items().sorted(by: { $0.precomposedStringWithCanonicalMapping < $1.precomposedStringWithCanonicalMapping }) where child != ".DS_Store" { try bring(source.path(child), target, isCopy: isCopy, &answers, &outcome) }
+        let source = try Folder(name, in: parent), before = outcome.count
+        for child in try source.items().sorted(by: { $0.precomposedStringWithCanonicalMapping < $1.precomposedStringWithCanonicalMapping }) where child != ".DS_Store" { try bring(source.path(child), target, isCopy: isCopy, isMerging: true, &answers, &outcome) }
         // An emptied folder goes to the Trash and is not removed, so that it comes back as it was.
         cleanWorkFolder(in: source)
         cleanWorkFolder(in: target)
-        if !isCopy, try source.names().allSatisfy({ $0 == ".DS_Store" }) { try trash(source.path) }
+        if !isCopy, try source.names().allSatisfy({ $0 == ".DS_Store" }) {
+            try trash(source.path)
+            if outcome.count == before { outcome.count += 1 }
+        }
         outcome.results.append(target.path)
     }
 
@@ -368,7 +399,8 @@ public final class Worker: @unchecked Sendable {
         try journal.add(.begin(plan))
         var trouble: Trouble?
         do { try work(&reached) } catch let t as Trouble { trouble = t }
-        let steps: [Step]
+        let steps: [Step], culprit = hand.culprit
+        defer { if !culprit.isEmpty { hand.culprit = culprit } }
         do { steps = try settle(plan, reached, isAfterCrash: false, late: &trouble) } catch { throw trouble ?? (error as? Trouble) ?? .other(EIO) }
         try journal.add(.done(steps))
         if let trouble { throw trouble }
@@ -449,9 +481,9 @@ public final class Worker: @unchecked Sendable {
             } else { try hand.relocate(work, new, to: target, new) }
             guard isMove, let leaving else { if isCareful { try hand.writeOut(target) }; return }
             try hand.relocate(source, name, to: leaving, name)
-            guard try hand.fingerprint(leaving, name) == before else { throw Trouble.originalStays }
-            // Also when the power fails now, the copy is on its disk.
+            // Also when the power fails now, the copy is on its disk. That can take a while, so only then a last look at the original.
             try hand.writeOut(target)
+            guard try hand.fingerprint(leaving, name) == before else { throw Trouble.originalStays }
             try journal.add(.removing)
             reached.isRemoving = true
         }
@@ -514,136 +546,174 @@ public final class Worker: @unchecked Sendable {
 
     // MARK: Finishing or taking back
 
+    /// One name in an open folder.
+    private struct Spot {
+        let folder: Folder, name: String
+        func facts() throws -> Facts? { try folder.facts(name) }
+        var path: String { folder.path(name) }
+    }
+    /// The four places of a plan, as far as they are there. Each is opened only when it is needed, since one of the two disks may be away.
+    private struct Places {
+        let plan: Plan
+        let find: (String, UInt64, String) throws -> Folder?
+        private func open(_ path: String, _ number: UInt64, _ disk: String) throws -> Spot? { try find(Worker.split(path).folder, number, disk).map { Spot(folder: $0, name: Worker.name(path)) } }
+        /// In the hidden folder beside it.
+        private func within(_ parent: Spot?, _ path: String) throws -> Spot? {
+            guard let parent else { return nil }
+            let (folder, name) = Worker.split(path)
+            do { return Spot(folder: try Folder(Worker.name(folder), in: parent.folder), name: name) } catch Trouble.notThere { return nil }
+        }
+        func source() throws -> Spot? { try open(plan.source, plan.sourceFolder, plan.sourceDisk) }
+        func target() throws -> Spot? { plan.target.isEmpty || plan.kind == .remove ? nil : try open(plan.target, plan.targetFolder, plan.targetDisk) }
+        func work() throws -> Spot? { try plan.work.flatMap { try within(target(), $0) } }
+        func leaving() throws -> Spot? { try plan.leaving.flatMap { try within(source(), $0) } }
+        /// The paths as they are now, for the notes.
+        func sourcePath() throws -> String { try source()?.path ?? plan.source }
+        func targetPath() throws -> String { try target()?.path ?? plan.target }
+    }
+
     /// Looks at the disk, brings one item into a whole state and tells what has been done in the end.
     /// Once an item is in its place it is finished; before that it is taken back.
     /// `late` tells what went wrong although the item is in order.
     private func settle(_ plan: Plan, _ reached: Reached, isAfterCrash: Bool, late: inout Trouble?) throws -> [Step] {
-        func open(_ path: String, _ number: UInt64, _ disk: String) throws -> (Folder, String)? {
-            let (folder, name) = Worker.split(path)
-            return try find(folder, number, disk).map { ($0, name) }
-        }
-        /// In the hidden folder of another.
-        func within(_ parent: (Folder, String)?, _ path: String?) throws -> (Folder, String)? {
-            guard let parent, let path else { return nil }
-            let (folder, name) = Worker.split(path)
-            do { return (try Folder(Worker.name(folder), in: parent.0), name) } catch Trouble.notThere { return nil }
-        }
-        func facts(_ at: (Folder, String)?) throws -> Facts? { try at.flatMap { try $0.0.facts($0.1) } }
-        // Each is opened only when it is needed, since one of the two disks may be away.
-        func source() throws -> (Folder, String)? { try open(plan.source, plan.sourceFolder, plan.sourceDisk) }
-        func target() throws -> (Folder, String)? { plan.target.isEmpty || plan.kind == .remove ? nil : try open(plan.target, plan.targetFolder, plan.targetDisk) }
-        func work() throws -> (Folder, String)? { try plan.work == nil ? nil : within(target(), plan.work) }
-        func leaving() throws -> (Folder, String)? { try plan.leaving == nil ? nil : within(source(), plan.leaving) }
-        /// Out of the hidden folder: to its place, or if that is taken by now, beside it.
-        func show(_ from: (Folder, String), at place: (Folder, String)?) throws {
-            guard let place else { throw Trouble.notThere }
-            do { try hand.relocate(from.0, from.1, to: place.0, place.1) } catch Trouble.taken {
-                try hand.relocate(from.0, from.1, to: place.0, try Names.free(place.1, in: place.0, isFolder: facts(from)?.kind == .folder, isCopy: false))
-            }
-        }
-        /// Back to where it came from.
-        func goBack(_ from: (Folder, String)) throws { try show(from, at: try source()) }
-        /// The path as it is now, for the notes.
-        func path(_ at: (Folder, String)?, _ planned: String) -> String { at.map { $0.0.path($0.1) } ?? planned }
-
-        if let holding = reached.holding {
-            func place(_ path: String) throws -> (Folder, String)? {
-                let folder = Worker.split(path).folder
-                for (planned, find) in [(plan.source, source), (plan.target, target), (plan.work ?? "", work), (plan.leaving ?? "", leaving)] where Worker.split(planned).folder == folder { return try find().map { ($0.0, Worker.name(path)) } }
-                return nil
-            }
-            // The real one is still where it was, so only the empty one has the name.
-            if try facts(place(holding.from)) != nil, let held = try place(holding.path) { try hand.removeHolder(held.1, in: held.0) }
-        }
-
+        let places = Places(plan: plan, find: find)
+        if let holding = reached.holding { try letGo(holding, places) }
         switch plan.kind {
         case .trash:
-            if plan.mark.fits(try facts(source())) { return [] }
-            return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try source()) : nil, plan.mark)]
-
-        case .remove:
-            guard let leaving = try leaving(), try facts(leaving) != nil || reached.isRemoving else { return [] }
-            if reached.isRemoving {
-                var removed = 0
-                do { if try facts(leaving) != nil { try hand.remove(leaving.1, in: leaving.0, force: true) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
-                    if try facts(leaving) != nil {
-                        // What can't be deleted, or was not when it was stopped, shows itself again.
-                        try goBack(leaving)
-                        guard removed > 0 || isAfterCrash else { late = trouble; return [] }
-                        late = trouble == .stopped ? .stopped : .partDeleted
-                        return [.partGone(path(try source(), plan.source))]
-                    }
-                }
-                return [.removed(path(try source(), plan.source), twin: plan.target.isEmpty ? nil : plan.target)]
-            }
-            try goBack(leaving)
-            return []
-
-        case .move where plan.old == nil:
-            // It may have been saved anew just before it was moved.
-            let mark = reached.placing?.mark ?? plan.mark
-            guard mark.fits(try facts(target())) || reached.placing != nil else { return [] }
-            let isGone = try !mark.fits(facts(source())), isRenamed = try isGone || target()?.0.names().contains { $0.utf8.elementsEqual(Worker.name(plan.target).utf8) } == true
-            return try isRenamed ? [.moved(path(source(), plan.source), path(target(), plan.target), mark)] : []
-
+            if plan.mark.fits(try places.source()?.facts()) { return [] }
+            return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
+        case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
+        case .move where plan.old == nil: return try settleRenaming(places, reached)
         case .move, .copy, .cross:
+            do { _ = try places.target() } catch {
+                // The other disk was pulled out. What is on it is looked at when it is there again, but the original must not wait for that,
+                // unless a part of it may be gone already.
+                if plan.kind == .cross, !(reached.isRemoving && isAfterCrash) { try comeBack(places) }
+                throw error
+            }
+            guard let placing = reached.placing, try isPlaced(placing, places) else { try takeBack(places, reached.placing); return [] }
             var steps: [Step] = []
-            var isPlaced = false
-            if let placing = reached.placing {
-                if placing.mark.fits(try facts(target())) { isPlaced = true }
-                // Someone has put something else there since. The old one is still ours to keep.
-                else if let old = plan.old, old.fits(try facts(work())) { isPlaced = true }
-                // Some disks give an item another number when it is renamed.
-                else if plan.kind != .move, let target = try target(), try target.0.facts(target.1) != nil, try facts(work()) == nil { isPlaced = try hand.fingerprint(target.0, target.1) == placing.print }
-            }
-            guard isPlaced, let placing = reached.placing else {
-                // Not in its place, or no longer: back with it.
-                if let work = try work(), let there = try facts(work) {
-                    let isOurs = reached.placing.map { $0.mark.fits(there) } ?? true
-                    if !isOurs { try show(work, at: try target()) } else if plan.kind == .move { try goBack(work) } else { try hand.remove(work.1, in: work.0, force: true) }
+            if plan.old != nil {
+                do { steps = try putAwayOld(places, placing, reached) } catch let trouble as Trouble {
+                    // No Trash for the old one: everything back as it was.
+                    guard try exchangeBack(places, placing) else { throw trouble }
+                    if !isAfterCrash { late = trouble }
+                    return []
                 }
-                // The original is never removed when the copy can't be seen.
-                if plan.kind == .cross, let leaving = try leaving(), try facts(leaving) != nil { try goBack(leaving) }
-                return []
             }
-            guard let target = try target() else { throw Trouble.notThere }
-            let from = path(try source(), plan.source), goal = path(target, plan.target)
-            if let old = plan.old, let work = try work() {
-                if let there = try facts(work) {
-                    do {
-                        // Newer than what the user was asked about: it must not go, unless the original is on its way already.
-                        if !old.fits(there), try placing.mark.fits(facts(target)), try facts(leaving()) == nil, !reached.isRemoving { throw Trouble.changedMeanwhile }
-                        steps.append(.trashed(goal, to: try putInTrash(work.0, work.1), Mark(there)))
-                    } catch let trouble as Trouble {
-                        // No Trash for the old one: everything back as it was.
-                        guard try facts(work) != nil else { throw trouble }
-                        try hand.swap(work.0, work.1, with: target.0, target.1)
-                        if plan.kind == .move { try goBack(work) }
-                        // The copy could be seen for a moment. If someone has written into it, it stays, beside the other.
-                        else if try hand.fingerprint(work.0, work.1) == placing.print { try hand.remove(work.1, in: work.0, force: true) } else { try show(work, at: target) }
-                        if let leaving = try leaving(), try facts(leaving) != nil { try goBack(leaving) }
-                        if !isAfterCrash { late = trouble }
-                        return []
-                    }
-                } else { steps.append(.trashed(goal, to: locate(old, near: target), old)) }
-            }
+            let from = try places.sourcePath(), goal = try places.targetPath()
             if plan.kind == .move { return steps + [.moved(from, goal, placing.mark)] }
             steps.append(.made(goal, print: placing.print, twin: from))
-            guard plan.kind == .cross, let leaving = try leaving() else { return steps }
-            if reached.isRemoving {
-                var removed = 0
-                do { if try facts(leaving) != nil { try hand.remove(leaving.1, in: leaving.0, force: true) { removed += 1; try? course.add(1) } } } catch {
-                    try goBack(leaving)
-                    late = .restStays
-                    return steps + (removed > 0 || isAfterCrash ? [.partGone(from)] : [])
-                }
-                return steps + [.removed(from, twin: goal)]
-            }
-            // The original stays, so there are two now. Nothing is lost.
-            if try facts(leaving) != nil { try goBack(leaving) }
-            return steps
+            return plan.kind == .copy ? steps : try steps + removeOriginal(places, reached, goal, placing.print, isAfterCrash, &late)
         }
     }
+
+    /// The real one is still where it was, so only the empty one has the name.
+    private func letGo(_ holding: (path: String, from: String), _ places: Places) throws {
+        func place(_ path: String) throws -> Spot? {
+            let (folder, name) = Worker.split(path), plan = places.plan
+            for (planned, find) in [(plan.source, places.source), (plan.target, places.target), (plan.work ?? "", places.work), (plan.leaving ?? "", places.leaving)] where Worker.split(planned).folder == folder {
+                return try find().map { Spot(folder: $0.folder, name: name) }
+            }
+            return nil
+        }
+        if try place(holding.from)?.facts() != nil, let held = try place(holding.path) { try hand.removeHolder(held.name, in: held.folder) }
+    }
+
+    /// Out of the hidden folder: to its place, or if that is taken by now, beside it.
+    private func show(_ hidden: Spot, at place: Spot?) throws {
+        guard let place else { throw Trouble.notThere }
+        do { try hand.relocate(hidden.folder, hidden.name, to: place.folder, place.name) } catch Trouble.taken {
+            try hand.relocate(hidden.folder, hidden.name, to: place.folder, try Names.free(place.name, in: place.folder, isFolder: hidden.facts()?.kind == .folder, isCopy: false))
+        }
+    }
+    /// The original, if it waits to be removed, back to where it came from.
+    private func comeBack(_ places: Places) throws { if let leaving = try places.leaving(), try leaving.facts() != nil { try show(leaving, at: places.source()) } }
+
+    private func settleRemoval(_ places: Places, _ reached: Reached, _ isAfterCrash: Bool, _ late: inout Trouble?) throws -> [Step] {
+        guard reached.isRemoving else { try comeBack(places); return [] }
+        guard let leaving = try places.leaving() else { return [] }
+        var removed = 0
+        do { if try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
+            if try leaving.facts() != nil {
+                // What can't be deleted, or was not when it was stopped, shows itself again.
+                try comeBack(places)
+                guard removed > 0 || isAfterCrash else { late = trouble; return [] }
+                late = trouble == .stopped ? .stopped : .partDeleted
+                return [.partGone(try places.sourcePath())]
+            }
+        }
+        return [.removed(try places.sourcePath(), twin: places.plan.target.isEmpty ? nil : places.plan.target)]
+    }
+
+    private func settleRenaming(_ places: Places, _ reached: Reached) throws -> [Step] {
+        // It may have been saved anew just before it was moved.
+        let mark = reached.placing?.mark ?? places.plan.mark, name = Worker.name(places.plan.target)
+        guard try mark.fits(places.target()?.facts()) || reached.placing != nil else { return [] }
+        let isGone = try !mark.fits(places.source()?.facts()), isRenamed = try isGone || places.target()?.folder.names().contains { $0.utf8.elementsEqual(name.utf8) } == true
+        return try isRenamed ? [.moved(places.sourcePath(), places.targetPath(), mark)] : []
+    }
+
+    private func isPlaced(_ placing: (mark: Mark, print: UInt64), _ places: Places) throws -> Bool {
+        let there = try places.target()?.facts(), plan = places.plan
+        if placing.mark.fits(there) { return true }
+        // Someone has put something else there since. The old one is still ours to keep.
+        if let old = plan.old, old.fits(try places.work()?.facts()) { return true }
+        // Some disks give an item another number when it is renamed.
+        guard plan.kind != .move, there != nil, let target = try places.target(), try places.work()?.facts() == nil else { return false }
+        return try hand.fingerprint(target.folder, target.name) == placing.print
+    }
+
+    /// Not in its place, or no longer: back with it.
+    private func takeBack(_ places: Places, _ placing: (mark: Mark, print: UInt64)?) throws {
+        if let work = try places.work(), let there = try work.facts() {
+            if let placing, !placing.mark.fits(there) { try show(work, at: places.target()) }
+            else if places.plan.kind == .move { try show(work, at: places.source()) }
+            else { try hand.remove(work.name, in: work.folder, force: true) }
+        }
+        // The original is never removed when the copy can't be seen.
+        if places.plan.kind == .cross { try comeBack(places) }
+    }
+
+    /// What was replaced goes from the hidden folder to the Trash.
+    private func putAwayOld(_ places: Places, _ placing: (mark: Mark, print: UInt64), _ reached: Reached) throws -> [Step] {
+        guard let old = places.plan.old, let work = try places.work() else { return [] }
+        let goal = try places.targetPath()
+        guard let there = try work.facts() else { return [.trashed(goal, to: locate(old, near: try places.target()), old)] }
+        // Newer than what the user was asked about: it must not go, unless the original is on its way already.
+        if !old.fits(there), try placing.mark.fits(places.target()?.facts()), try places.leaving()?.facts() == nil, !reached.isRemoving { throw Trouble.changedMeanwhile }
+        return [.trashed(goal, to: try putInTrash(work.folder, work.name), Mark(there))]
+    }
+    /// The old one gets its place again. False if it is no longer in the hidden folder.
+    private func exchangeBack(_ places: Places, _ placing: (mark: Mark, print: UInt64)) throws -> Bool {
+        guard let work = try places.work(), try work.facts() != nil, let target = try places.target() else { return false }
+        try hand.swap(work.folder, work.name, with: target.folder, target.name)
+        if places.plan.kind == .move { try show(work, at: places.source()) }
+        // The copy could be seen for a moment. If someone has written into it, it stays, beside the other.
+        else if try hand.fingerprint(work.folder, work.name) == placing.print { try hand.remove(work.name, in: work.folder, force: true) } else { try show(work, at: target) }
+        try comeBack(places)
+        return true
+    }
+
+    /// The last part of a move to another disk.
+    /// `print`: what the copy was like when it was whole.
+    private func removeOriginal(_ places: Places, _ reached: Reached, _ goal: String, _ print: UInt64, _ isAfterCrash: Bool, _ late: inout Trouble?) throws -> [Step] {
+        // The original stays, so there are two now. Nothing is lost.
+        guard reached.isRemoving else { try comeBack(places); return [] }
+        let from = try places.sourcePath(), leaving = try places.leaving()
+        if try leaving?.facts() == nil, let source = try places.source(), let there = try source.facts(), places.plan.mark.fits(there) {
+            // It has come back already. If it is not the same as the copy any more, a part of it is gone.
+            return try there.kind != .folder || hand.fingerprint(source.folder, source.name) == print ? [] : [.partGone(from)]
+        }
+        var removed = 0
+        do { if let leaving, try leaving.facts() != nil { try hand.remove(leaving.name, in: leaving.folder, force: true) { removed += 1; try? course.add(1) } } } catch {
+            try comeBack(places)
+            late = .restStays
+            return removed > 0 || isAfterCrash ? [.partGone(from)] : []
+        }
+        return [.removed(from, twin: goal)]
+    }
+
     /// A folder of a note: at its path, or by its number wherever it is now. Nil if it is gone. If its disk is away, nothing can be said and the next start tries again.
     private func find(_ path: String, _ number: UInt64, _ disk: String) throws -> Folder? {
         // One whose disk is gone gives no facts any more.
@@ -660,13 +730,14 @@ public final class Worker: @unchecked Sendable {
     }
 
     /// Asks the disk where the item with that number is.
-    private func locate(_ mark: Mark, near: (Folder, String)?) -> String? {
-        guard let path = near?.0.path(ofItem: mark.number) else { return nil }
+    private func locate(_ mark: Mark, near: Spot?) -> String? {
+        guard let path = near?.folder.path(ofItem: mark.number) else { return nil }
         let (folder, name) = Worker.split(path)
         return mark.fits((try? Folder(folder))?.facts(orNil: name)) ? path : nil
     }
 
-    private func sortOut(_ lines: [Line]) throws {
+    /// The items that were begun and not brought to an end.
+    private static func open(_ lines: [Line]) -> [(plan: Plan, reached: Reached)] {
         var open: [(plan: Plan, reached: Reached)] = []
         for line in lines {
             switch line {
@@ -675,12 +746,15 @@ public final class Worker: @unchecked Sendable {
             case .removing: if !open.isEmpty { open[open.count - 1].reached.isRemoving = true }
             case .done: _ = open.popLast()
             case .holding(let path, let from): if !open.isEmpty { open[open.count - 1].reached.holding = (path, from) }
-            case .workFolder(let path, let disk, let number): workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk)
             default: break
             }
         }
+        return open
+    }
+    private func sortOut(_ lines: [Line]) throws {
+        for case .workFolder(let path, let disk, let number) in lines { workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk) }
         var late: Trouble?
-        for (plan, reached) in open.reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }
+        for (plan, reached) in Worker.open(lines).reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }
         guard cleanWorkFolders() else { throw Trouble.notThere }
     }
 
@@ -713,6 +787,8 @@ public final class Worker: @unchecked Sendable {
             // An open one can't be told from one whose disk is gone, unless the disk is asked.
             if let folder = try hidden.folder ?? find(hidden.parent, hidden.number, hidden.disk) {
                 if hidden.folder != nil, folder.facts == nil { return false }
+                // The Finder leaves its notes wherever it looks.
+                if let inside = try? Folder(hidden.name, in: folder), try inside.names() == [".DS_Store"] { try hand.remove(".DS_Store", in: inside) }
                 if try folder.facts(hidden.name) != nil { try hand.removeEmpty(hidden.name, in: folder) }
             }
         } catch { return false }
@@ -745,7 +821,12 @@ public final class Worker: @unchecked Sendable {
         tell(Progress(title: found.note.title, name: "", part: nil, done: 0, total: 0))
         do { try look(found.items.map(\.steps), goOn) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { return refused("", .changedSince) }
         let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title), goOn, tell) { outcome in
-            for (number, steps) in found.items.reversed() {
+            let sizes = found.items.map { self.size($0.steps) }
+            self.course.total = sizes.reduce(0, +)
+            var done: Int64 = 0
+            for ((number, steps), size) in zip(found.items, sizes).reversed() {
+                self.course.done = max(self.course.done, done)
+                done += size
                 self.course.name = steps.first.map { Worker.name($0.place) } ?? ""
                 try self.course.add(0)
                 try self.journal.add(.turning(number))
@@ -771,6 +852,15 @@ public final class Worker: @unchecked Sendable {
         course = Course()
         defer { course = before }
         if (try? turn(steps)) != nil { try journal.add(.back) }
+    }
+    /// What there is to do for the steps of one item: what comes back from another disk is copied and compared.
+    private func size(_ steps: [Step]) -> Int64 {
+        var size: Int64 = 1
+        for case .removed(_, let twin?) in steps {
+            let (parent, name) = Worker.split(twin)
+            if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, f in size += ((f.kind == .file ? f.size : 0) + 1) * 2 } }
+        }
+        return size
     }
     private struct Refusal: Error { let name: String, trouble: Trouble }
 

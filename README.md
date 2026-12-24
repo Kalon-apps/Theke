@@ -34,13 +34,14 @@ is switched off until you want it.
 - **Nothing is ever written over.** If a name is taken, it asks. What is replaced goes to the Trash.
 - A copy has its name only when it is whole. If another program saves a file while it is being replaced, its version
   stays and the copy is taken back. A move to another disk compares the copy with the original, byte by byte,
-  before the original goes.
+  before the original goes. If the disk is pulled out on the way, the original is still there.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
   whether the last copies are whole.
 - Only `⌥⌘⌫` deletes for good, and it asks every time.
 
-What it doesn't keep: special access lists (ACLs) and an icon you gave to a file yourself, when it goes to another disk;
-and on disks for Windows and cameras (exFAT, FAT) who may read or open a file, since those have no place for it.
+What a copy doesn't keep: special access lists (ACLs), and on another disk also an icon you gave to a file yourself.
+Disks for Windows and cameras (exFAT, FAT) have no place for who may read or open a file, and they can't exchange two
+files in one step, so there you can keep both or skip, but not replace.
 
 ## Install
 

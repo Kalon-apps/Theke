@@ -34,6 +34,8 @@ import FileWorker
     private(set) var showsSidebar: Bool
     private(set) var showsPreview: Bool
     private(set) var isInSidebar = false
+    /// The key that is being handled comes from macOS repeating it.
+    private(set) var isKeyHeld = false
     var question: QuestionView?
     /// Questions that came while another one was open or a name was being typed.
     var waiting: [QuestionView.Content] = []
@@ -613,6 +615,8 @@ import FileWorker
 
     /// true if the key was used.
     func handle(_ event: NSEvent) -> Bool {
+        isKeyHeld = event.isARepeat
+        defer { isKeyHeld = false }
         let chords = KeyChord.possible(event)
         if let until = deafUntil, !chords.contains(where: { $0.key == "escape" || !$0.modifiers.isDisjoint(with: [.command, .control]) }) {
             if DispatchTime.now() < until { ignoreLetters(); return true }

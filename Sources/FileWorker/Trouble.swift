@@ -33,6 +33,8 @@ public enum Trouble: Error, Equatable, Sendable {
     case partGone
     /// The disk can't exchange two items in one step, or the item is inside of what it shall replace.
     case cannotReplace
+    /// A disk was pulled out.
+    case diskGone
     /// Another copy of the program is changing files.
     case busy
     case other(Int32)
@@ -73,11 +75,12 @@ public enum Trouble: Error, Equatable, Sendable {
         case .badName: return "this can't be a name"
         case .colon: return "the Finder shows “:” as “/”, so it can't be in a new name"
         case .noTrash: return "this disk has no Trash"
-        case .trashClosed: return "macOS lets only programs with Full Disk Access take things out of the Trash. The Finder can put it back"
+        case .trashClosed: return "macOS lets only programs with Full Disk Access take things out of the Trash. You can drag it out in the Finder"
         case .restStays: return "it was moved, but not all of the original could be removed"
         case .partDeleted: return "only a part of it could be deleted. The rest is still there"
         case .partGone: return "a part of the original is gone, so this is the only whole one and stays"
         case .cannotReplace: return "it can't be replaced safely"
+        case .diskGone: return "the disk is no longer there"
         case .busy: return "another copy of the program is changing files"
         case .other(let number): return String(cString: strerror(number)).lowercased()
         }
