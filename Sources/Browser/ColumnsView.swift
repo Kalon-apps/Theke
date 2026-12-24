@@ -17,7 +17,14 @@ import BrowserCore
     private weak var pane: Pane?
     private var watcher: FolderWatcher?
     private var watched: [String] = []
+    /// About as wide as each column shall be.
     var width: CGFloat { didSet { if width != oldValue { place() } } }
+    /// As wide as they are: the columns fill the window, so that no strip is left over. While one is dragged it follows the pointer.
+    var shownWidth: CGFloat {
+        let all = scroll.contentSize.width
+        guard all > 0, !content.isDragging else { return width }
+        return all / max(1, min((all / width).rounded(), (all / 120).rounded(.down)))
+    }
 
     init(_ look: Look, home: String) {
         self.look = look
@@ -32,6 +39,7 @@ import BrowserCore
         scroll.verticalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
         content.look = look
+        content.onDragged = { [weak self] in self?.place() }
         addSubview(scroll)
     }
     required init?(coder: NSCoder) { nil }
@@ -169,7 +177,7 @@ import BrowserCore
     // MARK: Places
 
     private func place() {
-        let height = scroll.contentSize.height
+        let height = scroll.contentSize.height, width = shownWidth
         for (i, column) in columns.enumerated() {
             let frame = CGRect(x: CGFloat(i) * width, y: 0, width: width - 1, height: height)
             if column.rows.scroll.frame != frame { column.rows.scroll.frame = frame }
@@ -186,15 +194,16 @@ import BrowserCore
     /// The column one is in is on the screen, and the one after it if there is room. A column always begins at the
     /// left edge, because the right half of a column says nothing.
     private func revealActive() {
+        let width = shownWidth
         guard let i = columns.firstIndex(where: { $0.path == pane?.folder }), width > 0 else { return }
         let view = scroll.contentView.bounds, last = min(columns.count - 1, i + 1)
         var first = (view.minX / width).rounded()
-        if CGFloat(last + 1) * width > first * width + view.width + 1 { first = ((CGFloat(last + 1) * width - view.width) / width).rounded(.up) }
+        if CGFloat(last + 1) * width > first * width + view.width + 1 { first = ((CGFloat(last + 1) * width - view.width) / width).advanced(by: -0.01).rounded(.up) }
         first = max(0, min(first, CGFloat(i)))
         // Room at the right for the last step, so that it can begin at the left edge, too.
         let wide = max(CGFloat(columns.count) * width, first * width + view.width)
         if content.frame.width != wide { content.setFrameSize(NSSize(width: wide, height: content.frame.height)) }
-        guard first * width != view.minX else { return }
+        guard abs(first * width - view.minX) > 0.5 else { return }
         scroll.contentView.scroll(to: NSPoint(x: first * width, y: 0))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
@@ -206,12 +215,15 @@ import BrowserCore
     var width: CGFloat = 200 { didSet { if width != oldValue { window?.invalidateCursorRects(for: self) } } }
     var count = 0
     var onResize: (Double) -> Void = { _ in }
+    var onDragged: () -> Void = {}
     private var dragged: Int?
+    var isDragging: Bool { dragged != nil }
     override var isFlipped: Bool { true }
 
     override func draw(_ dirty: NSRect) {
         guard let look, let p = Painter(look) else { return }
-        for i in 1..<max(2, count + 1) { p.fill(CGRect(x: CGFloat(i) * width - 1, y: 0, width: 1, height: bounds.height), .line) }
+        // Where the last column ends at the edge, the preview has a line of its own.
+        for i in 1..<max(2, count + 1) where CGFloat(i) * width < bounds.width - 2 { p.fill(CGRect(x: CGFloat(i) * width - 1, y: 0, width: 1, height: bounds.height), .line) }
     }
     private func line(_ i: Int) -> CGRect { CGRect(x: CGFloat(i) * width - 4, y: 0, width: 7, height: bounds.height) }
     override func resetCursorRects() { for i in 1..<max(2, count + 1) { addCursorRect(line(i), cursor: .resizeLeftRight) } }
@@ -227,5 +239,9 @@ import BrowserCore
         guard let dragged else { return }
         onResize(Double(min(800, max(120, convert(event.locationInWindow, from: nil).x / CGFloat(dragged)))))
     }
-    override func mouseUp(with event: NSEvent) { dragged = nil }
+    override func mouseUp(with event: NSEvent) {
+        guard dragged != nil else { return }
+        dragged = nil
+        onDragged()
+    }
 }
