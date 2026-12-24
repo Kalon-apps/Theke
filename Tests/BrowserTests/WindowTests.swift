@@ -21,6 +21,8 @@ import Testing
         #expect(s.folder == "/Documents/Notes" && s.cursor == "a.md")
         await s.press("l")
         #expect(s.folder == "/Documents/Notes", "a file is not a folder")
+        await s.press("g d h")
+        #expect(s.folder == "" && s.cursor == "Downloads", "also when it is not the first one")
     }
     @Test func backReturnsToTheSameItemAndPlace() async {
         let home = TestFolder()
@@ -132,6 +134,13 @@ import Testing
         s.window.closeTab(0)
         #expect(s.window.front == 1 && s.folder == "/Downloads")
     }
+    @Test func closingATabBeforeTheOneInFront() async {
+        let s = await Stage(.ordinary(), at: "Downloads")
+        await s.press("t g o t g h g T")
+        #expect(s.window.front == 1 && s.folder == "/Documents")
+        s.window.closeTab(0)
+        #expect(s.window.front == 0 && s.folder == "/Documents")
+    }
 }
 
 @Suite(.serialized) @MainActor struct SelectingTests {
@@ -240,7 +249,12 @@ import Testing
         await s.press("k l")
         #expect(shown() == ["", "/Documents", "/Documents/Notes"] && s.folder == "/Documents/Notes")
         #expect(s.window.columns.active?.model === s.pane.model)
-        await s.press("h h")
+        let above = s.window.columns.rows(of: s.home.path + "/Documents")!.model
+        #expect(above.cursor.map(above.name) == "Notes", "the way here is marked")
+        s.window.go(s.home.path + "/Downloads"); await s.settle()
+        let home = s.window.columns.rows(of: s.home.path)!.model
+        #expect(home.cursor.map(home.name) == "Downloads")
+        await s.press("g o l h h")
         #expect(shown() == ["", "/Documents"] && s.cursor == "Documents")
     }
     @Test func aClickInAnotherColumnGoesThere() async {
