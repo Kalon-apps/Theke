@@ -54,10 +54,11 @@ extension Hand {
             guard now(source) == facts else { throw Trouble.changedMeanwhile }
             return try course.add(facts.size)
         }
-        guard [ENOTSUP, EXDEV, EINVAL].contains(errno) else { throw Trouble(errno) }
+        func refused(_ number: Int32) -> Trouble { number == EEXIST && new.hasPrefix("._") && !to.can(1, VOL_CAP_INT_EXTENDED_ATTR) ? .nameOfMarks : Trouble(number) }
+        guard [ENOTSUP, EXDEV, EINVAL].contains(errno) else { throw refused(errno) }
 
         let target = openat(to.descriptor, new, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard target >= 0 else { throw Trouble(errno) }
+        guard target >= 0 else { throw refused(errno) }
         defer { close(target) }
         course.hasWritten = true
         try copyBytes(source, target, facts, hasHoles: facts.room < facts.size && facts.flags & UInt32(UF_COMPRESSED) == 0 && to.can(0, VOL_CAP_FMT_SPARSE_FILES), course)
@@ -205,8 +206,8 @@ extension Hand {
 
     /// After a power cut: is something in the copy shorter or emptier than in the original, although it has the same date, or not there at all?
     /// `at`: when it was copied, in nanoseconds; what the original got later is not missed.
-    /// `isMore`: there is also something in it that is newer, so that it must not be thrown away.
-    func isCutShort(_ copy: Folder, _ name: String, _ original: Folder, _ other: String, at: Int64) throws -> (isCut: Bool, isMore: Bool) {
+    /// `isMore`: somebody has worked in it since, so that it must not be thrown away.
+    func isCutShort(_ copy: Folder, _ name: String, _ original: Folder, _ other: String, at: Int64, _ course: Course = Course()) throws -> (isCut: Bool, isMore: Bool) {
         guard let x = try copy.facts(name), let y = try original.facts(other), x.kind == y.kind else { return (false, true) }
         switch x.kind {
         case .link, .special: return (false, false)
@@ -214,15 +215,18 @@ extension Hand {
             // FAT rounds to two seconds, exFAT to hundredths of one.
             guard abs(x.modified - y.modified) <= (x.modified % 10_000_000 == 0 ? 2_000_000_000 : 0) else { return (false, true) }
             guard x.size == y.size else { return (true, false) }
-            do { try compare(copy, name, original, other, Course()); return (false, false) } catch Trouble.differs { return (true, false) } catch Trouble.losesMarks { return (false, false) }
+            do { try compare(copy, name, original, other, course); return (false, false) } catch Trouble.differs { return (true, false) } catch Trouble.losesMarks { return (false, false) }
         case .folder:
             let a = try Folder(name, in: copy), b = try Folder(other, in: original)
-            var all = (isCut: false, isMore: false)
-            for child in try a.items() where child != ".DS_Store" { let one = try isCutShort(a, child, b, child, at: at); all = (all.isCut || one.isCut, all.isMore || one.isMore) }
-            for child in try b.items() where child != ".DS_Store" {
+            // A folder is newer when something was put into it or taken out of it. FAT rounds up to two seconds.
+            func isLater(_ f: Facts) -> Bool { f.modified > at + 2_000_000_000 }
+            var all = (isCut: false, isMore: isLater(x))
+            for child in try a.items() where child != ".DS_Store" { let one = try isCutShort(a, child, b, child, at: at, course); all = (all.isCut || one.isCut, all.isMore || one.isMore) }
+            // What is missing says nothing when either of the two was changed by somebody.
+            if !isLater(x), !isLater(y) { for child in try b.items() where child != ".DS_Store" {
                 guard try a.facts(child) == nil, let missed = try b.facts(child), Int64(missed.created.tv_sec) * 1_000_000_000 + Int64(missed.created.tv_nsec) <= at else { continue }
                 all.isCut = true
-            }
+            } }
             return all
         }
     }

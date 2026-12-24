@@ -156,7 +156,23 @@ final class Journal {
 
     // MARK: Writing
 
-    func begin(_ note: ChangeNote) throws -> Int {
+    private var reserve: String { folder + "/reserve" }
+    /// One megabyte that is kept for the notes, so that things can be thrown away also when the disk is full.
+    private func keepReserve(orUse isNeeded: Bool) {
+        var s = statfs()
+        guard statfs(folder, &s) == 0 else { return }
+        let size = 1 << 20, free = Int64(s.f_bavail) * Int64(s.f_bsize)
+        if isNeeded, free < size { unlink(reserve) }
+        guard free > size * 16, access(reserve, F_OK) != 0 else { return }
+        let file = open(reserve, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard file >= 0 else { return }
+        // Something that can't be stored as an empty space.
+        if (0..<(size / 4096)).contains(where: { _ in write(file, [UInt8](repeating: 0x5a, count: 4096), 4096) != 4096 }) { unlink(reserve) }
+        close(file)
+    }
+
+    func begin(_ note: ChangeNote, makesRoom: Bool = false) throws -> Int {
+        keepReserve(orUse: makesRoom)
         let number = (numbers.last ?? 0) + 1
         file = open(path(number), O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw Trouble(errno) }
@@ -177,7 +193,12 @@ final class Journal {
         var data = try JSONEncoder().encode(line)
         data.append(10)
         let written = data.withUnsafeBytes { write(file, $0.baseAddress!, $0.count) }
-        guard written == data.count else { throw written < 0 ? Trouble(errno) : Trouble.full }
+        guard written == data.count else {
+            let number = errno
+            // Half a line would spoil the next one.
+            if written > 0 { ftruncate(file, lseek(file, 0, SEEK_END) - off_t(written)) }
+            throw written < 0 ? Trouble(number) : Trouble.full
+        }
         if fcntl(file, F_BARRIERFSYNC) != 0, fsync(file) != 0 { throw Trouble(errno) }
     }
     func end() { if file >= 0 { close(file); file = -1 } }

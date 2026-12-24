@@ -33,6 +33,12 @@ public enum Trouble: Error, Equatable, Sendable {
     case partGone
     /// The disk can't exchange two items in one step, or the item is inside of what it shall replace.
     case cannotReplace
+    /// A disk is mounted in a folder of it.
+    case holdsDisk
+    /// What shall be replaced is locked.
+    case oldLocked
+    /// A file "._name" for a disk that keeps the marks of "name" there.
+    case nameOfMarks
     /// A disk was pulled out.
     case diskGone
     /// Another copy of the program is changing files.
@@ -80,6 +86,9 @@ public enum Trouble: Error, Equatable, Sendable {
         case .partDeleted: return "only a part of it could be deleted. The rest is still there"
         case .partGone: return "a part of the original is gone, so this is the only whole one and stays"
         case .cannotReplace: return "it can't be replaced safely"
+        case .holdsDisk: return "another disk is connected inside of it"
+        case .oldLocked: return "the one that is there is locked"
+        case .nameOfMarks: return "files whose names begin with “._” belong to macOS on this disk, so it can't hold this one"
         case .diskGone: return "the disk is no longer there"
         case .busy: return "another copy of the program is changing files"
         case .other(let number): return String(cString: strerror(number)).lowercased()

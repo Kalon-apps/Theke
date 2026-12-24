@@ -333,8 +333,11 @@ import FileWorker
         if !reader.begun.isEmpty {
             content.begun = reader.begun.symbols
             content.keys = app.keyMap.continuations(of: reader.begun).map { ($0.keys, $0.command.title) }
+        } else if let job = changes.job(of: self), let first = changes.jobs.first, job !== first {
+            content.left = "\(job.title) waits until this is done: \(first.title)"
         } else if let job = changes.job(of: self), seconds(since: job.began) > 0.4 {
-            content.left = job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
+            let next = changes.jobs.dropFirst().first { $0.window === self }
+            content.left = (next.map { "Then: \($0.title)  ·  Now: " } ?? "") + job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
             content.progress = job.progress?.part ?? -1
         } else if let said { content.left = said } else if let warning = app.warning {
             content.left = warning

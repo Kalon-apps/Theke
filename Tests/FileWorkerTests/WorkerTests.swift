@@ -146,7 +146,7 @@ import Testing
         #expect(Names.next("Tool.app", isFolder: true, isCopy: true, 1) == "Tool copy.app")
         #expect(Names.next("Mr. Smith goes", isFolder: false, isCopy: true, 1) == "Mr. Smith goes copy")
         let long = Names.next(String(repeating: "ü", count: 125) + ".jpeg", isFolder: false, isCopy: true, 12)
-        #expect(long.utf8.count <= 255 && long.hasSuffix("ü copy 12.jpeg"))
+        #expect(long.utf16.count <= 255 && long.hasSuffix("ü copy 12.jpeg"))
     }
 
     @Test func whatIsRefused() throws {

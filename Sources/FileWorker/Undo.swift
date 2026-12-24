@@ -1,0 +1,159 @@
+import Foundation
+
+/// Undo and redo: the notes of a change are turned around, the last step first.
+extension Worker {
+    func turnAround(_ role: ChangeNote.Role, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> Outcome? {
+        let found: (number: Int, note: ChangeNote, items: [(number: Int, steps: [Step])])?
+        do {
+            found = try withLock {
+                let all = role == .undo ? journal.undo : journal.redo
+                // After the first one the last is tried again: perhaps it is possible now.
+                if all.allSatisfy(passed.contains) { passed = [] }
+                guard let number = all.last(where: { !passed.contains($0) }), let note = journal.note(number) else { return nil }
+                return (number, note, journal.left(number))
+            }
+        } catch { return Outcome(problems: [.init(name: "", trouble: (error as? Trouble) ?? .busy)]) }
+        guard let found else { return nil }
+        func refused(_ name: String, _ trouble: Trouble) -> Outcome {
+            passed.insert(found.number)
+            return Outcome(title: found.note.title, problems: [.init(name: name, trouble: trouble)])
+        }
+        if found.note.isFinal == true { return refused(found.items.first?.steps.first.map { Worker.name($0.place) } ?? "", .gone) }
+        tell(Progress(title: found.note.title, name: "", part: nil, done: 0, total: 0))
+        do { try look(found.items.map(\.steps), goOn) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { return refused("", .changedSince) }
+        let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title), goOn, tell) { outcome in
+            let sizes = found.items.map { self.size($0.steps) }
+            self.course.total = sizes.reduce(0, +)
+            var done: Int64 = 0
+            for ((number, steps), size) in zip(found.items, sizes).reversed() {
+                self.course.done = max(self.course.done, done)
+                done += size
+                self.course.name = steps.first.map { Worker.name($0.place) } ?? ""
+                try self.course.add(0)
+                try self.journal.add(.turning(number))
+                do {
+                    outcome.results += try self.turn(steps)
+                    try self.journal.add(.turned)
+                    outcome.count += 1
+                } catch let trouble as Trouble {
+                    try self.turnBack(self.journal.number)
+                    if trouble == .stopped { throw trouble }
+                    outcome.problems.append(.init(name: steps.first.map { Worker.name($0.place) } ?? "", trouble: trouble))
+                }
+            }
+        }
+        if outcome.count == 0, !outcome.problems.isEmpty { passed.insert(found.number) }
+        return outcome
+    }
+    /// An item that was turned around only by half gets back to where it was. If even that fails, its steps stay noted, to be turned later.
+    func turnBack(_ number: Int) throws {
+        guard let steps = journal.half(number) else { return }
+        // It must not be stopped as well.
+        let before = course
+        course = Course()
+        defer { course = before }
+        if (try? turn(steps)) != nil { try journal.add(.back) }
+    }
+    /// What there is to do for the steps of one item: what comes back from another disk is copied and compared.
+    func size(_ steps: [Step]) -> Int64 {
+        var size: Int64 = 1
+        for case .removed(_, let twin?) in steps {
+            let (parent, name) = Worker.split(twin)
+            if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, f in size += ((f.kind == .file ? f.size : 0) + 1) * 2 } }
+        }
+        return size
+    }
+    struct Refusal: Error { let name: String, trouble: Trouble }
+
+    /// Before anything is undone: is everything still as it was left, and are the old places free?
+    private func look(_ items: [[Step]], _ goOn: () -> Bool) throws {
+        func facts(_ path: String) throws -> Facts? {
+            let (folder, name) = Worker.split(path)
+            do { return try Folder(folder).facts(name) } catch Trouble.notThere { return nil }
+        }
+        enum Expected { case print(UInt64), mark(Mark) }
+        var here: [String: Expected] = [:], left: Set<String> = []
+        /// All folders that have something of `here` or `left` in them, so that the many items without anything inside are done quickly.
+        var above: Set<String> = []
+        func ways(_ path: String) {
+            var up = (path as NSString).deletingLastPathComponent
+            while up.count > 1, above.insert(up).inserted { up = (up as NSString).deletingLastPathComponent }
+        }
+        func add(_ path: String, _ expected: Expected) { here[path] = expected; ways(path) }
+        /// What was put into a folder goes with it when the folder goes; what was taken out of it is not missed there.
+        func go(_ from: String, _ to: String?) {
+            here[from] = nil
+            if above.contains(from) {
+                for path in Array(here.keys) where path.hasPrefix(from + "/") { if let to { add(to + path.dropFirst(from.count), here[path]!) }; here[path] = nil }
+                left = left.filter { !$0.hasPrefix(from + "/") }
+            }
+            left.insert(from)
+            ways(from)
+        }
+        /// A new folder that got more things later in the same change can only be compared when those are gone again; `turn` does that.
+        func into(_ path: String) {
+            var up = (path as NSString).deletingLastPathComponent
+            while up.count > 1 { if case .print? = here[up] { here[up] = nil }; up = (up as NSString).deletingLastPathComponent }
+        }
+        for step in items.joined() {
+            guard goOn() else { throw Trouble.stopped }
+            into(step.place)
+            switch step {
+            case .made(let path, let print, _): left.remove(path); add(path, .print(print))
+            case .moved(let from, let to, let mark): go(from, to); into(to); left.remove(to); add(to, .mark(mark))
+            case .trashed(let from, let to, let mark):
+                guard let to else { throw Refusal(name: Worker.name(from), trouble: .notThere) }
+                do { _ = try facts(to) } catch Trouble.noPermission { throw Refusal(name: Worker.name(from), trouble: .trashClosed) }
+                go(from, to); add(to, .mark(mark))
+            case .removed(let path, let twin):
+                guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
+                go(path, nil)
+            case .partGone(let path): throw Refusal(name: Worker.name(path), trouble: .partGone)
+            }
+        }
+        for (path, expected) in here {
+            guard goOn() else { throw Trouble.stopped }
+            guard let now = try facts(path) else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
+            let (folder, name) = Worker.split(path), isAsLeft: Bool
+            switch expected {
+            case .print(let print): isAsLeft = try hand.fingerprint(Folder(folder), name) == print
+            case .mark(let mark): isAsLeft = mark.fits(now)
+            }
+            guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
+        }
+        for path in left where here[path] == nil {
+            guard let now = try facts(path) else { continue }
+            // Only upper and lower case were changed: the item itself answers to its old name.
+            let isItself = items.joined().contains { if case .moved(path, _, let mark) = $0 { return mark.fits(now) }; return false }
+            if !isItself { throw Refusal(name: Worker.name(path), trouble: .taken) }
+        }
+    }
+
+    /// Turns the steps of one item around, the last one first. Returns what is there again.
+    private func turn(_ steps: [Step]) throws -> [String] {
+        var results: [String] = []
+        for step in steps.reversed() {
+            switch step {
+            case .made(let path, let print, let twin):
+                let (parent, made) = Worker.split(path)
+                guard try hand.fingerprint(Folder(parent), made) == print else { throw Trouble.changedSince }
+                do { try trash(path) } catch Trouble.noTrash {
+                    // No Trash on this disk. If the original is there and the same, the copy may go.
+                    guard let twin else { throw Trouble.noTrash }
+                    let (a, name) = Worker.split(twin), (b, other) = Worker.split(path)
+                    try hand.compare(try Folder(a), name, try Folder(b), other, Course())
+                    try delete(path, twin: twin, print: print)
+                }
+            case .moved(let from, let to, _): results.append(try move(to, to: from, replacing: nil))
+            case .trashed(let from, let to, _):
+                guard let to else { throw Trouble.notThere }
+                results.append(try move(to, to: from, replacing: nil))
+            case .removed(let path, let twin):
+                guard let twin else { throw Trouble.notThere }
+                results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true))
+            case .partGone: throw Trouble.partGone
+            }
+        }
+        return results
+    }
+}

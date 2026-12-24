@@ -160,7 +160,7 @@ import Testing
         s.home.remove("Downloads/one.jpg"); s.home.remove("Downloads/two.zip")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.question?.first == "2 items could not be done" && s.question?.last == "The other one is done.", "\(s.question ?? [])")
+        #expect(s.question?.first == "Copy 3 items to “Empty”: 2 not done" && s.question?.last == "The other one is done.", "\(s.question ?? [])")
         await s.press("return")
         #expect(s.question == nil && s.rows == ["three.jpg"])
     }

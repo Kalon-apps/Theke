@@ -6,7 +6,7 @@ public enum Names {
     public static func check(_ name: String, was old: String = "") -> Trouble? {
         if !isPossible(name) { return .badName }
         if name.utf8.contains(58), !old.utf8.contains(58) { return .colon }
-        return name.utf8.count > 255 ? .tooLong : nil
+        return name.utf16.count > 255 ? .tooLong : nil
     }
 
     /// Looks at the bytes, since "/" with an accent after it is another letter.
@@ -17,8 +17,8 @@ public enum Names {
         let (stem, ending) = split(name, isFolder: isFolder)
         let added = isCopy ? (n == 1 ? " copy" : " copy \(n)") : " \(n + 1)"
         var short = stem
-        // 255 bytes is the most; whole letters are left out, never half of one.
-        while short.utf8.count + added.utf8.count + ending.utf8.count > 255, !short.isEmpty { short.removeLast() }
+        // 255 is the most, counted as macOS does; whole letters are left out, never half of one.
+        while short.utf16.count + added.utf16.count + ending.utf16.count > 255, !short.isEmpty { short.removeLast() }
         return short + added + ending
     }
     /// The ending is what follows the last dot, or the last two for ".tar.gz" and the like.

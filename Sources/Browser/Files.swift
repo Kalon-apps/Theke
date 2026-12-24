@@ -38,7 +38,13 @@ extension BrowserController {
             let paths = app.outside.pastedFiles()
             guard !paths.isEmpty else { return say("There are no files to paste") }
             let isMove = command == .move_here || changes.isCut(paths)
-            start(isMove ? .move(paths, to: pane.folder) : .copy(paths, to: pane.folder)) { [weak self] in if isMove, $0.count > 0 { self?.changes.setCut(nil) } }
+            if isMove {
+                // The key pressed twice.
+                guard changes.arriving != paths else { return }
+                changes.arriving = paths
+            }
+            let changes = changes
+            start(isMove ? .move(paths, to: pane.folder) : .copy(paths, to: pane.folder)) { if isMove { changes.arriving = nil; if $0.count > 0 { changes.setCut(nil) } } }
         case .duplicate:
             guard let paths = chosen(), let folder = Paths.parent(paths[0]) else { return }
             guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("These are in different folders") }
@@ -110,7 +116,7 @@ extension BrowserController {
         if outcome.problems.count > 1 {
             let shown = outcome.problems.prefix(8).map { (name: "", text: "“\($0.name)”: \($0.trouble.reason)") }
             let more = outcome.problems.count - shown.count
-            return ask(.init(title: "\(Wording.grouped(outcome.problems.count)) items could not be done", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]),
+            return ask(.init(title: "\(outcome.title): \(Wording.grouped(outcome.problems.count)) not done", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]),
                              answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false)
         }
         if let problem = outcome.problems.first {

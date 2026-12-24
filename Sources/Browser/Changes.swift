@@ -16,6 +16,8 @@ import FileWorker
     private unowned let app: App
     let worker: Worker
     private let queue = DispatchQueue(label: "files.change", qos: .userInitiated)
+    /// What is being pasted from a cut, until it is there.
+    var arriving: [String]?
     /// The first one is being done.
     private(set) var jobs: [Job] = []
     /// What was cut, and the state of the clipboard at that time. Pasting moves it.
@@ -40,13 +42,17 @@ import FileWorker
     /// Sorts out what a crash has left. Asks nothing of the disk if nothing was ever changed.
     func recover() {
         Work.begin()
-        let worker = worker, app = app
+        let worker = worker, app = app, job = Job("Looking whether all copies are whole", app.frontWindow)
+        jobs.append(job)
         queue.async {
             Worker.manyFiles()
-            let all = worker.recover()
+            let all = worker.recover(goOn: { !job.stop.isUp }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { app.changes.tell(job, p) } } })
             DispatchQueue.main.async {
-                Work.end()
-                app.changes.tell(all)
+                MainActor.assumeIsolated {
+                    Work.end()
+                    app.changes.end(job)
+                    app.changes.tell(all)
+                }
             }
         }
     }
@@ -58,7 +64,19 @@ import FileWorker
             window.tell("Interrupted: \(one.title)", what + (one.areInTrash ? " in the Trash; " : " deleted again; ") + (isOne ? "the original is where it was." : "the originals are where they were."))
         }
         for one in all { if let path = one.waiting { window.tell("Interrupted: \(one.title)", "The other disk is not connected. Until it is, the original waits in the hidden folder “\(Paths.parent(path) ?? path)”.") } }
-        if let last = all.last(where: { $0.damaged.isEmpty && $0.waiting == nil }) { window.say("Interrupted: \(last.title). " + (last.isNothing ? "Nothing was done" : "What was done is whole and can be undone")) }
+        for one in all {
+            for rest in one.rests {
+                let name = Paths.name(rest.path), folder = Paths.name(Paths.parent(rest.path) ?? "/")
+                window.tell("Interrupted: \(one.title)", rest.isDeleted ? "Only a part of “\(name)” could be deleted. The rest is still in “\(folder)”."
+                    : "“\(name)” was being taken away from “\(folder)”, so what is there now is not whole. The whole one is the copy" + (rest.copy.map { ": “\($0)”" } ?? " that was made, wherever it is now") + ". Keep that one.")
+            }
+            if !one.doubtful.isEmpty {
+                window.tell("Interrupted: \(one.title)", one.doubtful.map { "“\($0)”" }.joined(separator: ", ") + " may not be whole: something in it is missing or shorter than in the original. It was changed since, so nothing was done with it. Please compare the two.")
+            }
+        }
+        if let last = all.last(where: { $0.damaged.isEmpty && $0.waiting == nil && $0.rests.isEmpty && $0.doubtful.isEmpty }) {
+            window.say("Interrupted: \(last.title). " + (last.isNothing ? "Nothing was done" : last.isFinal ? "It is done now" : "What was done is whole"))
+        }
     }
 
     func start(_ change: Change, in window: BrowserController, done: @escaping (Outcome) -> Void) {
@@ -80,6 +98,7 @@ import FileWorker
     private func run(_ title: String, _ window: BrowserController, _ work: @escaping (Job) -> Outcome?, done: @escaping (Outcome?) -> Void) {
         let job = Job(title, window)
         jobs.append(job)
+        if jobs.count > 1 { window.showStatus() }
         keepAwake(true)
         Work.begin()
         // The program stays until this is done.
@@ -91,16 +110,20 @@ import FileWorker
                 MainActor.assumeIsolated {
                     _ = app
                     Work.end()
-                    self.jobs.removeAll { $0 === job }
-                    done(outcome)
-                    if self.jobs.isEmpty {
-                        self.keepAwake(false)
-                        self.whenIdle?()
-                        self.whenIdle = nil
-                    }
+                    self.end(job) { done(outcome) }
                 }
             }
         }
+    }
+    private func end(_ job: Job, _ done: () -> Void = {}) {
+        jobs.removeAll { $0 === job }
+        done()
+        jobs.first?.window?.showStatus()
+        guard jobs.isEmpty else { return }
+        job.window?.showStatus()
+        keepAwake(false)
+        whenIdle?()
+        whenIdle = nil
     }
     private func tell(_ job: Job, _ progress: FileWorker.Progress) {
         job.progress = progress

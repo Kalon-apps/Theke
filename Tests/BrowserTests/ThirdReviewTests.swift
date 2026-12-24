@@ -184,4 +184,32 @@ import TestFolders
         #expect(s.question?.last?.contains("the original waits in the hidden folder “/x/.theke-1”") == true, "\(s.question ?? [])")
         s.picture("waiting original")
     }
+    @Test func whatWaitsForALongCopySaysSo() async {
+        let s = await stage(), gate = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var isFirst = true
+        s.app.changes.worker.hand.beforeChange = { _ in if isFirst { isFirst = false; _ = gate.wait(timeout: .now() + 20) } }
+        s.window.start(.copy([s.home.path + "/Downloads/one.jpg"], to: s.home.path + "/Empty"))
+        try? await Task.sleep(for: .milliseconds(500))
+        s.window.start(.rename(s.home.path + "/Fruit/plan.txt", to: "new plan.txt"))
+        #expect(s.status.hasPrefix("Then: Rename “plan.txt” to “new plan.txt”  ·  Now: Copy “one.jpg” to “Empty”"), "\(s.status)")
+        s.picture("waiting change")
+        gate.signal(); await s.settle()
+        #expect(s.has("Fruit/new plan.txt") && s.has("Empty/one.jpg"))
+    }
+    @Test func pastingTwiceAfterACutMovesOnce() async {
+        let s = await stage()
+        await s.press("end cmd+x"); s.window.go(s.home.path + "/Empty"); await s.settle()
+        Press.send("cmd+v", to: s.window); Press.send("cmd+v", to: s.window)
+        await s.settle()
+        #expect(s.rows == ["zebra.txt"] && s.question == nil && !s.status.contains("Not done"), "\(s.status)")
+    }
+    @Test func onlyAPartIsLeftIsSaid() async {
+        let s = await stage()
+        s.app.changes.tell([.init(title: "Move “dir” to “Stick”", rests: [.init(path: "/x/in/dir", copy: "/Volumes/Stick/My project")])])
+        #expect(s.question?.last == "“dir” was being taken away from “in”, so what is there now is not whole. The whole one is the copy: “/Volumes/Stick/My project”. Keep that one.", "\(s.question ?? [])")
+        await s.press("escape")
+        s.app.changes.tell([.init(title: "Copy “one” to “Stick”", doubtful: ["one"])])
+        #expect(s.question?.last?.contains("nothing was done with it") == true)
+        s.picture("doubtful")
+    }
 }
