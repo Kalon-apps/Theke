@@ -111,3 +111,36 @@ struct Branches {
         return order.filter { isIn[Int($0)] }
     }
 }
+
+/// Which folder of the same list each item is in: one that is open there, or one that a search found as well.
+struct Kin {
+    /// The next folder above that is in the list, or -1. Empty if there is none at all.
+    private var up: [Int32] = []
+    var isEmpty: Bool { up.isEmpty }
+
+    init(_ listing: Listing) {
+        guard listing.places.count > 1 || listing.places.first != "" else { return }
+        var folders: [String: Int32] = [:]
+        for i in listing.entries.indices where listing.entries[i].flags.contains(.folder) { folders[listing.relativePath(i)] = Int32(i) }
+        guard !folders.isEmpty else { return }
+        let above = listing.places.map { place -> Int32 in
+            var path = place
+            while !path.isEmpty {
+                if let folder = folders[path] { return folder }
+                path = path.lastIndex(of: "/").map { String(path[..<$0]) } ?? ""
+            }
+            return -1
+        }
+        guard above.contains(where: { $0 >= 0 }) else { return }
+        up = listing.entries.map { above[Int($0.place)] }
+    }
+
+    /// The folders above an item, the nearest first.
+    func above(_ item: Int) -> some Sequence<Int> {
+        sequence(state: item) { (now: inout Int) -> Int? in
+            guard !up.isEmpty, up[now] >= 0 else { return nil }
+            now = Int(up[now])
+            return now
+        }
+    }
+}

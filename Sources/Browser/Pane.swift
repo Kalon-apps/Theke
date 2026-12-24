@@ -84,18 +84,8 @@ import Foundation
     func path(_ row: Int) -> String { Paths.join(folder, shown.relativePath(row)) }
     var cursorPath: String? { shown.cursor.map(path) }
     var selectedPaths: [String] { shown.selectedRows.map(path) }
-    /// The selected rows, without what is inside of another one of them.
-    var chosenPaths: [String] {
-        let rows = shown.selectedRows
-        guard rows.count > 1, shown.listing.places.count > 1 else { return rows.map(path) }
-        // What is in a chosen folder goes with it, and would be missed there if it went by itself.
-        let names = rows.map(shown.relativePath), folders = Set(zip(rows, names).filter { shown.entry($0.0).flags.contains(.folder) }.map(\.1))
-        return names.filter { name in
-            var above = Paths.parent("/" + name) ?? "/"
-            while above != "/" { if folders.contains(String(above.dropFirst())) { return false }; above = Paths.parent(above) ?? "/" }
-            return true
-        }.map { Paths.join(folder, $0) }
-    }
+    /// What every action gets. See `FolderModel.chosenRows`.
+    var chosenPaths: [String] { shown.chosenRows.map(path) }
 
     /// These go away by a change of our own.
     func willLeave(_ paths: [String]) {

@@ -131,7 +131,7 @@ extension BrowserController {
 
     /// For the selected items.
     func menuForRows() -> NSMenu {
-        let paths = pane.chosenPaths, shown = pane.shown, rows = shown.selectedRows
+        let paths = pane.chosenPaths, shown = pane.shown, rows = shown.chosenRows
         guard !paths.isEmpty else { return menuForFolder() }
         /// It belongs to the items it was opened for, also when the folder changes while it is open.
         func line(_ c: Command, _ title: String? = nil) -> NSMenuItem {

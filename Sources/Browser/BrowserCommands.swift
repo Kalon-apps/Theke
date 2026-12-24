@@ -122,7 +122,7 @@ extension BrowserController {
         case .cut_files, .paste, .move_here, .duplicate, .rename, .new_folder, .new_file, .trash, .delete_for_good, .undo, .redo, .stop_change, .pause_change: change(command)
         case .copy_files:
             let paths = pane.chosenPaths
-            guard !paths.isEmpty else { return }
+            guard !paths.isEmpty, !holdsHidden() else { return }
             changes.setCut(nil)
             app.outside.copyFiles(paths)
             say(paths.count == 1 ? "Copied “\(Paths.name(paths[0]))”" : "Copied \(Wording.grouped(paths.count)) items")

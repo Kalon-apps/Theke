@@ -41,6 +41,7 @@ enum Running {
 extension BrowserController {
     func run(_ command: OwnCommand) {
         guard pane.archive == nil else { return sayTakeOut() }
+        guard !holdsHidden() else { return }
         let folder = pane.folder, name = command.name
         do {
             let arguments = try command.arguments(files: pane.chosenPaths, folder: folder)

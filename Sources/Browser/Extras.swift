@@ -9,6 +9,7 @@ extension BrowserController {
         switch command {
         case .share:
             guard let view = active, !pane.chosenPaths.isEmpty else { return say("Nothing is selected") }
+            guard !holdsHidden() else { return }
             app.outside.share(pane.chosenPaths, at: pane.shown.cursor.map(view.rect) ?? view.visibleRect, in: view)
         case .show_info: showInfo()
         case .edit_tags: chosen().map { editTags(of: $0) }
@@ -32,7 +33,7 @@ extension BrowserController {
     /// Of the selected items, or of the folder itself if none is.
     func showInfo() {
         if isInSidebar, let row = sidebar.cursor.map({ sidebar.rows[$0] }), row.isFolder { return showInfo(ofFolder: row.place.path, row.place.title) }
-        let shown = pane.shown, rows = shown.selectedRows, paths = pane.chosenPaths
+        let shown = pane.shown, rows = shown.chosenRows, paths = pane.chosenPaths
         guard let first = rows.first else { return showInfo(ofFolder: pane.folder, pane.title) }
         let places = Set(paths.compactMap(Paths.parent)), isOne = rows.count == 1, kind = shown.kind(first)
         show(.init(paths: paths, folders: zip(rows, paths).filter { shown.entry($0.0).flags.contains(.folder) }.map(\.1), title: isOne ? shown.name(first) : Wording.count(rows.count, "item"),
@@ -55,13 +56,13 @@ extension BrowserController {
 
     /// The ending that all selected files have, if it is one that macOS knows.
     var chosenKind: (ending: String, type: UTType)? {
-        let shown = pane.shown, endings = Set(shown.selectedRows.prefix(2000).map { shown.listing.fileExtension(Int(shown.rows[$0])) })
+        let shown = pane.shown, endings = Set(shown.chosenRows.prefix(2000).map { shown.listing.fileExtension(Int(shown.rows[$0])) })
         guard endings.count == 1, let ending = endings.first, let type = UTType(filenameExtension: ending), !type.isDynamic else { return nil }
         return (ending, type)
     }
     /// Those that can open all selected files, the usual one first. Asked by the ending, so that a disk that doesn't answer can't hold up the menu.
     func fittingPrograms() -> (all: [URL], usual: URL?) {
-        let shown = pane.shown, types = Array(Set(shown.selectedRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
+        let shown = pane.shown, types = Array(Set(shown.chosenRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
         guard let first = types.first else { return ([], nil) }
         let usual = types.count == 1 ? NSWorkspace.shared.urlForApplication(toOpen: first) : nil
         var all = NSWorkspace.shared.urlsForApplications(toOpen: first)
@@ -144,7 +145,7 @@ extension BrowserWindow: @preconcurrency NSServicesMenuRequestor {
         return super.validRequestor(forSendType: send, returnType: returnType)
     }
     func writeSelection(to board: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let paths = controller?.pane.chosenPaths, !paths.isEmpty else { return false }
+        guard let controller, case let paths = controller.pane.chosenPaths, !paths.isEmpty, !controller.holdsHidden() else { return false }
         board.clearContents()
         return board.writeObjects(paths.map { NSURL(fileURLWithPath: $0, isDirectory: false) })
     }

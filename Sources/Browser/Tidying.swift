@@ -95,7 +95,7 @@ extension BrowserController {
     }
 
     private func renameMany() {
-        guard chosen() != nil else { return }
+        guard chosen(isWhole: false) != nil else { return }
         let shown = pane.shown, rows = shown.selectedRows, paths = rows.map(pane.path)
         let folders = Set(paths.compactMap(Paths.parent))
         guard folders.count == 1, let folder = folders.first else { return say("These are in different folders") }

@@ -13,13 +13,41 @@ extension BrowserController {
         if status.fits(title + ". " + how) { say(title + ". " + how) } else { tell(title, how) }
         return false
     }
-    /// The selected items, but not while the keys belong to the sidebar.
-    func chosen() -> [String]? {
+    /// The selected items, but not while the keys belong to the sidebar. A new name takes nothing anywhere, so there `isWhole` may be false.
+    func chosen(isWhole: Bool = true) -> [String]? {
         guard mayChange() else { return nil }
         if isInSidebar { say("The keys are in the sidebar" + (app.keyMap.keys(for: .switch_area).first.map { ". \($0.map(\.symbols).joined(separator: " ")) goes back to the files" } ?? "")); return nil }
         let paths = pane.chosenPaths
         if paths.isEmpty { say("Nothing is selected") }
-        return paths.isEmpty ? nil : paths
+        return paths.isEmpty || isWhole && holdsHidden() ? nil : paths
+    }
+    /// Says so if a chosen folder also holds items that the filter hides, because they would go with it unseen.
+    func holdsHidden() -> Bool {
+        guard let folder = pane.shown.chosenWithHidden else { return false }
+        say("“\(folder)” also holds items that the filter hides. Esc shows them")
+        return true
+    }
+
+    /// How many items are in these folders, if that is known soon enough; else those that were seen so far. Nothing comes of it when something else was done meanwhile.
+    private func countAll(_ folders: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool) -> Void) {
+        guard !folders.isEmpty else { return then(0, true) }
+        let acts = acts, mayLook = app.placesToLook, until = DispatchTime.now() + 1
+        Work.begin()
+        DispatchQueue.global(qos: .userInitiated).async {
+            var items = 0, isAll = true
+            for folder in folders {
+                var seen = TreeSize()
+                let all = TreeSize.of(folder, mayLook: mayLook, goOn: { .now() < until }) { seen = $0 }
+                items += (all ?? seen).items
+                if all == nil || all!.leftOut > 0 { isAll = false }
+            }
+            let (count, isWhole) = (items, isAll)
+            DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in
+                Work.end()
+                guard let self, acts == self.acts, question == nil else { return }
+                then(count, isWhole)
+            } }
+        }
     }
 
     private func trash(_ paths: [String]) {
@@ -71,12 +99,16 @@ extension BrowserController {
             if paths.contains(where: isInTrash) { change(.delete_for_good) } else { trash(paths) }
         case .delete_for_good:
             guard let paths = chosen() else { return }
-            ask(.init(title: "Delete \(what(paths)) for good?", lines: [("", "This can't be undone.")], answers: [
-                .init(title: "Cancel", key: "escape") { _ in },
-                .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
-            ]))
+            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path)) { [weak self] inside, isAll in
+                guard let self else { return }
+                let count = inside == 0 ? "" : "With what is in \(paths.count == 1 ? "it" : "the folders"), \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be gone."
+                ask(.init(title: "Delete \(what(paths)) for good?", lines: (count.isEmpty ? [] : [("", count)]) + [("", "This can't be undone.")], answers: [
+                    .init(title: "Cancel", key: "escape") { _ in },
+                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
+                ]))
+            }
         case .rename:
-            guard chosen() != nil, let first = pane.shown.selectedRows.first else { return }
+            guard chosen(isWhole: false) != nil, let first = pane.shown.selectedRows.first else { return }
             beginRenaming(pane.shown.cursor.flatMap { pane.shown.isSelected($0) ? $0 : nil } ?? first)
         case .new_folder: askName("New folder in “\(pane.title)”") { .newFolder(in: $0, name: $1) }
         case .new_file: askNewFile()
@@ -364,10 +396,11 @@ extension BrowserController {
         let rows: [Int], paths: [String]
         if view === active {
             if !pane.shown.isSelected(row) { pane.shown.setCursor(row); showSelection() }
-            rows = pane.shown.selectedRows
+            guard !holdsHidden() else { return }
+            rows = pane.shown.chosenRows
             paths = pane.chosenPaths
         } else { rows = [row]; paths = [Paths.join(columns.folder(of: view) ?? pane.folder, view.model.name(row))] }
-        guard !isInArchive(paths[0]) else { return sayTakeOut() }
+        guard !paths.isEmpty, !isInArchive(paths[0]) else { return sayTakeOut() }
         app.outside.drag(paths, view.pictures(rows), event, view)
     }
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
