@@ -132,7 +132,7 @@ import BrowserCore
         needsDisplay = true
     }
     private func want(_ row: Int, _ entry: Entry) -> Thumbnails.Want? {
-        guard entry.isReadableFile, !entry.flags.contains(.link), model.kind(row).hasPicture else { return nil }
+        guard entry.isReadableFile, !entry.flags.contains(.link), model.listing.archive == nil, model.kind(row).hasPicture else { return nil }
         return Thumbnails.Want(path: path(row), modified: entry.modified, size: entry.size, side: iconSizeForMac)
     }
     /// The picture if it is there; if it is not, it will be asked for once the view rests.

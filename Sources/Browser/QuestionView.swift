@@ -176,7 +176,7 @@ import BrowserCore
             p.text(way.title, .normal, isOn ? .on_selection : .muted, x: rect.minX + 12, middle: rect.midY)
             if isOn { p.text(way.note, .small, .muted, x: left, middle: rect.maxY + 8 + step / 2, width: width) }
         }
-        if let last = ways.last { p.text("tab", .small, .muted, x: last.maxX + 8, middle: last.midY) }
+        if let last = ways.last { p.text("tab changes", .small, .muted, x: fieldBox.maxX, middle: last.midY, fromRight: true) }
         if content.forAll {
             let mark = CGRect(x: forAll.minX + 4, y: forAll.midY - 8, width: 16, height: 16)
             p.fill(mark, isForAll ? .accent : .field, radius: 4)

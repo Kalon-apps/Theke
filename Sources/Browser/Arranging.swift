@@ -153,6 +153,7 @@ extension BrowserController {
         guard let other = pane.beside else { return say("There is no other side. \(app.keyMap.keys(for: .two_panes).first?.symbols ?? "The View menu") shows two folders") }
         guard question == nil, !isKeyHeld, let paths = chosen() else { return }
         guard other.folder != pane.folder else { return say("Both sides show the same folder") }
+        guard other.archive == nil else { return say("The other side shows an archive, and nothing can be put into it") }
         guard other.state == .ready else { return say("The other folder can't be opened") }
         start(command == .copy_to_other ? .copy(paths, to: other.folder) : .move(paths, to: other.folder))
     }

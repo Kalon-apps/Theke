@@ -13,6 +13,8 @@ import QuickLookThumbnailing
         let ending: String
         /// false for a folder about which macOS would ask the user.
         let mayLook: Bool
+        /// The archive it is in.
+        var archive: String?
     }
     private var stop: StopSign?
     private var request: QLThumbnailGenerator.Request?
@@ -36,13 +38,13 @@ import QuickLookThumbnailing
             // Someone who runs down a list wants the names, not every preview on the way.
             usleep(30_000)
             guard !stop.isUp else { return Work.endLater() }
-            let preview = PreviewLoader.read(item, settings)
+            let preview = item.archive.map { Inside.preview(item, in: $0, settings, side: side) { !stop.isUp } } ?? PreviewLoader.read(item, settings)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     Work.end()
                     guard !stop.isUp else { return }
                     let wantsPicture = settings.previewPictures && preview.text == nil && item.entry.isReadableFile || item.entry.flags.contains(.package)
-                    guard wantsPicture, settings.previewPictures else { return show(preview) }
+                    guard wantsPicture, settings.previewPictures, item.archive == nil else { return show(preview) }
                     self.picture(item, side: side, stop, preview, show)
                 }
             }
@@ -111,7 +113,7 @@ import QuickLookThumbnailing
     }
 
     /// Documents of office programs are not texts, even if one happens to look like it.
-    private nonisolated static func mayBeText(_ item: Item) -> Bool {
+    nonisolated static func mayBeText(_ item: Item) -> Bool {
         switch item.kind.family {
         case .text: return !["doc", "docx", "odt", "pages", "rtfd", "epub", "mobi"].contains(item.ending)
         case .table: return ["csv", "tsv"].contains(item.ending)

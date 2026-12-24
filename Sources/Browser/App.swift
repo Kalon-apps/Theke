@@ -353,6 +353,10 @@ import BrowserCore
         saveSoon()
     }
 
+    /// What was read of archives goes when no tab is in one any more.
+    func forgetArchives() { if !looksIntoArchives { Inside.forget() } }
+    var looksIntoArchives: Bool { windows.contains { $0.panes.contains { $0.archive != nil || $0.beside?.archive != nil } } }
+
     // MARK: Recent places
 
     var recent: [String] { settings.recentPlaces ? remembered.recent ?? [] : [] }

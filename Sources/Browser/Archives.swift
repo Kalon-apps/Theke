@@ -5,7 +5,9 @@ import FileWorker
 /// Making archives and taking files out of them: the questions before and the words after.
 extension BrowserController {
     func archive(_ command: Command) {
-        guard question == nil, !isKeyHeld, let paths = chosen() else { return }
+        guard question == nil, !isKeyHeld else { return }
+        if let archive = pane.archive { return takeOut(from: archive, all: pane.shown.selectedCount == 0, elsewhere: command == .extract_to) }
+        guard let paths = chosen() else { return }
         switch command {
         case .compress: start(.compress(paths, to: Paths.join(place(of: paths), archiveName(paths) + ".zip"), .zip))
         case .compress_as: askHow(paths)
@@ -14,6 +16,16 @@ extension BrowserController {
         default: break
         }
     }
+    /// The button above the files.
+    func takeOut(all: Bool) { if question == nil, let archive = pane.archive { takeOut(from: archive, all: all) } }
+    /// The selected items, or everything, go beside the archive or to a folder that is asked for.
+    private func takeOut(from archive: String, all: Bool, elsewhere: Bool = false) {
+        guard mayChange(), let folder = Paths.parent(archive) else { return }
+        let only = all ? nil : pane.chosenPaths.map { String($0.dropFirst(archive.count + 1)) }
+        guard elsewhere else { return extract([archive], to: folder, only: only) }
+        show(folders("Extract \(only.map(what) ?? "“\(Paths.name(archive))”") to…") { [weak self] in self?.extract([archive], to: $0, only: only) })
+    }
+
     /// The folder they are all in. What was found in several folders belongs to the one that is shown.
     private func place(of paths: [String]) -> String {
         guard let folder = Paths.parent(paths[0]), paths.allSatisfy({ Paths.parent($0) == folder }) else { return pane.folder }
@@ -42,12 +54,12 @@ extension BrowserController {
 
     /// Folders to choose from: those that are open, those at the side, and any path that is typed.
     private func folders(_ title: String, _ run: @escaping (String) -> Void) -> ChoiceView {
-        let home = app.surroundings.home, here = pane.folder
+        let home = app.surroundings.home, here = pane.archive.flatMap(Paths.parent) ?? pane.folder
         func choice(_ path: String, _ title: String, _ symbol: String = "folder", words: [String] = []) -> Choice {
             Choice(id: path, title: title, detail: title.contains("/") ? "" : Paths.short(path, home: home), words: words, sign: .symbol(symbol)) { [weak self] in self?.closeOverlays(); run(path) }
         }
         var seen: Set = [here, home + "/.Trash"]
-        let open = app.windows.flatMap(\.panes).map(\.folder).filter { seen.insert($0).inserted }.map { choice($0, Paths.name($0)) }
+        let open = app.windows.flatMap(\.panes).filter { $0.archive == nil }.map(\.folder).filter { seen.insert($0).inserted }.map { choice($0, Paths.name($0)) }
         let known = open + sidebar.rows.filter { $0.isFolder && seen.insert($0.place.path).inserted }.map { choice($0.place.path, $0.place.title, $0.place.symbol) }
         let list = ChoiceView(look, hint: title, nothing: "No folder is called that. A whole path works too, such as ~/Desktop", known)
         var asked = ""

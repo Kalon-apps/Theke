@@ -38,12 +38,22 @@ public struct Entry: Equatable, Sendable {
     public var isReadableFile: Bool { flags.isDisjoint(with: [.folder, .onlyInCloud, .special, .brokenLink, .linkToFolder]) }
 }
 
+extension Entry {
+    /// For what doesn't come from a disk.
+    public init(id: UInt64, size: Int64, modified: UInt32, created: UInt32, flags: Flags) {
+        self.init(id: id, size: size, nameStart: 0, modified: modified, created: created, flags: flags)
+    }
+}
+
 /// The items of one folder, packed: all names in one block of bytes, one small record for each item.
 public struct Listing: Equatable, Sendable {
     public internal(set) var entries: [Entry] = []
     var names: [UInt8] = []
     /// Only filled by a search: folders relative to the start, "" for the start itself.
     public internal(set) var places: [String] = [""]
+
+    /// The archive that these are in; nil for a folder on a disk.
+    public var archive: String?
 
     public init() {}
 
@@ -69,6 +79,13 @@ public struct Listing: Equatable, Sendable {
         return String(decoding: names[(dot + 1)..<all.upperBound], as: UTF8.self).lowercased()
     }
 
+    /// Found by a search in that folder below the start.
+    public mutating func append(_ entry: Entry, name: String, in place: String) {
+        if places.last != place { places.append(place) }
+        var entry = entry
+        entry.place = UInt32(places.count - 1)
+        append(entry, name: name)
+    }
     mutating func append(_ entry: Entry, name: UnsafeRawBufferPointer) {
         var e = entry
         e.nameStart = UInt32(names.count)

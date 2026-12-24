@@ -124,7 +124,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | | Keys | More with `keys = "vim"` | Name in the settings |
 | --- | --- | --- | --- |
 | Open with… |  | `O` | `open_with` |
-| Look inside a package |  | `L` | `look_inside` |
+| Look inside |  | `L` | `look_inside` |
 | Share |  | `S` | `share` |
 | Show in Finder | `cmd+alt+r` | `g f` | `show_in_finder` |
 | Terminal here | `ctrl+`` `f4` | `!` | `open_terminal` |

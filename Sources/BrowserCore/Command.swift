@@ -120,7 +120,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .switch_area: return ("Between sidebar and files", .tabs, ["tab", "shift+tab"], [])
 
         case .open_with: return ("Open with…", .files, [], ["O"])
-        case .look_inside: return ("Look inside a package", .files, [], ["L"])
+        case .look_inside: return ("Look inside", .files, [], ["L"])
         case .share: return ("Share", .files, [], ["S"])
         case .show_in_finder: return ("Show in Finder", .files, ["cmd+alt+r"], ["g f"])
         case .open_terminal: return ("Terminal here", .files, ["ctrl+`", "f4"], ["!"])

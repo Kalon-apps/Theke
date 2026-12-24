@@ -3,6 +3,8 @@ import Foundation
 
 public enum ReadError: Error, Equatable {
     case missing, notAFolder, noPermission, stopped
+    /// The archive on the way can't be looked into, and why. Without a reason its names are locked with a password.
+    case archive(String, why: String?)
     case other(Int32)
 
     init(_ number: Int32) {
