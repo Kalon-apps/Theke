@@ -89,6 +89,8 @@ public struct Outcome: Equatable, Sendable {
     public var count = 0
     /// Folders as they were asked for, by their real paths, for those that are reached by a link.
     public var places: [String: String] = [:]
+    /// Archives that need a password, or another one, by their paths. Two can have the same name.
+    public var locked: [String] = []
 }
 extension Outcome {
     /// Of a change that was stopped before it began.
@@ -177,9 +179,8 @@ public final class Worker: @unchecked Sendable {
             case .attributes(let paths, let attributes): try self.set(attributes, paths, &outcome)
             case .newFolder(let folder, let name), .newFile(let folder, let name): try self.each([Worker.join(folder, name)], &outcome) { path in
                 if let trouble = Names.check(name) { throw trouble }
-                let parent = try Folder(folder)
-                if case .newFolder = change { try self.hand.makeFolder(name, in: parent) } else { try self.hand.makeFile(name, in: parent) }
-                try self.journal.add(.done([.made(parent.path(name), print: try self.hand.fingerprint(parent, name), twin: nil)]))
+                // Noted before it is there, so that nothing stands there of which nobody knows.
+                try self.makeNew(try Folder(folder).path(name)) { work, name in if case .newFolder = change { try self.hand.makeFolder(name, in: work) } else { try self.hand.makeFile(name, in: work) } }
                 return path
             }
             }
@@ -239,6 +240,7 @@ public final class Worker: @unchecked Sendable {
                 outcome.count += 1
             } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble {
                 outcome.problems.append(problem(Worker.name(path), trouble))
+                if case .password = trouble { outcome.locked.append(path) }
                 if trouble == .full { throw Trouble.stopped }
             }
         }
@@ -538,9 +540,14 @@ public final class Worker: @unchecked Sendable {
 
     /// Whatever could end the removal halfway is found before it begins.
     private func lookBeforeRemoving(_ folder: Folder, _ name: String, _ facts: Facts) throws {
-        try hand.walk(folder, name) { _, f in
+        try hand.walk(folder, name) { path, f in
             if f.isLocked { throw Trouble.locked }
             if f.device != facts.device { throw Trouble.holdsDisk }
+            // A folder that can only be read says no as well, but its owner may take things out of it.
+            // Of a link this would tell about what it leads to.
+            guard !path.isEmpty, f.kind != .link else { return }
+            let full = folder.path(name) + path
+            if access(full, _DELETE_OK) != 0, errno == EACCES || errno == EPERM, access(Worker.split(full).folder, W_OK) == 0 { throw Trouble.noPermission }
         }
     }
 

@@ -46,13 +46,17 @@ import Testing
         try! p.run(); p.waitUntilExit()
     }
 
+    /// Protected in a folder that can only be read: macOS says no to all in there, so only the removal itself finds out. Anything else is seen before.
+    static func hideProtected(_ path: String, _ on: Bool) {
+        chmod(path, 0o755); protect(path + "/keep", on); if on { chmod(path, 0o555) }
+    }
     @Test func aDeletionThatEndsHalfwaySaysSo() {
         let b = Bench()
-        for name in (1...30).map({ "f\($0)" }) + ["keep"] { b.folder.file("in/dir/" + name, name) }
-        SecondReviewedTests.protect(b.p("in/dir/keep"), true)
-        defer { SecondReviewedTests.protect(b.p("in/dir/keep"), false) }
+        for name in (1...30).map({ "f\($0)" }) + ["shut/keep"] { b.folder.file("in/dir/" + name, name) }
+        SecondReviewedTests.hideProtected(b.p("in/dir/shut"), true)
+        defer { SecondReviewedTests.hideProtected(b.p("in/dir/shut"), false) }
         let o = b.worker.perform(.deleteForGood([b.p("in/dir")]))
-        #expect(b.folder.text("in/dir/keep") == "keep" && b.tree("in/dir").count < 32 && b.leftovers.isEmpty)
+        #expect(b.folder.text("in/dir/shut/keep") == "shut/keep" && b.tree("in/dir").count < 33 && b.leftovers.isEmpty)
         #expect(o.problems == [.init(name: "dir", trouble: .partDeleted)] && o.count == 0)
         #expect(b.worker.undo()?.problems.first?.trouble == .gone)
     }
@@ -195,13 +199,13 @@ import Testing
     @Test func undoOfAMoveThatLeftARest() {
         let b = Bench(), disk = SmallDisk(b, "APFS")
         defer { disk.takeAway() }
-        for name in (1...30).map({ "f\($0)" }) + ["keep"] { b.folder.file("in/dir/" + name, name) }
-        SecondReviewedTests.protect(b.p("in/dir/keep"), true)
-        defer { SecondReviewedTests.protect(b.p("in/dir/keep"), false) }
+        for name in (1...30).map({ "f\($0)" }) + ["shut/keep"] { b.folder.file("in/dir/" + name, name) }
+        SecondReviewedTests.hideProtected(b.p("in/dir/shut"), true)
+        defer { SecondReviewedTests.hideProtected(b.p("in/dir/shut"), false) }
         #expect(b.worker.perform(.move([b.p("in/dir")], to: disk.path)).problems == [.init(name: "dir", trouble: .restStays)])
-        #expect(b.tree("disk/dir").count == 32 && b.tree("in/dir").count < 32)
+        #expect(b.tree("disk/dir").count == 33 && b.tree("in/dir").count < 33)
         #expect(b.worker.undo()?.problems == [.init(name: "dir", trouble: .partGone)])
-        #expect(b.tree("disk/dir").count == 32 && b.leftovers.isEmpty)
+        #expect(b.tree("disk/dir").count == 33 && b.leftovers.isEmpty)
     }
 
     /// Before the only other copy is deleted, what was brought back is on its disk.

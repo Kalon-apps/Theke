@@ -129,10 +129,10 @@ import Testing
         for step in 1...200 {
             for old in ["in", "trash", "disk/trash", "disk/o", "notes"] where access(keeper.p(old), F_OK) == 0 { keeper.folder.remove(old) }
             for new in ["trash", "disk/trash", "disk/o"] { keeper.folder.folder(new) }
-            for name in (1...12).map({ "f\($0)" }) + ["keep"] { keeper.folder.file("in/dir/" + name, name) }
+            for name in (1...12).map({ "f\($0)" }) + ["shut/keep"] { keeper.folder.file("in/dir/" + name, name) }
             let whole = keeper.tree("in/dir").count
-            SecondReviewedTests.protect(keeper.p("in/dir/keep"), true)
-            defer { for path in keeper.tree("in").keys where path.hasSuffix("keep") { SecondReviewedTests.protect(keeper.p("in" + path), false) } }
+            SecondReviewedTests.hideProtected(keeper.p("in/dir/shut"), true)
+            defer { for place in ["in", "trash", "disk/trash", "disk/o"] { for path in keeper.tree(place).keys where path.hasSuffix("/shut") { SecondReviewedTests.hideProtected(keeper.p(place + path), false) } } }
             let ended = CrashTests.run([keeper.path, keeper.p("notes"), keeper.p("trash"), "\(step)", "move", "replace", keeper.p("disk/o"), keeper.p("in/dir")])
             let again = Bench.worker(keeper.p("notes"), keeper.trash, keeper.path)
             _ = again.recover()

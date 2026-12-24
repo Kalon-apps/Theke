@@ -20,7 +20,7 @@ extension BrowserController {
     func takeOut(all: Bool) { if question == nil, let archive = pane.archive { takeOut(from: archive, all: all) } }
     /// The selected items, or everything, go beside the archive or to a folder that is asked for.
     private func takeOut(from archive: String, all: Bool, elsewhere: Bool = false) {
-        guard mayChange(), let folder = Paths.parent(archive) else { return }
+        guard mayChange(), all || !holdsHidden(), let folder = Paths.parent(archive) else { return }
         let only = all ? nil : pane.chosenPaths.map { String($0.dropFirst(archive.count + 1)) }
         guard elsewhere else { return extract([archive], to: folder, only: only) }
         show(folders("Extract \(only.map(what) ?? "“\(Paths.name(archive))”") to…") { [weak self] in self?.extract([archive], to: $0, only: only) })
@@ -93,15 +93,12 @@ extension BrowserController {
         let acts = acts, began = DispatchTime.now()
         changes.start(.extract(archives, to: folder, only: only, password: password), in: self) { [weak self] outcome in
             guard let self else { return }
-            var rest = outcome, locked: [(path: String, isWrong: Bool)] = []
-            rest.problems.removeAll { problem in
-                guard case .password(let isWrong) = problem.trouble, let path = archives.first(where: { Paths.name($0) == problem.name }) else { return false }
-                locked.append((path, isWrong))
-                return true
-            }
+            var rest = outcome
+            let locked = outcome.locked
+            rest.problems.removeAll { if case .password = $0.trouble { true } else { false } }
             let isAlone = acts == self.acts
             if locked.isEmpty || rest.count > 0 || !rest.problems.isEmpty { finished(rest, "", isAlone: isAlone, since: began) } else { showStatus() }
-            for one in locked { askPassword(one.path, one.isWrong, isAsked: isAlone) { [weak self] in self?.extract([one.path], to: folder, only: only, password: $0) } }
+            for one in locked { askPassword(one, password != nil, isAsked: isAlone) { [weak self] in self?.extract([one], to: folder, only: only, password: $0) } }
         }
     }
     private func askPassword(_ path: String, _ isWrong: Bool, isAsked: Bool, _ then: @escaping (String) -> Void) {

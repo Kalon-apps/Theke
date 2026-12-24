@@ -424,9 +424,10 @@ import Testing
     @Test func aPartlyDeletedFolderIsSaid() async {
         let s = await Stage.changing(at: "Empty")
         for n in 1...30 { s.home.file("Empty/dir/f\(n)", "x") }
-        let keep = s.home.file("Empty/dir/keep", "keep")
+        let keep = s.home.file("Empty/dir/shut/keep", "keep"), shut = s.home.path + "/Empty/dir/shut"
         func protect(_ on: Bool) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/chmod"); p.arguments = on ? ["+a", "everyone deny delete", keep] : ["-N", keep]; try! p.run(); p.waitUntilExit() }
-        protect(true); defer { protect(false) }
+        // In a folder that can only be read; otherwise it is seen before anything is deleted.
+        protect(true); chmod(shut, 0o555); defer { chmod(shut, 0o755); protect(false) }
         s.pane.refresh(); await s.settle()
         await s.press("g g d D y")
         #expect(s.status == "“dir”: only a part of it could be deleted. The rest is still there", "\(s.status) \(s.question ?? [])")
