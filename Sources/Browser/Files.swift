@@ -85,7 +85,8 @@ extension BrowserController {
         if let problem = outcome.problems.first { return say("Not done. " + name + problem.trouble.reason) }
         if outcome.isStopped { return say("Stopped. \(Wording.count(outcome.count, "item")) done, the others are as they were") }
         if outcome.count == 0 { return say("Nothing was changed") }
-        say(before + outcome.title + (outcome.skipped > 0 ? ", \(Wording.grouped(outcome.skipped)) left out" : ""))
+        if outcome.skipped > 0 { return say("\(Wording.count(outcome.count, "item")) done, \(Wording.grouped(outcome.skipped)) left out") }
+        say(before.isEmpty ? Worker.doneTitle(outcome.title) : before + outcome.title)
     }
 
     // MARK: Questions
@@ -237,42 +238,57 @@ extension BrowserController {
     }
 }
 
-/// The field in which a name is changed, in its row.
-@MainActor final class NameField: NSTextField, NSTextFieldDelegate {
+/// The field in which a name is changed, in its row. The letters stay exactly where they were.
+@MainActor final class NameField: NSView, NSTextFieldDelegate {
+    let text = NSTextField()
     private var done: ((String?) -> Void)?
+    private let look: Look
     private let isFolder: Bool
 
     init(_ look: Look, _ name: String, isFolder: Bool, done: @escaping (String?) -> Void) {
-        self.done = done
-        self.isFolder = isFolder
+        (self.look, self.isFolder, self.done) = (look, isFolder, done)
         super.init(frame: .zero)
-        stringValue = name
-        isBordered = false
-        focusRingType = .none
-        usesSingleLineMode = true
-        cell?.isScrollable = true
-        font = look.lines.font(.normal)
-        textColor = look.palette[.text].nsColor
-        backgroundColor = look.palette[.field].nsColor
         wantsLayer = true
+        layer?.backgroundColor = look.color(.panel)
+        layer?.borderColor = look.color(.accent)
+        layer?.borderWidth = 1
         layer?.cornerRadius = 4
-        delegate = self
-        setAccessibilityLabel("Name")
+        text.stringValue = name
+        text.isBordered = false
+        text.drawsBackground = false
+        text.focusRingType = .none
+        text.usesSingleLineMode = true
+        text.cell?.isScrollable = true
+        text.font = look.lines.font(.normal)
+        text.textColor = look.palette[.text].nsColor
+        text.delegate = self
+        text.setAccessibilityLabel("Name")
+        addSubview(text)
     }
     required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        let height = text.intrinsicContentSize.height, base = size.height / 2 + look.lines.font(.normal).capHeight / 2
+        text.frame = CGRect(x: NameField.edge - 2, y: ((base - text.firstBaselineOffsetFromTop) * 2).rounded() / 2, width: size.width - 2 * NameField.edge + 4, height: height)
+    }
+    /// From the frame to the letters.
+    static let edge: CGFloat = 5
 
     func takeKeys() {
-        window?.makeFirstResponder(self)
-        guard let editor = currentEditor() as? NSTextView else { return }
+        window?.makeFirstResponder(text)
+        guard let editor = text.currentEditor() as? NSTextView else { return }
+        editor.insertionPointColor = look.palette[.accent].nsColor
+        editor.selectedTextAttributes = [.backgroundColor: look.palette[.accent].nsColor.withAlphaComponent(0.35)]
         // Without the ending, which is seldom meant.
-        editor.selectedRange = NSRange(location: 0, length: (Names.split(stringValue, isFolder: isFolder).stem as NSString).length)
+        editor.selectedRange = NSRange(location: 0, length: (Names.split(text.stringValue, isFolder: isFolder).stem as NSString).length)
     }
     func close() { done = nil; removeFromSuperview() }
     private func end(_ name: String?) { let d = done; done = nil; d?(name) }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(insertNewline(_:)): end(stringValue)
+        case #selector(insertNewline(_:)): end(text.stringValue)
         case #selector(cancelOperation(_:)): end(nil)
         default: return false
         }
@@ -281,6 +297,6 @@ extension BrowserController {
     /// A click somewhere else takes the new name, as everywhere on the Mac.
     func controlTextDidEndEditing(_ notification: Notification) {
         guard done != nil else { return }
-        DispatchQueue.main.async { [weak self] in guard let self, self.currentEditor() == nil else { return }; self.end(self.stringValue) }
+        DispatchQueue.main.async { [weak self] in guard let self, self.text.currentEditor() == nil else { return }; self.end(self.text.stringValue) }
     }
 }

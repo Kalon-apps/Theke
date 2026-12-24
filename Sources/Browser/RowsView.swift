@@ -303,8 +303,8 @@ import BrowserCore
     }
     /// Where a name is changed.
     func nameRect(_ row: Int) -> CGRect {
-        let r = rect(row), height = min(r.height - 2, ceil(look.settings.fontSize * 1.5))
-        return CGRect(x: layout.name.lowerBound - 2, y: (r.midY - height / 2).rounded(), width: layout.name.upperBound - layout.name.lowerBound + 4, height: height)
+        let r = rect(row), height = min(r.height - 4, 2 * ceil(look.settings.fontSize * 0.85))
+        return CGRect(x: layout.name.lowerBound - NameField.edge, y: r.midY - height / 2, width: layout.name.upperBound - layout.name.lowerBound + 2 * NameField.edge, height: height)
     }
 
     private func goal(_ info: NSDraggingInfo) -> Int? { row(at: convert(info.draggingLocation, from: nil)).flatMap { model.entry($0).opensAsFolder ? $0 : nil } }

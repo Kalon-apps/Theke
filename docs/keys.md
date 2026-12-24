@@ -128,7 +128,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New folder | `a` `cmd+shift+n` | `new_folder` |
 | New empty file | `A` `cmd+alt+n` | `new_file` |
 | Move to the Trash | `d d` `cmd+backspace` | `trash` |
-| Delete for good, after a question | `d D` `cmd+alt+backspace` | `delete_for_good` |
+| Delete for good | `d D` `cmd+alt+backspace` | `delete_for_good` |
 | Undo | `u` `cmd+z` | `undo` |
 | Do it again | `U` `cmd+shift+z` `ctrl+r` | `redo` |
 | Stop copying | `cmd+.` | `stop_change` |

@@ -12,6 +12,7 @@ import BrowserCore
     private let scroll = NSScrollView()
     private let content = ColumnsContent()
     private var columns: [Column] = []
+    var shownRows: [RowsView] { columns.map(\.rows) }
     /// Readings on the way, by folder.
     private var readings: [String: StopSign] = [:]
     private weak var pane: Pane?

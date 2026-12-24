@@ -109,7 +109,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .new_folder: return ("New folder", .changing, ["a", "cmd+shift+n"])
         case .new_file: return ("New empty file", .changing, ["A", "cmd+alt+n"])
         case .trash: return ("Move to the Trash", .changing, ["d d", "cmd+backspace"])
-        case .delete_for_good: return ("Delete for good, after a question", .changing, ["d D", "cmd+alt+backspace"])
+        case .delete_for_good: return ("Delete for good", .changing, ["d D", "cmd+alt+backspace"])
         case .undo: return ("Undo", .changing, ["u", "cmd+z"])
         case .redo: return ("Do it again", .changing, ["U", "cmd+shift+z", "ctrl+r"])
         case .stop_change: return ("Stop copying", .changing, ["cmd+."])

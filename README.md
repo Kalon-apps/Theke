@@ -15,8 +15,25 @@ window, every key and colour yours, nothing in the way.
   which line it is.
 - **Colours** of its own for light and dark, or the colours of your wallpaper through Kalon.
 
-For now it can only read. It cannot change, move or delete a file, and files can't be dragged yet; `⌘C` copies them for
-another program.
+As it comes, it can only show files, and drag or copy them to other programs.
+
+## Changing files
+
+`file_changes = true` under `[general]` in the settings lets it copy, move, rename and delete. This part is new, so it
+is switched off until you want it.
+
+- `y` or `⌘C` copies, `x` or `⌘X` cuts, `p` or `⌘V` pastes. `r` renames in the row, `a` makes a folder, `dd` moves to the
+  Trash. Files can be dragged: to another folder of the same disk they move, to another disk they are copied; `⌥` copies,
+  `⌘` moves.
+- **`u` undoes, `U` does it again,** also after the program was closed. If a file has changed since, undo leaves it alone
+  and says so.
+- **Nothing is ever written over.** If a name is taken, it asks. What is replaced goes to the Trash.
+- A copy has its name only when it is whole. A move to another disk compares the copy with the original, byte by byte,
+  before the original goes.
+- Every step is noted before it is done. After a crash or a power cut, the next start puts things in order.
+- Only `dD` deletes for good, and it asks every time.
+
+What it doesn't keep: special access lists (ACLs) of a file.
 
 ## Install
 

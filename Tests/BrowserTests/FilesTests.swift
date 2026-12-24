@@ -24,7 +24,7 @@ import Testing
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
         #expect(s.rows == ["plan.txt"] && s.selected == ["plan.txt"] && s.has("Documents/plan.txt"))
-        #expect(s.status.contains("plan.txt"), "\(s.status)")
+        #expect(s.status == "Copied “plan.txt” to “Empty”", "\(s.status)")
         await s.press("u")
         #expect(s.rows.isEmpty && s.status.hasPrefix("Undone"), "\(s.status)")
         await s.press("U")
@@ -82,14 +82,14 @@ import Testing
         let s = await Stage.changing(at: "Documents")
         await s.press("G r")
         let field = try #require(s.window.renaming?.field)
-        #expect(field.stringValue == "plan.txt" && field.currentEditor()?.selectedRange == NSRange(location: 0, length: 4))
+        #expect(field.text.stringValue == "plan.txt" && field.text.currentEditor()?.selectedRange == NSRange(location: 0, length: 4))
         #expect(s.window.list.rect(1).contains(field.frame.insetBy(dx: 0, dy: 1)))
         await s.press("idea return")
         #expect(s.rows == ["Notes", "idea.txt"] && s.selected == ["idea.txt"] && s.window.renaming == nil, "\(s.rows)")
         await s.press("r x escape")
         #expect(s.rows == ["Notes", "idea.txt"] && s.window.renaming == nil)
         await s.press("f2 Notes")
-        s.window.renaming?.field.currentEditor()?.selectAll(nil)
+        s.window.renaming?.field.text.currentEditor()?.selectAll(nil)
         await s.press("Notes return")
         #expect(s.rows == ["Notes", "idea.txt"] && s.status.contains("the name is taken"), "\(s.status)")
         await s.press("r a/b return")
@@ -217,6 +217,32 @@ import Testing
         list.mouseDragged(with: try event(.leftMouseDragged, 2, 20))
         #expect(s.outside.notes.last == "drag \(s.home.path)/Downloads/\(s.rows[2])")
         #expect(list.pictures([0, 1]).count == 2)
+    }
+
+    /// The same in columns, where the rows of the folder in front are in one of several lists.
+    @Test func inColumns() async throws {
+        let s = await Stage.changing()
+        await s.press("z c l G r")
+        #expect(s.folder == "/Documents")
+        let field = try #require(s.window.renaming?.field)
+        #expect(field.superview === s.window.active && field.text.stringValue == "plan.txt")
+        await s.press("idea return")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.selected == ["idea.txt"], "\(s.rows)")
+        await s.press("x g g l p")
+        #expect(s.folder == "/Documents/Notes" && s.rows == ["a.md", "b.txt", "idea.txt"] && !s.has("Documents/idea.txt"), "\(s.folder) \(s.rows)")
+        await s.press("d d")
+        #expect(s.rows == ["a.md", "b.txt"] && s.has(".Trash/idea.txt"))
+        await s.press("u u u")
+        #expect(s.has("Documents/plan.txt") && !s.has(".Trash/idea.txt"))
+        let first = try #require(s.window.columns.shownRows.first), row = try #require(first.model.row(named: "Empty"))
+        #expect(s.window.folder(in: first, at: row) == s.home.path + "/Empty" && s.window.folder(in: first, at: nil) == s.home.path)
+    }
+    /// Leaving the folder ends the renaming, and nothing is renamed.
+    @Test func goingAwayEndsRenaming() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G r")
+        s.window.go(s.home.path + "/Downloads"); await s.settle()
+        #expect(s.window.renaming == nil && s.has("Documents/plan.txt") && s.rows.count == 3)
     }
 
     // MARK: Crashes

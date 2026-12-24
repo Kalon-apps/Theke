@@ -181,6 +181,11 @@ public final class Worker: @unchecked Sendable {
         case .newFile(_, let name): return "New file “\(name)”"
         }
     }
+    /// The same once it is done: "Copy" becomes "Copied".
+    public static func doneTitle(_ title: String) -> String {
+        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
+        return title
+    }
     static func name(_ path: String) -> String { (path as NSString).lastPathComponent }
     static func join(_ folder: String, _ name: String) -> String { folder == "/" ? "/" + name : folder + "/" + name }
     static func split(_ path: String) -> (folder: String, name: String) { ((path as NSString).deletingLastPathComponent, name(path)) }
