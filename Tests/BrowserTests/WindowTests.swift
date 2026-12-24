@@ -85,6 +85,17 @@ import Testing
         await s.press(": escape")
         #expect(s.window.top.editing == nil && s.folder == "/Documents")
     }
+    /// The rest of the name is offered while it is typed, but not the first folder in the one that is complete.
+    @Test func returnGoesToTheFolderThatWasTyped() async {
+        for (keys, folder) in [("~ / D o c tab return", "/Documents"), ("~ / D o c u m e n t s / return", "/Documents"), ("~ / D o c return", "/Documents"), ("~ / D o c tab n return", "/Documents/Notes"), ("~ / D o c tab down return", "/Documents/Notes")] {
+            let s = await Stage(.ordinary(), vim: false)
+            s.haveBeen(in: "Documents")
+            await s.press("cmd+l cmd+a")
+            // What is offered comes a moment later.
+            for key in keys.split(separator: " ") { await s.press(String(key)); try? await Task.sleep(for: .milliseconds(40)) }
+            #expect(s.folder == folder, "\(keys): \(s.folder)")
+        }
+    }
     @Test func changesOnTheDiskKeepTheCursor() async {
         let s = await Stage(.ordinary(), at: "Downloads")
         await s.press("G")

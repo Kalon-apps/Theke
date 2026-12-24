@@ -27,6 +27,19 @@ public enum AskDisk {
         return String(cString: real)
     }
 
+    /// The path as it is written on the disk: most disks also take "documents" for "Documents". Links stay links.
+    public static func written(_ path: String) -> String {
+        Fence.check(path)
+        guard var folder = Paths.parent(path) else { return path }
+        var names = [name(of: path) ?? Paths.name(path)]
+        while let up = Paths.parent(folder) {
+            names.append(name(of: folder) ?? Paths.name(folder))
+            folder = up
+        }
+        return "/" + names.reversed().joined(separator: "/")
+    }
+    private static func name(of path: String) -> String? { (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.nameKey]))?.name }
+
     /// Whether these items are on the disk that a folder leads to. Not known is no.
     public static func areOnOneDisk(_ paths: [String], _ folder: String) -> Bool {
         func disk(_ path: String) -> dev_t? {

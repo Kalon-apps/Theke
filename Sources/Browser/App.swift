@@ -110,11 +110,11 @@ import BrowserCore
     /// Folders and files from other programs, or from a second start with a path.
     func application(_ application: NSApplication, open urls: [URL]) { urls.filter(\.isFileURL).forEach { open($0.path) } }
 
-    func open(_ path: String) {
+    func open(_ asked: String) {
         // Even asking what a path is can take long on a network disk.
         opening += 1
         DispatchQueue.global(qos: .userInitiated).async {
-            let isFile = AskDisk.what(path) == .file
+            let what = AskDisk.what(asked), isFile = what == .file, path = what == .nothing ? asked : AskDisk.written(asked)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.opening -= 1

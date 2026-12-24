@@ -468,10 +468,10 @@ import FileWorker
 
     /// Opens a path that was typed or came from another program: a folder, or a file in its folder.
     func open(typed: String) {
-        let path = Paths.expand(typed, from: pane.folder, home: app.surroundings.home)
+        let asked = Paths.expand(typed, from: pane.folder, home: app.surroundings.home)
         // Even asking what a path is can take long on a network disk.
         DispatchQueue.global(qos: .userInitiated).async {
-            let isFile = AskDisk.what(path) == .file
+            let what = AskDisk.what(asked), isFile = what == .file, path = what == .nothing ? asked : AskDisk.written(asked)
             DispatchQueue.main.async { [weak self] in
                 if isFile, let folder = Paths.parent(path) { self?.go(folder, item: Paths.name(path)) } else { self?.go(path) }
             }

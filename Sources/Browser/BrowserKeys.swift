@@ -60,7 +60,7 @@ extension BrowserController {
     }
 
     private func offerPaths(_ text: String) {
-        let folder = pane.folder, home = app.surroundings.home, isLonger = text.count > lastPath.count
+        let folder = pane.folder, home = app.surroundings.home, isLonger = text.count > lastPath.count && !text.hasSuffix("/")
         lastPath = text
         let asked = Paths.expand(text.hasSuffix("/") ? text : Paths.parent(Paths.expand(text, from: folder, home: home)) ?? "/", from: folder, home: home), mayLook = text.isEmpty || app.mayLook(into: asked)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -72,6 +72,7 @@ extension BrowserController {
                 self.suggestions.chosen = nil
                 self.suggestions.isHidden = all.isEmpty
                 self.placeSuggestions()
+                // Behind a "/" nothing of the next name is typed yet: Return goes to the folder that stands there.
                 if isLonger, let first = all.first { self.top.suggest(first) }
             }
         }
