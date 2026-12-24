@@ -13,6 +13,12 @@ public enum AskDisk {
         return s.st_mode & S_IFMT == S_IFDIR ? .folder : .file
     }
 
+    /// A folder that can be opened as one; a program or the like counts as a file.
+    public static func isFolderToPin(_ path: String) -> Bool {
+        guard what(path) == .folder else { return false }
+        return (try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
+    }
+
     /// The path without links.
     public static func realPath(_ path: String) -> String? {
         Fence.check(path)

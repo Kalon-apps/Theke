@@ -33,6 +33,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Documents | `cmd+shift+o` | `g o` | `go_documents` |
 | Downloads | `cmd+alt+l` | `g d` | `go_downloads` |
 | Applications | `cmd+shift+a` | `g a` | `go_applications` |
+| The Trash |  | `g x` | `go_trash` |
 | The whole disk | `cmd+shift+c` | `g /` | `go_root` |
 | Recent places | `cmd+ctrl+r` | `g r` | `recent_places` |
 | Type a path | `cmd+l` `cmd+shift+g` | `:` | `edit_path` |
@@ -152,6 +153,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
 | Compress | `cmd+alt+z` | `c z` | `compress` |
 | Extract here | `cmd+alt+x` | `c x` | `extract` |
+| Tags |  | `c t` | `edit_tags` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
 | Put back |  | `d p` | `put_back` |
 | Empty the Trash | `cmd+shift+backspace` | `d E` | `empty_trash` |

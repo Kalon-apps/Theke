@@ -109,14 +109,15 @@ import Foundation
         go(parent, item: Paths.name(folder), ready: ready)
     }
 
-    private func left() -> History {
+    /// The history as it is when one leaves the folder now.
+    func left() -> History {
         var h = history
         h.leave(item: model.cursor.map(model.name), scroll: scroll)
         return h
     }
 
     /// The old folder stays on the screen until the new one is read, but not longer than a moment.
-    private func travel(_ next: History, ready: FolderModel? = nil, step: Int = 0) {
+    func travel(_ next: History, ready: FolderModel? = nil, step: Int = 0) {
         reading?.raise()
         let visit = next.current
         if let ready {

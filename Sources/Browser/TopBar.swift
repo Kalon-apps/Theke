@@ -30,6 +30,11 @@ import BrowserCore
     var onLeave: (Field, String, Leaving) -> Void = { _, _, _ in }
     /// Up, down and Tab in the list of possible paths; true if it was used.
     var onPathKey: (Selector) -> Bool = { _ in false }
+    /// Files that are dragged over a folder of the path, and dropped on it.
+    var onDragOver: (String?, NSDraggingInfo) -> NSDragOperation = { _, _ in [] }
+    var onDrop: (String, NSDraggingInfo) -> Bool = { _, _ in false }
+    var onDragLeft: () -> Void = {}
+    private var goal: String? { didSet { if goal != oldValue { needsDisplay = true } } }
 
     override init(_ look: Look) {
         super.init(look)
@@ -41,6 +46,7 @@ import BrowserCore
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.delegate = self
+        registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { nil }
 
@@ -83,6 +89,8 @@ import BrowserCore
         }, isCut)
     }
 
+    private func crumbRect(_ x: CGFloat, _ width: CGFloat) -> CGRect { CGRect(x: x - 6, y: 14, width: width + 12, height: 26) }
+
     override func makeZones() -> [Zone] {
         func does(_ command: Command) -> () -> Void { { [weak self] in self?.run(command) } }
         var all = [
@@ -93,7 +101,7 @@ import BrowserCore
             all.append(Zone(rect: pathRect, name: "Type a path", action: does(.edit_path)))
             for item in crumbs.items {
                 let path = item.crumb.path
-                all.append(Zone(rect: CGRect(x: item.x - 6, y: 14, width: item.width + 12, height: 26), name: item.crumb.title, tip: path,
+                all.append(Zone(rect: crumbRect(item.x, item.width), name: item.crumb.title, tip: path,
                                 action: { [weak self] in self?.onCrumb(path) }, other: { [weak self] in self?.onCrumbTab(path) }))
             }
         }
@@ -125,6 +133,10 @@ import BrowserCore
             for (i, item) in items.enumerated() {
                 let isLast = i == items.count - 1
                 let lit = hovered.map { zones[$0].tip == item.crumb.path } ?? false
+                if goal == item.crumb.path {
+                    let box = crumbRect(item.x, item.width)
+                    p.fill(box, .accent, radius: radius * 0.8, opacity: 0.25); p.frame(box, .accent, radius: radius * 0.8, width: 2)
+                }
                 p.text(item.crumb.title, isLast ? .strong : .normal, isLast || lit ? .text : .muted, x: item.x, middle: middle, width: item.width + 1, cutMiddle: true)
                 if !isLast { p.symbol("chevron.right", .muted, at: CGPoint(x: item.x + item.width + 10, y: middle), size: 8, bold: true) }
             }
@@ -146,6 +158,27 @@ import BrowserCore
             if isOn { p.fill(rect, .accent, radius: radius) } else if isLit(rect) { p.fill(rect, .field, radius: radius) }
             p.symbol(TopBar.views[view]!.symbol, isOn ? .on_accent : .text, at: CGPoint(x: rect.midX, y: middle), size: 13)
         }
+    }
+
+    // MARK: Files over the path
+
+    private func crumb(_ info: NSDraggingInfo) -> String? {
+        let at = convert(info.draggingLocation, from: nil)
+        return editing == .path ? nil : crumbs.items.first { crumbRect($0.x, $0.width).contains(at) }?.crumb.path
+    }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        let path = crumb(info), operation = onDragOver(path, info)
+        goal = operation == [] ? nil : path
+        return operation
+    }
+    override func draggingExited(_ info: NSDraggingInfo?) {
+        goal = nil
+        onDragLeft()
+    }
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        defer { goal = nil }
+        return crumb(info).map { onDrop($0, info) } ?? false
     }
 
     // MARK: Typing

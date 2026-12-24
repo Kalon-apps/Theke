@@ -139,3 +139,20 @@ import Testing
         #expect(Wording().exactDate(UInt32(now)) == "24 Dec 2026, 12:00")
     }
 }
+
+@Suite struct PinOrderTests {
+    @Test func aPinMovesWithItsLineAndAllElseStays() {
+        var pins = Pins("# top\n/a | A\n\n# about b\n/b\n# end\n")
+        pins.put("/c", before: "/b", home: "/h")
+        #expect(pins.text == "# top\n/a | A\n\n# about b\n/c\n/b\n# end\n")
+        pins.put("/a", before: nil, home: "/h")
+        #expect(pins.text == "# top\n\n# about b\n/c\n/b\n/a | A\n# end\n")
+        let before = pins
+        pins.put("/a", before: nil, home: "/h")
+        pins.put("/b", before: "/b", home: "/h")
+        #expect(pins == before)
+        var none = Pins("# nothing yet\n\n")
+        none.put("/h/x y", before: nil, home: "/h")
+        #expect(none.text == "# nothing yet\n~/x y\n")
+    }
+}

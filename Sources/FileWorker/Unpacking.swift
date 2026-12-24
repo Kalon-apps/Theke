@@ -8,13 +8,13 @@ final class Unpacker {
     /// Each with the reason why it could not be made.
     private(set) var leftOut: [Outcome.Problem] = []
     /// The mark that macOS gives to what was downloaded. It goes on to all that comes out.
-    private let download: [Marks.Mark]
+    private let download: [Archives.Marks.Mark]
     /// The folders on the way to the last item, open.
     private var way: [(name: String, folder: Folder)] = []
     /// Folders get their dates and permissions at the end, when nothing more is put into them.
     private var folders: [[String]: ArchiveReader.Item] = [:]
     /// Marks whose item has not come yet.
-    private var early: [[String]: [Marks.Mark]] = [:]
+    private var early: [[String]: [Archives.Marks.Mark]] = [:]
     private var earlySize = 0
     /// How many bytes may still be written.
     private var room: Int64
@@ -52,7 +52,7 @@ final class Unpacker {
             while let item = try reader.next() { try take(item, reader) }
         } catch Trouble.full where isBounded { throw Trouble.endless }
         // Their items never came.
-        for (path, marks) in early where !join(marks, to: path) { try write(Marks.pack(marks), beside: path) }
+        for (path, marks) in early where !join(marks, to: path) { try write(Archives.Marks.pack(marks), beside: path) }
         for (path, item) in folders.sorted(by: { $1.key.lexicographicallyPrecedes($0.key) }) {
             guard let folder = try? enter(path) else { continue }
             // One that nobody could look into could not be moved either.
@@ -204,14 +204,14 @@ final class Unpacker {
             guard bytes.count + piece.count <= Unpacker.mostMarks else { throw Trouble.damaged }
             bytes += piece
         }
-        guard let marks = Marks.unpack(bytes)?.filter({ Hand.isForAll($0.name) }) else { return try write(bytes, beside: path) }
+        guard let marks = Archives.Marks.unpack(bytes)?.filter({ Hand.isForAll($0.name) }) else { return try write(bytes, beside: path) }
         if join(marks, to: path) { return }
         early[path] = marks
         earlySize += bytes.count
         guard earlySize <= Unpacker.mostMarks * 2 else { throw Trouble.damaged }
     }
     /// To an item that is there. False if there is none.
-    private func join(_ marks: [Marks.Mark], to path: [String]) -> Bool {
+    private func join(_ marks: [Archives.Marks.Mark], to path: [String]) -> Bool {
         guard let folder = try? enter(path.dropLast()), let facts = folder.facts(orNil: path.last!) else { return false }
         hand.mark(path.last!, in: folder, facts, marks)
         return true

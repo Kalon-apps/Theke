@@ -323,13 +323,15 @@ import BrowserCore
         outside.open(url, with: program) { _, _ in }
     }
 
+    func togglePin(_ folder: String) -> Bool { changePins { $0.toggle(folder, home: surroundings.home) } }
+
     /// false if it couldn't be written.
-    func togglePin(_ folder: String) -> Bool {
+    func changePins(_ change: (inout Pins) -> Void) -> Bool {
         // The file may have been changed by hand a moment ago. If it is there but can't be read, it must not be replaced.
         let now = text(surroundings.pinsFile)
         guard now != nil || !FileManager.default.fileExists(atPath: surroundings.pinsFile) else { return false }
         var new = Pins(now ?? "")
-        new.toggle(folder, home: surroundings.home)
+        change(&new)
         do { try own.write(.pins, Data(new.text.utf8)) } catch { return false }
         pins = new
         windows.forEach { $0.updatePlaces() }

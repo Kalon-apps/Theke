@@ -27,6 +27,11 @@ import UniformTypeIdentifiers
     var isLong = 5.0
     /// How long a sentence stays in the line at the bottom, and how long after a letter the next one belongs to the same name; in seconds.
     var readingTime = 60.0, typingTime = 60.0
+    /// How long a drag rests on a folder before it opens.
+    var springDelay = 0.7
+    /// Whether the button that drags is still down.
+    var isDragging: Bool { buttonIsDown }
+    var buttonIsDown = true
     /// Tests give their own; without one nothing can be changed.
     var trash: TrashCan = NoTrash()
     var mayTouch: @Sendable (String) -> Bool = { _ in false }
@@ -60,6 +65,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         mayTouch = { Worker.belongsToUser($0) }
     }
     override var clipboardState: Int { NSPasteboard.general.changeCount }
+    override var isDragging: Bool { NSEvent.pressedMouseButtons != 0 }
     override func pastedFiles() -> [String] { files(on: .general) }
     override func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) {
         // More pictures than fit on the screen would only cost time.

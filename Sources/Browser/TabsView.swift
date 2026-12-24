@@ -11,8 +11,19 @@ import BrowserCore
     var onClose: (Int) -> Void = { _ in }
     var onNew: () -> Void = {}
     var onMove: (Int, Int) -> Void = { _, _ in }
+    /// Files that are dragged over a tab, and dropped on it.
+    var onDragOver: (Int?, NSDraggingInfo) -> NSDragOperation = { _, _ in [] }
+    var onDrop: (Int, NSDraggingInfo) -> Bool = { _, _ in false }
+    var onDragLeft: () -> Void = {}
+    private var goal: Int? { didSet { if goal != oldValue { needsDisplay = true } } }
     private var dragged: (index: Int, start: CGFloat, moved: Bool)?
     private static let high: CGFloat = 28
+
+    override init(_ look: Look) {
+        super.init(look)
+        registerForDraggedTypes([.fileURL])
+    }
+    required init?(coder: NSCoder) { nil }
 
     /// Each tab as wide as its name, all narrower alike when there are many.
     private var tabs: [CGRect] {
@@ -52,6 +63,7 @@ import BrowserCore
         for (i, rect) in tabs.enumerated() where rect.width > 0 {
             let isFront = i == front, isLit = hovered.map { zones[$0].rect.intersects(rect) } ?? false
             if isFront { p.fill(rect, .field, radius: look.radius * 0.7) } else if isLit { p.fill(rect, .field, radius: look.radius * 0.7, opacity: 0.5) }
+            if goal == i { p.fill(rect, .accent, radius: look.radius * 0.7, opacity: 0.25); p.frame(rect, .accent, radius: look.radius * 0.7, width: 2) }
             let hasCross = items.count > 1 && isLit && rect.width >= 60
             let room = rect.width - 24
             let width = min(look.lines.line(items[i].title, .init(font: isFront ? .strong : .normal, role: .text)).width, room)
@@ -67,6 +79,27 @@ import BrowserCore
             if hovered == zones.count - 1 { p.fill(plus, .field, radius: look.radius * 0.7, opacity: 0.5) }
             p.symbol("plus", .muted, at: CGPoint(x: plus.midX, y: plus.midY), size: 12)
         }
+    }
+
+    // MARK: Files over a tab
+
+    private func tab(_ info: NSDraggingInfo) -> Int? {
+        let at = convert(info.draggingLocation, from: nil)
+        return tabs.firstIndex { $0.contains(at) }
+    }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        let i = tab(info), operation = onDragOver(i, info)
+        goal = operation == [] ? nil : i
+        return operation
+    }
+    override func draggingExited(_ info: NSDraggingInfo?) {
+        goal = nil
+        onDragLeft()
+    }
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        defer { goal = nil }
+        return tab(info).map { onDrop($0, info) } ?? false
     }
 
     // MARK: Dragging a tab to another place
