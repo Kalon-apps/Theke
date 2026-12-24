@@ -43,6 +43,18 @@ version (902bf14), the best of three; other builds were running:
 
 The third version groups the files three times before its memory is read, which the first one could not do.
 
+Once more on 25 December 2026, with folders that open inside the list and the search through texts (5a65e5e), 13 starts of each
+by turns, the best and the middle one; memory and drawing are the middle of five:
+
+| | First version | Third version |
+| --- | --- | --- |
+| Start, 10,000 files | 69, 72 ms | 70, 71 ms |
+| Start, 100,000 files | 266, 268 ms | 266, 271 ms |
+| Small scroll, far jump, 100,000 files | 0.28, 0.46 ms | 0.30, 0.50 ms |
+| Memory with the picture, 10,000 and 100,000 files | 37, 49 MB | 34, 46 MB |
+
+The first scroll after the start draws names for the first time; from the second one on it is 0.26 ms.
+
 ## In a real window
 
 `scripts/measure-window.sh` shows a window for about a minute, lets it scroll, and looks at every frame. On 24 December 2026,
