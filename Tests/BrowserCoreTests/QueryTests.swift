@@ -63,6 +63,14 @@ import Testing
         #expect(finds(t, "tag:red") == ["a/red.txt"] && finds(t, "tag:WOR") == ["work.txt"] && finds(t, "tag:blue none").isEmpty && finds(t, "tag:blue in:x") == ["work.txt"])
         #expect(Query("tag:red").needsFiles && !Query("tag:red").acceptsAll && Query("tag:").acceptsAll)
     }
+    @Test func capitalsOfAllAlphabets() {
+        let t = TestFolder(), piece = 256 << 10
+        t.file("a.txt", "GRÖSSE ÜBERBLICK"); t.file("b.txt", "москва"); t.file("c.txt", "ΑΘΗΝΑ")
+        #expect(finds(t, "in:überblick") == ["a.txt"] && finds(t, "in:grösse") == ["a.txt"] && finds(t, "in:МОСКВА") == ["b.txt"] && finds(t, "in:αθηνα") == ["c.txt"] && finds(t, "in:u\u{308}berblick") == ["a.txt"])
+        // The two bytes of one letter in two pieces.
+        t.data("d.txt", Data(repeating: 120, count: piece - 1) + Data("ÜX9".utf8)); t.data("e.txt", Data(repeating: 120, count: piece - 1) + Data("É".utf8))
+        #expect(finds(t, "in:üx9") == ["d.txt"] && finds(t, "in:é") == ["e.txt"])
+    }
     /// A word that lies across two pieces of a large file, and one at its very end.
     @Test func largeFiles() {
         let t = TestFolder(), piece = 256 << 10
