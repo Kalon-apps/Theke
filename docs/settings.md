@@ -15,6 +15,7 @@ How the program behaves.
 | `typing` | `"filter"` | "filter" or "search" | with normal keys, what typing a name does: filter this folder, or search below it |
 | `single_click` | `false` | true or false | open with one click instead of two |
 | `file_changes` | `false` | true or false | let the program change files: copy, move, rename, Trash, undo; when off it can only show them |
+| `recent_places` | `true` | true or false | keep the folders you have been in, for "Recent places"; off also forgets them |
 | `new_tab_in_front` | `true` | true or false | go to a folder that is opened in a new tab |
 | `terminal` | `"Terminal"` | the name of a program | the terminal for "Terminal here", by its name |
 | `terminal_command` | `[]` | a list of words | for terminals that need a command, such as ["/opt/homebrew/bin/kitty", "--directory", "{folder}"]; wins over terminal |

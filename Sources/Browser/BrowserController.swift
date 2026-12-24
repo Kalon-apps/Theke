@@ -27,7 +27,10 @@ import FileWorker
     private let suggestions: SuggestionsView
     private let grip = GripView()
     private(set) var keysView: KeysView?
-    private(set) var palette: PaletteView?
+    /// The list of all commands or of recent places.
+    private(set) var chooser: ChoiceView?
+    var palette: PaletteView? { chooser as? PaletteView }
+    var places: PlacesView? { chooser as? PlacesView }
     private(set) var about: AboutView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
@@ -35,7 +38,7 @@ import FileWorker
     /// This window's own; new windows begin with what was chosen last.
     private(set) var showsSidebar: Bool
     private(set) var showsPreview: Bool
-    private(set) var isInSidebar = false
+    var isInSidebar = false
     /// The key that is being handled comes from macOS repeating it.
     private(set) var isKeyHeld = false
     var question: QuestionView?
@@ -188,7 +191,7 @@ import FileWorker
         if look.settings.listPictures, flat === list { list.showPictures { [weak self] in self?.pane.path($0) ?? "" } } else { list.hidePictures() }
         placeSuggestions()
         keysView?.frame = root.bounds
-        palette?.frame = root.bounds
+        chooser?.frame = root.bounds
         about?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
@@ -252,7 +255,10 @@ import FileWorker
 
     private func showPane() {
         let pane = pane
-        if pane.state == .ready { app.entered(pane.folder) }
+        if pane.state == .ready {
+            app.entered(pane.folder)
+            app.visited(pane.folder)
+        }
         updateTabs()
         window.title = pane.title
         window.representedURL = nil
@@ -662,16 +668,17 @@ import FileWorker
             }
             return chords.contains(where: question.press)
         }
-        guard keysView != nil || about != nil || palette != nil else { return nil }
+        guard keysView != nil || about != nil || chooser != nil else { return nil }
         let command = command(chords)
-        if palette != nil {
+        if let chooser {
             guard let command else { return false }
             if command.yieldsToText { return leaveToText(event, command) }
+            if chooser.takes(command) { return true }
         } else if command == nil, let keysView, let chord = chords.first {
             keysKey(keysView, chord)
             return true
         }
-        let isAgain = command == .command_palette && palette != nil
+        let isAgain = command == .command_palette && palette != nil || command == .recent_places && places != nil
         closeOverlays()
         if let command, !isAgain { run(command) }
         return true
@@ -731,12 +738,22 @@ import FileWorker
         (window.firstResponder as? NSTextView)?.interpretKeyEvents([event])
     }
 
-    private func closeOverlays() {
+    func closeOverlays() {
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()
-        palette?.removeFromSuperview()
-        if palette != nil { window.makeFirstResponder(nil) }
-        (keysView, about, palette) = (nil, nil, nil)
+        chooser?.removeFromSuperview()
+        if chooser != nil { window.makeFirstResponder(nil) }
+        (keysView, about, chooser) = (nil, nil, nil)
+    }
+
+    /// Lays a list over the window and gives it the keys.
+    func show(_ view: ChoiceView) {
+        closeOverlays()
+        top.stopEditing()
+        root.addSubview(view)
+        chooser = view
+        view.frame = root.bounds
+        view.takeKeys()
     }
 
     private func showAbout() {
@@ -750,17 +767,12 @@ import FileWorker
     }
 
     private func showPalette() {
-        closeOverlays()
-        top.stopEditing()
         let view = PaletteView(look, app.keyMap)
         view.onDone = { [weak self] command in
             self?.closeOverlays()
             if let command { self?.run(command) }
         }
-        root.addSubview(view)
-        palette = view
-        view.frame = root.bounds
-        view.takeKeys()
+        show(view)
     }
 
     private func keysKey(_ view: KeysView, _ chord: KeyChord) {

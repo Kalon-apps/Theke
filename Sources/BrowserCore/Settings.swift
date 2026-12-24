@@ -20,6 +20,7 @@ public struct Settings: Equatable, Sendable {
     public var typing = Typing.filter
     public var singleClick = false
     public var newTabInFront = true
+    public var recentPlaces = true
     public var terminal = "Terminal"
     public var terminalCommand: [String] = []
 

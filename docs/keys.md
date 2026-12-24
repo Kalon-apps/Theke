@@ -33,6 +33,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Documents | `cmd+shift+o` | `g o` | `go_documents` |
 | Downloads | `cmd+alt+l` | `g d` | `go_downloads` |
 | The whole disk | `cmd+shift+c` | `g /` | `go_root` |
+| Recent places | `cmd+ctrl+r` | `g r` | `recent_places` |
 | Type a path | `cmd+l` `cmd+shift+g` | `:` | `edit_path` |
 | Read the folder again | `f5` | `R` | `refresh` |
 

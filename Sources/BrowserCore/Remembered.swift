@@ -20,6 +20,8 @@ public struct Remembered: Codable, Equatable, Sendable {
     public var frontTab = 0
     /// Places for which macOS asks, and where the user has been.
     public var entered: Set<String>?
+    /// Folders that were visited, the latest first.
+    public var recent: [String]?
 
     private var sidebar: Kept<Bool>?
     private var preview: Kept<Bool>?
@@ -30,6 +32,11 @@ public struct Remembered: Codable, Equatable, Sendable {
     private var numbers: [String: Kept<Double>] = [:]
 
     public init() {}
+
+    public mutating func visit(_ folder: String) {
+        guard recent?.first != folder else { return }
+        recent = Array(([folder] + (recent ?? []).filter { $0 != folder }).prefix(50))
+    }
 
     /// The settings with everything on top that was changed by hand since.
     public func apply(to settings: Settings) -> Settings {
