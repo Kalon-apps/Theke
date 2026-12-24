@@ -110,11 +110,28 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Look inside a package | `L` | `look_inside` |
 | Show in Finder | `g f` | `show_in_finder` |
 | Terminal here | `!` `f4` | `open_terminal` |
-| Copy | `y` `cmd+c` | `copy_files` |
 | Copy the path | `c p` `cmd+alt+c` | `copy_path` |
 | Copy the name | `c n` | `copy_name` |
 | Pin or unpin the folder | `m` `cmd+ctrl+t` | `pin_folder` |
 | Menu for the selected files | `ctrl+return` | `show_menu` |
+
+## Changing files
+
+| | Keys | Name in the settings |
+| --- | --- | --- |
+| Copy | `y` `cmd+c` | `copy_files` |
+| Cut, to move it with Paste | `x` `cmd+x` | `cut_files` |
+| Paste | `p` `cmd+v` | `paste` |
+| Move here what was copied | `P` `cmd+alt+v` | `move_here` |
+| Duplicate | `c c` `cmd+d` | `duplicate` |
+| Rename | `r` `f2` | `rename` |
+| New folder | `a` `cmd+shift+n` | `new_folder` |
+| New empty file | `A` `cmd+alt+n` | `new_file` |
+| Move to the Trash | `d d` `cmd+backspace` | `trash` |
+| Delete for good, after a question | `d D` `cmd+alt+backspace` | `delete_for_good` |
+| Undo | `u` `cmd+z` | `undo` |
+| Do it again | `U` `cmd+shift+z` `ctrl+r` | `redo` |
+| Stop copying | `cmd+.` | `stop_change` |
 
 ## Program
 

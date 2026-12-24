@@ -10,6 +10,14 @@ import BrowserCore
     /// A drag over free space; nil when nothing is under it.
     func rows(_ view: RowsView, dragged over: ClosedRange<Int>?)
     func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu?
+    /// The pressed row is dragged away.
+    func rows(_ view: RowsView, drag row: Int, _ event: NSEvent)
+    func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation
+    func rows(_ view: RowsView, dropAt row: Int?, _ info: NSDraggingInfo) -> Bool
+    func rows(_ view: RowsView, draggedToTrash paths: [String])
+    func isCut(_ view: RowsView, _ row: Int) -> Bool
+    /// Other programs may also move what is dragged to them, and not only copy it.
+    var dragsMove: Bool { get }
 }
 
 /// Where the parts of a row stand, for the list and for its headings.
@@ -77,6 +85,7 @@ import BrowserCore
         scroll.verticalScrollElasticity = .allowed
         scroll.horizontalScrollElasticity = .none
         NotificationCenter.default.addObserver(self, selector: #selector(scrollerChanged), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+        registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
@@ -144,6 +153,8 @@ import BrowserCore
             p.fill(area, .accent, radius: 3, opacity: 0.15)
             p.frame(area, .accent, radius: 3)
         }
+        if let dropRow { p.frame(rect(dropRow).insetBy(dx: RowLayout.inset, dy: 1), .accent, radius: look.radius * 0.7, width: 2) }
+        else if isDropGoal { p.frame(visibleRect.insetBy(dx: 3, dy: 3), .accent, radius: look.radius * 0.7, width: 2) }
     }
 
     private func draw(_ row: Int, _ p: Painter) {
@@ -159,7 +170,7 @@ import BrowserCore
         }
         if isCursor, !strong, isActive, part != .trail, part != .peek { p.frame(r.insetBy(dx: 0, dy: 1), .accent, radius: look.radius * 0.7, width: 1.5) }
 
-        let faded = entry.flags.contains(.hidden) || entry.flags.contains(.onlyInCloud)
+        let faded = entry.flags.contains(.hidden) || entry.flags.contains(.onlyInCloud) || owner?.isCut(self, row) == true
         if faded { p.context.saveGState(); p.context.setAlpha(0.6) }
         drawIcon(row, entry, CGRect(x: layout.icon.minX, y: r.minY + layout.icon.minY, width: layout.icon.width, height: layout.icon.height), strong ? .on_accent : nil, p)
         var width = layout.name.upperBound - layout.name.lowerBound
@@ -230,10 +241,18 @@ import BrowserCore
             return
         }
         pressedRow = row
+        pressedAt = point
         if event.clickCount == 2, event.modifierFlags.isDisjoint(with: [.command, .shift]) { owner?.rows(self, opened: row) } else { owner?.rows(self, pressed: row, event.modifierFlags) }
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let row = pressedRow, let start = pressedAt {
+            let to = convert(event.locationInWindow, from: nil)
+            guard hypot(to.x - start.x, to.y - start.y) > 4 else { return }
+            pressedRow = nil
+            owner?.rows(self, drag: row, event)
+            return
+        }
         guard let start = areaStart else { return }
         autoscroll(with: event)
         let to = convert(event.locationInWindow, from: nil)
@@ -258,6 +277,58 @@ import BrowserCore
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { owner?.rows(self, menuFor: row(at: convert(event.locationInWindow, from: nil))) }
+
+    // MARK: Dragging files
+
+    private var pressedAt: CGPoint?
+    private var dropRow: Int?
+    private var isDropGoal = false
+
+    /// The rows as they are drawn, for the drag.
+    func pictures(_ rows: [Int]) -> [(NSImage, CGRect)] {
+        rows.prefix(12).map { row in
+            let width = min(bounds.width, layout.name.lowerBound + look.lines.line(model.name(row), .init(font: .normal, role: .text)).width + 16)
+            let r = rect(row), frame = CGRect(x: r.minX, y: r.minY, width: width, height: r.height)
+            let image = NSImage(size: frame.size, flipped: true) { [look, layout] _ in
+                MainActor.assumeIsolated {
+                    guard let p = Painter(look) else { return }
+                    p.fill(CGRect(origin: .zero, size: frame.size).insetBy(dx: 8, dy: 1), .field, radius: look.radius * 0.7)
+                    self.drawIcon(row, self.model.entry(row), layout.icon, nil, p)
+                    p.text(self.model.name(row), .normal, .text, x: layout.name.lowerBound, middle: frame.height / 2)
+                }
+                return true
+            }
+            return (image, frame)
+        }
+    }
+    /// Where a name is changed.
+    func nameRect(_ row: Int) -> CGRect {
+        let r = rect(row), height = min(r.height - 2, ceil(look.settings.fontSize * 1.5))
+        return CGRect(x: layout.name.lowerBound - 2, y: (r.midY - height / 2).rounded(), width: layout.name.upperBound - layout.name.lowerBound + 4, height: height)
+    }
+
+    private func goal(_ info: NSDraggingInfo) -> Int? { row(at: convert(info.draggingLocation, from: nil)).flatMap { model.entry($0).opensAsFolder ? $0 : nil } }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        let at = convert(info.draggingLocation, from: nil), visible = scroll.contentView.bounds
+        if at.y < visible.minY + 24 { scrollTo(visible.minY - 12) } else if at.y > visible.maxY - 24 { scrollTo(visible.minY + 12) }
+        var row = goal(info), operation = owner?.rows(self, dragOver: row, info) ?? []
+        // The row can't take it, but the folder around it may.
+        if operation == [], row != nil { row = nil; operation = owner?.rows(self, dragOver: nil, info) ?? [] }
+        show(operation == [] ? nil : row, operation != [] && row == nil)
+        return operation
+    }
+    override func draggingExited(_ info: NSDraggingInfo?) { show(nil, false) }
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        let row = dropRow
+        show(nil, false)
+        return owner?.rows(self, dropAt: row, info) ?? false
+    }
+    private func show(_ row: Int?, _ whole: Bool) {
+        guard row != dropRow || whole != isDropGoal else { return }
+        (dropRow, isDropGoal) = (row, whole)
+        needsDisplay = true
+    }
 
     // MARK: Screen readers
 
@@ -303,4 +374,15 @@ import BrowserCore
     var press: (() -> Void)?
     init(_ row: Int) { self.row = row }
     override func accessibilityPerformPress() -> Bool { press?(); return true }
+}
+
+extension RowsView: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        owner?.dragsMove == true ? [.copy, .move, .generic, .link, .delete] : [.copy, .link]
+    }
+    func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+        guard operation == .delete else { return }
+        let urls = session.draggingPasteboard.readObjects(forClasses: [NSURL.self]) as? [NSURL] ?? []
+        owner?.rows(self, draggedToTrash: urls.compactMap(\.path))
+    }
 }

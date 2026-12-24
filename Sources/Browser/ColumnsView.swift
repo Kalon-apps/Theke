@@ -74,6 +74,7 @@ import BrowserCore
     /// The finds of a search stand in the column of their folder, but they are not what is in it.
     private weak var finds: FolderModel?
     /// Whether a folder may be read before the user goes there.
+    func redraw() { columns.forEach { $0.rows.needsDisplay = true } }
     var iconFromMac: (RowsView, Int) -> CGImage? = { _, _ in nil }
     func folder(of rows: RowsView) -> String? { columns.first { $0.rows === rows }?.path }
     var mayLook: (String) -> Bool = { _ in true }

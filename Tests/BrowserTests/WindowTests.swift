@@ -111,11 +111,14 @@ import Testing
         #expect(s.window.panes.count == 2 && s.folder == "/Downloads" && s.cursor == "three.jpg")
     }
     @Test func everyTabKeepsItsOwnPlace() async {
-        let s = await Stage(.ordinary(), at: "Downloads")
+        let t = TestFolder.ordinary()
+        // Behind the Library, which the program makes for its own files.
+        t.file("zebra.txt")
+        let s = await Stage(t, at: "Downloads")
         await s.press("j t g h G g t")
         #expect(s.folder == "/Downloads" && s.cursor == "three.jpg")
         await s.press("g t")
-        #expect(s.folder == "" && s.cursor == "Empty")
+        #expect(s.folder == "" && s.cursor == "zebra.txt")
         await s.press("opt+1")
         #expect(s.window.front == 0)
         await s.press("opt+9")

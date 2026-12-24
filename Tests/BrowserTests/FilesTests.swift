@@ -1,0 +1,241 @@
+import AppKit
+import BrowserCore
+import FileWorker
+import TestFolders
+import Testing
+@testable import Browser
+
+/// Changing files from the window. What the worker does is tested on its own; here it is what the user sees and presses.
+@MainActor @Suite struct FilesTests {
+    @Test func withTheSwitchOffNothingCanBeChanged() async {
+        let s = await Stage(.ordinary(), at: "Documents")
+        for keys in ["d d", "cmd+backspace", "x", "p", "a", "r", "c c", "d D", "u"] {
+            await s.press(keys)
+            #expect(s.status.contains("switched off"), "\(keys): \(s.status)")
+            #expect(s.window.question == nil && s.window.renaming == nil)
+        }
+        #expect(s.rows == ["Notes", "plan.txt"])
+        #expect(s.window.dragsMove == false && s.window.drop([s.home.path + "/Downloads/one.jpg"], on: s.pane.folder, [.copy, .move]) == [])
+        #expect(!KeysView.groups(s.app.keyMap, false).contains { $0.title == Command.Group.changing.rawValue && $0.rows.count > 1 })
+    }
+    @Test func copyAndPaste() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G y g h")
+        s.window.go(s.home.path + "/Empty"); await s.settle()
+        await s.press("p")
+        #expect(s.rows == ["plan.txt"] && s.selected == ["plan.txt"] && s.has("Documents/plan.txt"))
+        #expect(s.status.contains("plan.txt"), "\(s.status)")
+        await s.press("u")
+        #expect(s.rows.isEmpty && s.status.hasPrefix("Undone"), "\(s.status)")
+        await s.press("U")
+        #expect(s.rows == ["plan.txt"] && s.status.hasPrefix("Done again"), "\(s.status)")
+    }
+    @Test func cutAndPasteMovesOnce() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G cmd+x")
+        #expect(s.window.isCut(s.window.list, 1) && !s.window.isCut(s.window.list, 0))
+        s.window.go(s.home.path + "/Empty"); await s.settle()
+        await s.press("cmd+v")
+        #expect(s.rows == ["plan.txt"] && !s.has("Documents/plan.txt"))
+        #expect(s.app.changes.cut == nil)
+    }
+    /// Something else came onto the clipboard after cutting: that is copied, not moved.
+    @Test func aLaterCopyIsNoCut() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G x")
+        s.outside.copyFiles([s.home.path + "/Downloads/one.jpg"])
+        s.window.go(s.home.path + "/Empty"); await s.settle()
+        await s.press("p")
+        #expect(s.rows == ["one.jpg"] && s.has("Downloads/one.jpg") && s.has("Documents/plan.txt"))
+    }
+    @Test func trashAndUndo() async {
+        let s = await Stage.changing(at: "Downloads")
+        await s.press("j shift+down d d")
+        #expect(s.rows == ["one.jpg"] && s.has(".Trash/three.jpg") && s.has(".Trash/two.zip"), "\(s.rows)")
+        #expect(s.cursor == "one.jpg")
+        await s.press("cmd+z")
+        #expect(s.rows.count == 3 && s.selected.count == 2)
+    }
+    @Test func deletingForGoodAsksFirst() async {
+        let s = await Stage.changing(at: "Downloads")
+        await s.press("d D")
+        #expect(s.question?.first == "Delete “one.jpg” for good?")
+        await s.press("return")
+        #expect(s.question == nil && s.has("Downloads/one.jpg"))
+        await s.press("d D escape")
+        #expect(s.question == nil && s.has("Downloads/one.jpg"))
+        await s.press("d D d")
+        #expect(s.question == nil && !s.has("Downloads/one.jpg") && !s.has(".Trash/one.jpg"))
+    }
+    @Test func newFolderIsSelected() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("a return")
+        #expect(s.window.question?.complaint == "It needs a name")
+        await s.press("N e w return")
+        #expect(s.question == nil && s.selected == ["New"] && s.has("Documents/New"), "\(s.rows)")
+        await s.press("A plan.txt return")
+        #expect(s.window.question?.complaint == "There is already “plan.txt” here")
+        await s.press("escape")
+        #expect(s.question == nil && s.rows == ["New", "Notes", "plan.txt"])
+    }
+    @Test func renameInTheRow() async throws {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G r")
+        let field = try #require(s.window.renaming?.field)
+        #expect(field.stringValue == "plan.txt" && field.currentEditor()?.selectedRange == NSRange(location: 0, length: 4))
+        #expect(s.window.list.rect(1).contains(field.frame.insetBy(dx: 0, dy: 1)))
+        await s.press("idea return")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.selected == ["idea.txt"] && s.window.renaming == nil, "\(s.rows)")
+        await s.press("r x escape")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.window.renaming == nil)
+        await s.press("f2 Notes")
+        s.window.renaming?.field.currentEditor()?.selectAll(nil)
+        await s.press("Notes return")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.status.contains("the name is taken"), "\(s.status)")
+        await s.press("r a/b return")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.status.hasPrefix("Not renamed"), "\(s.status)")
+    }
+    /// The folder changes on disk while a name is being typed.
+    @Test func renameFollowsItsRow() async throws {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G r")
+        let before = try #require(s.window.renaming?.field.frame)
+        s.home.file("Documents/Notes2", "x")
+        s.pane.refresh(); await s.settle()
+        #expect(s.rows.count == 3 && s.window.renaming != nil)
+        #expect(try #require(s.window.renaming?.field.frame.minY) > before.minY)
+    }
+    @Test func duplicateMakesACopyBesideIt() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("G c c")
+        #expect(s.rows == ["Notes", "plan copy.txt", "plan.txt"] && s.selected == ["plan copy.txt"], "\(s.rows)")
+    }
+
+    // MARK: Questions
+
+    private func clash() async -> Stage {
+        let t = TestFolder.ordinary()
+        t.file("Empty/one.jpg", "mine", changed: 50)
+        t.file("Empty/two.zip", "mine", changed: 50)
+        let s = await Stage.changing(t, at: "Downloads")
+        await s.press("cmd+a y")
+        s.window.go(t.path + "/Empty"); await s.settle()
+        return s
+    }
+    @Test func aTakenNameIsAskedAbout() async {
+        let s = await clash()
+        await s.press("p")
+        #expect(s.question?.first == "“one.jpg” is already in “Empty”" && s.question?[1].hasSuffix("(newer)") == true, "\(s.question ?? [])")
+        await s.press("r")
+        #expect(s.question?.first == "“two.zip” is already in “Empty”")
+        await s.press("b")
+        #expect(s.question == nil && s.rows == ["one.jpg", "three.jpg", "two 2.zip", "two.zip"], "\(s.rows)")
+        #expect(s.home.text("Empty/one.jpg") == "1" && s.home.text(".Trash/one.jpg") == "mine")
+    }
+    @Test func oneAnswerForAll() async {
+        let s = await clash()
+        await s.press("p a s")
+        #expect(s.question == nil && s.rows == ["one.jpg", "three.jpg", "two.zip"] && s.home.text("Empty/one.jpg") == "mine")
+        #expect(s.status.contains("2 left out"), "\(s.status)")
+    }
+    @Test func escapeStopsAndLeavesAllAsItWas() async {
+        let s = await clash()
+        await s.press("p escape")
+        #expect(s.question == nil && s.rows == ["one.jpg", "two.zip"] && s.app.changes.isBusy == false && s.status.hasPrefix("Stopped"), "\(s.status)")
+    }
+    /// The worker must not wait for ever for a window that is gone.
+    @Test func closingTheWindowAnswersTheQuestion() async {
+        let s = await clash()
+        await s.press("p")
+        let window = s.window!
+        await s.press("cmd+shift+w")
+        #expect(!window.isClosed && s.app.changes.isBusy)
+        await s.press("cmd+shift+w")
+        #expect(await s.until { !s.app.changes.isBusy })
+        #expect(window.isClosed && s.home.text("Empty/one.jpg") == "mine" && !s.has("Empty/three.jpg"))
+    }
+    @Test func severalProblemsAreListed() async {
+        let s = await Stage.changing(at: "Downloads")
+        await s.press("cmd+a y")
+        s.home.remove("Downloads/one.jpg"); s.home.remove("Downloads/two.zip")
+        s.window.go(s.home.path + "/Empty"); await s.settle()
+        await s.press("p")
+        #expect(s.question?.first == "2 items were left as they were" && s.question?.count == 3, "\(s.question ?? [])")
+        await s.press("return")
+        #expect(s.question == nil && s.rows == ["three.jpg"])
+    }
+    @Test func progressAndStop() async {
+        let s = await Stage.changing(at: "Documents")
+        let view = s.window.status
+        view.content = .init(left: "Copy “big”", right: "", progress: 0.4)
+        #expect(view.zones.map(\.name) == ["Stop"])
+    }
+
+    // MARK: Dragging
+
+    @Test func whereADropGoes() async {
+        let s = await Stage.changing(), w = s.window!, home = s.home.path
+        let file = home + "/Documents/plan.txt", all: NSDragOperation = [.copy, .move, .generic, .link]
+        #expect(w.drop([file], on: home + "/Empty", all) == .move)
+        #expect(w.drop([file], on: home + "/Empty", .copy) == .copy)
+        #expect(w.drop([file], on: home + "/Documents", all) == [], "It is there already")
+        #expect(w.drop([file], on: home + "/Documents", .copy) == .copy, "With Option it is duplicated")
+        #expect(w.drop([home + "/Documents"], on: home + "/Documents/Notes", all) == [], "Not into itself")
+        #expect(w.drop([home + "/Documents"], on: home + "/Documents", all) == [])
+        #expect(w.drop([file], on: home + "/.Trash", all) == .move)
+        #expect(w.drop([], on: home, all) == [] && w.drop([file], on: nil, all) == [])
+    }
+    @Test func droppingMoves() async {
+        let s = await Stage.changing(at: "Documents"), home = s.home.path
+        #expect(s.window.dropped([home + "/Downloads/one.jpg"], on: home + "/Documents", .move))
+        await s.settle()
+        #expect(s.rows == ["Notes", "one.jpg", "plan.txt"] && s.selected == ["one.jpg"] && !s.has("Downloads/one.jpg"))
+        #expect(s.window.dropped([home + "/Documents/one.jpg"], on: home + "/.Trash", .move))
+        await s.settle()
+        #expect(s.rows == ["Notes", "plan.txt"] && s.has(".Trash/one.jpg"))
+    }
+    @Test func theRowUnderThePointerIsTheGoalIfItIsAFolder() async {
+        let s = await Stage.changing(at: "Documents")
+        #expect(s.window.folder(in: s.window.list, at: 0) == s.home.path + "/Documents/Notes")
+        #expect(s.window.folder(in: s.window.list, at: 1) == s.home.path + "/Documents")
+        #expect(s.window.folder(in: s.window.list, at: nil) == s.home.path + "/Documents")
+    }
+    @Test func draggingTakesTheSelectionOrTheRow() async throws {
+        let s = await Stage.changing(at: "Downloads"), list = s.window.list
+        func event(_ type: NSEvent.EventType, _ row: Int, _ dx: CGFloat = 0) throws -> NSEvent {
+            let r = list.rect(row), at = list.convert(NSPoint(x: r.minX + 60 + dx, y: r.midY), to: nil)
+            return try #require(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        await s.press("cmd+a")
+        list.mouseDown(with: try event(.leftMouseDown, 1))
+        list.mouseDragged(with: try event(.leftMouseDragged, 1, 2))
+        #expect(!s.outside.notes.contains { $0.hasPrefix("drag") }, "A small shake is no drag")
+        list.mouseDragged(with: try event(.leftMouseDragged, 1, 20))
+        #expect(s.outside.notes.last?.components(separatedBy: " ").count == 4)
+        await s.press("escape")
+        list.mouseDown(with: try event(.leftMouseDown, 2))
+        list.mouseDragged(with: try event(.leftMouseDragged, 2, 20))
+        #expect(s.outside.notes.last == "drag \(s.home.path)/Downloads/\(s.rows[2])")
+        #expect(list.pictures([0, 1]).count == 2)
+    }
+
+    // MARK: Crashes
+
+    @Test func anInterruptedChangeIsSortedOutAtTheStart() async {
+        let s = await Stage.changing(at: "Documents")
+        s.app.changes.recover()
+        await s.settle()
+        #expect(!s.has("Library/Application Support/\(Product.name)/changes"), "Nothing is made for someone who only looks")
+        #expect(!s.status.contains("interrupted"))
+        await s.press("G c c")
+        // The last note of a change says that it is over.
+        let notes = "Library/Application Support/\(Product.name)/changes/1.jsonl", lines = s.home.text(notes)?.split(separator: "\n") ?? []
+        #expect(lines.count > 2)
+        s.home.file(notes, lines.dropLast().joined(separator: "\n") + "\n")
+        s.app.changes.recover()
+        await s.settle()
+        #expect(s.status.contains("interrupted"), "\(s.status)")
+        await s.press("u")
+        #expect(s.rows == ["Notes", "plan.txt"])
+    }
+}

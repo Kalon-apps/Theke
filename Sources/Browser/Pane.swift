@@ -170,26 +170,44 @@ import Foundation
     }
 
     /// Reads the folder again; cursor, selection and scroll position stay.
-    func refresh(asked: Bool = false) {
+    /// `selecting` are the names of new items, which get the selection.
+    func refresh(asked: Bool = false, selecting: [String] = []) {
+        if !selecting.isEmpty { wanted = selecting }
         guard reading == nil else { isStale = true; return }
+        let wanted = wanted
+        self.wanted = []
         let folder = folder, began = DispatchTime.now(), sort = model.sort
         if state != .ready { travel(history); return }
         if let finding, finding.kind == .search, found != nil, !isSearching, asked || searchTook < 1 { search(finding.text, again: true) }
         reading = Reading.start(folder, sort) { [weak self] result in
             guard let self else { return }
             self.reading = nil
-            if self.isStale { self.isStale = false; self.planRefresh() }
             self.lastReadTook = seconds(since: began)
+            // What was just made is looked for at once, all else in its time.
+            defer { if self.isStale { self.isStale = false; if self.wanted.isEmpty { self.planRefresh() } else { self.refresh() } } }
             switch result {
             case .success(let new):
-                guard new.listing != self.model.listing else { return }
-                self.model.replace(new.listing, order: self.model.sort == sort ? new.order : nil)
+                let isSame = new.listing == self.model.listing
+                guard !isSame || !wanted.isEmpty else { return }
+                if !isSame { self.model.replace(new.listing, order: self.model.sort == sort ? new.order : nil) }
+                self.select(wanted)
                 self.owner?.pane(self, changed: .rows)
             case .failure(.missing), .failure(.notAFolder): self.leaveMissingFolder()
             case .failure(let error): self.arrive(self.history, FolderModel(sort: self.model.sort, showHidden: self.model.showHidden), .failed(error))
             }
         }
     }
+
+    private func select(_ names: [String]) {
+        // Reading names one by one is slow when there are many.
+        let names = Set(names.prefix(5000)), rows = names.isEmpty ? [] : model.rows.indices.filter { names.contains(model.name($0)) }
+        guard let first = rows.first else { return }
+        moving = .plain
+        model.setCursor(first)
+        for row in rows.dropFirst() { model.toggle(row) }
+        if rows.count > 1 { model.setCursorAlone(first) }
+    }
+    private var wanted: [String] = []
 
     private func leaveMissingFolder() {
         let gone = folder

@@ -10,15 +10,15 @@ let package = Package(
     products: [.executable(name: "browser", targets: ["Browser"])],
     targets: [
         .target(name: "BrowserCore", swiftSettings: wholeProgram),
-        .executableTarget(name: "Browser", dependencies: ["BrowserCore"], swiftSettings: wholeProgram),
+        .executableTarget(name: "Browser", dependencies: ["BrowserCore", "FileWorker"], swiftSettings: wholeProgram),
         // The only part that changes files.
         .target(name: "FileWorker", swiftSettings: wholeProgram),
-        // Makes folders for tests, only below one place.
-        .target(name: "TestFolders", path: "Tests/TestFolders"),
+        // Makes folders and a Trash for tests, only below one place.
+        .target(name: "TestFolders", dependencies: ["FileWorker"], path: "Tests/TestFolders"),
         .testTarget(name: "BrowserCoreTests", dependencies: ["BrowserCore", "TestFolders"]),
         // A program that ends itself in the middle of a change.
         .executableTarget(name: "Victim", dependencies: ["FileWorker"], path: "Tests/Victim"),
         .testTarget(name: "FileWorkerTests", dependencies: ["FileWorker", "TestFolders", "Victim"]),
-        .testTarget(name: "BrowserTests", dependencies: ["Browser", "BrowserCore", "TestFolders"]),
+        .testTarget(name: "BrowserTests", dependencies: ["Browser", "BrowserCore", "FileWorker", "TestFolders"]),
     ]
 )

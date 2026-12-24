@@ -11,15 +11,20 @@ import BrowserCore
         var keys: [(key: String, title: String)] = []
         var begun = ""
         var isWarning = false
+        /// How much of a copy is done, from 0 to 1; -1 if that isn't known.
+        var progress: Double?
         static func == (a: Content, b: Content) -> Bool {
-            a.left == b.left && a.right == b.right && a.begun == b.begun && a.isWarning == b.isWarning && a.keys.map(\.title) == b.keys.map(\.title)
+            a.left == b.left && a.right == b.right && a.begun == b.begun && a.isWarning == b.isWarning && a.progress == b.progress && a.keys.map(\.title) == b.keys.map(\.title)
         }
     }
     var content = Content() { didSet { if content != oldValue { rebuild() } } }
     /// Set while the left side is a mistake in the settings; a click opens the file.
     var onWarning: (() -> Void)?
+    var onStop: () -> Void = {}
+    private var stop: CGRect { CGRect(x: bounds.width - 46, y: 3, width: 28, height: bounds.height - 10) }
 
     override func makeZones() -> [Zone] {
+        if content.progress != nil { return [Zone(rect: stop, name: "Stop", action: { [weak self] in self?.onStop() })] }
         guard content.isWarning, let onWarning else { return [] }
         return [Zone(rect: bounds.insetBy(dx: 8, dy: 2), name: content.left, tip: "Open the settings file", action: onWarning)]
     }
@@ -35,6 +40,20 @@ import BrowserCore
                 p.text(title, .normal, .muted, x: x + k + 6, middle: middle)
                 x += k + t + 22
             }
+            return
+        }
+        if let part = content.progress {
+            if hovered == 0 { p.fill(stop, .field, radius: 5) }
+            p.symbol("xmark", .muted, at: CGPoint(x: stop.midX, y: middle), size: 9, bold: true)
+            var end = stop.minX - 8
+            if part >= 0 {
+                let bar = CGRect(x: end - 140, y: middle - 2, width: 140, height: 4)
+                p.fill(bar, .line, radius: 2)
+                p.fill(CGRect(x: bar.minX, y: bar.minY, width: max(4, bar.width * part), height: 4), .accent, radius: 2)
+                end = bar.minX - 12
+                end -= p.text("\(Int(part * 100)) %", .normal, .muted, x: end, middle: middle, fromRight: true) + 16
+            }
+            p.text(content.left, .normal, .muted, x: left, middle: middle, width: end - left, cutMiddle: true)
             return
         }
         let used = content.right.isEmpty ? 0 : p.text(content.right, .normal, .muted, x: right, middle: middle, fromRight: true) + 20

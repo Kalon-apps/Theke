@@ -57,6 +57,8 @@ public struct Settings: Equatable, Sendable {
 
     public var preview = true
     public var previewWidth = 290.0
+    /// Off until the owner of the files wants it.
+    public var fileChanges = false
     public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
     public var diskImages = DiskImages.folded
     public var previewText = true

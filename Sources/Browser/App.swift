@@ -27,6 +27,7 @@ import BrowserCore
     /// Pictures and measurements leave nothing behind.
     private let keepsState: Bool
     let outside: Outside
+    private(set) lazy var changes = Changes(self)
     /// For pictures: light or dark, whatever macOS is set to.
     private let forcedDark: Bool?
 
@@ -55,6 +56,7 @@ import BrowserCore
         NSApp.activate()
         watchFiles()
         readDisks()
+        changes.recover()
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(disksChanged), name: name, object: nil)
         }
@@ -70,6 +72,21 @@ import BrowserCore
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Something is still being copied: once asked again, it stops after the item at hand.
+    private var isStopping = false
+    func mayEnd() -> Bool {
+        guard changes.isBusy, !isStopping else { return true }
+        isStopping = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.isStopping = false }
+        (changes.jobs[0].window ?? frontWindow)?.say("“\(changes.jobs[0].title)” is not done yet. Close again to stop it")
+        return false
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard changes.isBusy else { return .terminateNow }
+        guard windows.isEmpty || mayEnd() else { return .terminateCancel }
+        changes.stopAll { NSApp.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) {
         if let last = windows.last { keepTabs(last) }
         save()

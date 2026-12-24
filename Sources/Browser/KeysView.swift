@@ -10,7 +10,7 @@ import BrowserCore
 
     init(_ look: Look, _ map: KeyMap) {
         self.look = look
-        page = Page(look, KeysView.groups(map))
+        page = Page(look, KeysView.groups(map, look.settings.fileChanges))
         super.init(frame: .zero)
         scroll.documentView = page
         scroll.drawsBackground = false
@@ -24,10 +24,10 @@ import BrowserCore
 
     typealias Group = (title: String, rows: [(title: String, keys: [String])])
 
-    static func groups(_ map: KeyMap) -> [Group] {
+    static func groups(_ map: KeyMap, _ changes: Bool = true) -> [Group] {
         Command.Group.allCases.map { group in
             var rows: [(title: String, keys: [String])] = []
-            for command in Command.allCases where command.info.group == group {
+            for command in Command.allCases where command.info.group == group && (changes || !command.changesFiles) {
                 let keys = map.keys(for: command).map(\.symbols)
                 // Eight lines that say the same would only fill the page.
                 if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "alt+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "alt+8")!] { rows.append(("Tab 1 to 8", ["⌥1 … ⌥8"])); continue }

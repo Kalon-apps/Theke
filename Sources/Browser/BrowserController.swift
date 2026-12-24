@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import FileWorker
 
 /// One window: its tabs, its views, and what every command does in it.
 @MainActor final class BrowserController: NSObject, NSWindowDelegate, PaneOwner, RowsOwner {
@@ -8,9 +9,9 @@ import BrowserCore
     private(set) var panes: [Pane] = []
     private(set) var front = 0
     var pane: Pane { panes[front] }
-    private var look: Look { app.look }
+    var look: Look { app.look }
 
-    private let root: PlainView
+    let root: PlainView
     private let card: PlainView
     let top: TopBar
     let sidebar: SidebarView
@@ -30,7 +31,11 @@ import BrowserCore
     /// This window's own; new windows begin with what was chosen last.
     private(set) var showsSidebar: Bool
     private(set) var showsPreview: Bool
-    private var isInSidebar = false
+    private(set) var isInSidebar = false
+    var question: QuestionView?
+    /// The name that is being changed in its row, with the row's name and path.
+    var renaming: (field: NameField, name: String, path: String)?
+    private(set) var isClosed = false
     private var reader = KeyReader()
     private var said: String?
     private var saidTimer: Timer?
@@ -91,6 +96,12 @@ import BrowserCore
         suggestions.onChoose = { [weak self] in self?.leftField(.path, $0, .enter) }
         sidebar.onOpen = { [weak self] in self?.isInSidebar = false; self?.go($0.path) }
         sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
+        sidebar.onDragOver = { [weak self] place, info in self.map { $0.drop($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? [] }
+        sidebar.onDrop = { [weak self] place, info in
+            guard let self else { return false }
+            let paths = app.outside.files(on: info.draggingPasteboard)
+            return dropped(paths, on: place.path, drop(paths, on: place.path, info.draggingSourceOperationMask))
+        }
         sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0) }
         sidebar.onMenu = { [weak self] in self?.menu(for: $0) }
@@ -160,6 +171,8 @@ import BrowserCore
         message.frame = isList ? list.scroll.frame : files
         placeSuggestions()
         keysView?.frame = root.bounds
+        question?.frame = root.bounds
+        placeNameField()
     }
 
     /// After a change of the settings or the colours.
@@ -235,6 +248,8 @@ import BrowserCore
         }
     }
 
+    func redrawRows() { list.needsDisplay = true; columns.redraw() }
+
     private func showRows() {
         let pane = pane
         if list.model !== pane.shown { list.model = pane.shown } else { list.relayout() }
@@ -246,10 +261,11 @@ import BrowserCore
         let before = message.content == nil
         message.content = noRows()
         if before != (message.content == nil) { layout() }
+        placeNameField()
         showSelection()
     }
 
-    private func showSelection() {
+    func showSelection() {
         let pane = pane
         if pane.view == .columns { columns.show(pane, isActive: !isInSidebar) }
         list.isActive = !isInSidebar
@@ -294,7 +310,7 @@ import BrowserCore
     }
 
     /// The view that shows the rows of this tab.
-    private var active: RowsView? { pane.view == .list ? list : columns.active }
+    var active: RowsView? { pane.view == .list ? list : columns.active }
 
     // MARK: The line at the bottom
 
@@ -304,6 +320,9 @@ import BrowserCore
         if !reader.begun.isEmpty {
             content.begun = reader.begun.symbols
             content.keys = app.keyMap.continuations(of: reader.begun).map { ($0.keys, $0.command.title) }
+        } else if let job = changes.job(of: self), seconds(since: job.began) > 0.4 {
+            content.left = job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
+            content.progress = job.progress?.part ?? -1
         } else if let said { content.left = said } else if let warning = app.warning {
             content.left = warning
             content.isWarning = true
@@ -323,6 +342,7 @@ import BrowserCore
             content.left = parts.joined(separator: "  ·  ")
         }
         if let disk = Disk.holding(pane.folder, in: app.disks), disk.total > 0 { content.right = look.settings.wording.size(disk.free) + " free" }
+        status.onStop = { [weak self] in self?.run(.stop_change) }
         status.onWarning = { [weak self] in self?.run(.open_settings) }
         status.content = content
     }
@@ -576,6 +596,19 @@ import BrowserCore
     func handle(_ event: NSEvent) -> Bool {
         let chords = KeyChord.possible(event)
         guard !chords.isEmpty else { return false }
+        if let question {
+            if let chord = chords.first(where: { !$0.modifiers.isDisjoint(with: [.command, .control]) }), let command = app.keyMap.command(for: [chord]) {
+                if [.quit, .close_window, .stop_change].contains(command) { run(command); return true }
+                if question.content.field == nil || !command.yieldsToText { return true }
+            }
+            return chords.contains(where: question.press)
+        }
+        if renaming != nil {
+            guard let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]), !command.yieldsToText else { return false }
+            endRenaming()
+            run(command)
+            return true
+        }
         if let keysView {
             if let chord = chords.first(where: { $0.modifiers.contains(.command) }), let command = app.keyMap.command(for: [chord]) {
                 closeKeys()
@@ -588,7 +621,7 @@ import BrowserCore
                   let command = app.keyMap.command(for: [chord]) else { return false }
             if command.yieldsToText {
                 // The Edit menu does these two for the text. The others would be taken by the menu for the files.
-                if command == .select_all || command == .copy_files { return false }
+                if [.select_all, .copy_files, .cut_files, .paste, .undo, .redo].contains(command) { return false }
                 if chord.key.count > 1 { top.giveToText(event) }
                 return true
             }
@@ -729,7 +762,7 @@ import BrowserCore
         case .last_tab: selectTab(panes.count - 1)
         case .new_window: app.openWindow([pane.folder])
         case .open_in_window: if let folder = folderHere() { app.openWindow([folder]) }
-        case .close_window: window.close()
+        case .close_window: if windowShouldClose(window) { window.close() }
         case .switch_area:
             guard room.sidebar || isInSidebar else { return }
             isInSidebar.toggle()
@@ -740,9 +773,11 @@ import BrowserCore
         case .show_menu: popUp(menuForRows())
         case .show_in_finder: app.outside.reveal(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths)
         case .open_terminal: app.outside.openTerminal(pane.folder, look.settings) { [weak self] in self?.say($0) }
+        case .cut_files, .paste, .move_here, .duplicate, .rename, .new_folder, .new_file, .trash, .delete_for_good, .undo, .redo, .stop_change: change(command)
         case .copy_files:
             let paths = pane.chosenPaths
             guard !paths.isEmpty else { return }
+            changes.setCut(nil)
             app.outside.copyFiles(paths)
             say(paths.count == 1 ? "Copied “\(Paths.name(paths[0]))”" : "Copied \(Wording.grouped(paths.count)) items")
         case .copy_path: copy(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths, "path")
@@ -917,7 +952,12 @@ import BrowserCore
         pane.refresh()
         app.readDisks()
     }
+    /// The first time a copy is still going on, the window only says so.
+    func windowShouldClose(_ sender: NSWindow) -> Bool { changes.job(of: self) == nil || app.mayEnd() }
     func windowWillClose(_ notification: Notification) {
+        isClosed = true
+        changes.stop(self)
+        dropQuestion()
         saidTimer?.invalidate()
         previewLoader.cancel()
         app.closed(self)

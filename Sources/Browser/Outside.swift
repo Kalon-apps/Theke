@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import FileWorker
 
 /// Everything the program asks of macOS and of other programs. This one only notes it down, for tests and for pictures
 /// of the window: there nothing may open, and the clipboard stays as it is.
@@ -10,15 +11,45 @@ import BrowserCore
     func open(_ file: URL, with program: URL?, done: @escaping @Sendable (NSRunningApplication?, Error?) -> Void) { notes.append("open \(file.path)" + (program.map { " with \($0.path)" } ?? "")) }
     func reveal(_ paths: [String]) { notes.append("reveal " + paths.joined(separator: " ")) }
     func copy(_ text: String) { notes.append("copy " + text) }
-    func copyFiles(_ paths: [String]) { notes.append("copy files " + paths.joined(separator: " ")) }
+    func copyFiles(_ paths: [String]) { clipboard = paths; notes.append("copy files " + paths.joined(separator: " ")) }
     func openTerminal(_ folder: String, _ settings: Settings, failed: @escaping @MainActor (String) -> Void) { notes.append("terminal " + folder) }
     func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { notes.append("menu " + menu.items.map(\.title).joined(separator: ",")) }
+    /// Tests give their own; without one nothing can be changed.
+    var trash: TrashCan = NoTrash()
+    var mayTouch: @Sendable (String) -> Bool = { _ in false }
+    /// Goes up with every change of the clipboard.
+    var clipboardState: Int { notes.filter { $0.hasPrefix("copy") }.count }
+    var clipboard: [String] = []
+    func pastedFiles() -> [String] { clipboard }
+    func files(on board: NSPasteboard) -> [String] {
+        (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL] ?? []).compactMap { $0.filePathURL?.path }.map(Paths.clean)
+    }
+    func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) { notes.append("drag " + paths.joined(separator: " ")) }
     func quit() { notes.append("quit") }
 }
+
+private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { throw Trouble.noTrash } }
 
 /// The real one.
 @MainActor final class RealOutside: Outside {
     override var showsWindows: Bool { true }
+    override init() {
+        super.init()
+        trash = MacTrash()
+        mayTouch = { Worker.belongsToUser($0) }
+    }
+    override var clipboardState: Int { NSPasteboard.general.changeCount }
+    override func pastedFiles() -> [String] { files(on: .general) }
+    override func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) {
+        // More pictures than fit on the screen would only cost time.
+        let items = paths.enumerated().map { i, path in
+            let item = NSDraggingItem(pasteboardWriter: NSURL(fileURLWithPath: path, isDirectory: false))
+            let (image, frame) = pictures.indices.contains(i) ? pictures[i] : (NSImage(size: NSSize(width: 1, height: 1)), pictures.first?.1 ?? .zero)
+            item.setDraggingFrame(frame, contents: i < 12 ? image : nil)
+            return item
+        }
+        view.beginDraggingSession(with: items, event: event, source: view)
+    }
     override func open(_ file: URL, with program: URL?, done: @escaping @Sendable (NSRunningApplication?, Error?) -> Void) {
         let how = NSWorkspace.OpenConfiguration()
         if let program { NSWorkspace.shared.open([file], withApplicationAt: program, configuration: how, completionHandler: done) } else { NSWorkspace.shared.open(file, configuration: how, completionHandler: done) }

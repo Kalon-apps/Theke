@@ -22,7 +22,9 @@ import QuickLookUI
         if !event.modifierFlags.isDisjoint(with: [.command, .control]), controller?.handle(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
-    /// "Copy" and "Select All" in the menu, when no text field takes them.
+    /// These of the menu, when no text field takes them.
+    @objc func cut(_ sender: Any?) { controller?.run(.cut_files) }
+    @objc func paste(_ sender: Any?) { controller?.run(.paste) }
     @objc func copy(_ sender: Any?) { controller?.run(.copy_files) }
     @objc override func selectAll(_ sender: Any?) { controller?.run(.select_all) }
     override func sendEvent(_ event: NSEvent) {

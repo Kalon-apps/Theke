@@ -13,6 +13,7 @@ How the program behaves.
 | `start_in` | `"home"` | "home", "last" or a folder | where a new window begins; "last" opens the tabs of the last window again |
 | `typing` | `"keys"` | "keys" or "filter" or "search" | what letters do: work as keys as in Vim, filter this folder, or search below it |
 | `single_click` | `false` | true or false | open with one click instead of two |
+| `file_changes` | `false` | true or false | let the program change files: copy, move, rename, Trash, undo; when off it can only show them |
 | `new_tab_in_front` | `true` | true or false | go to a folder that is opened in a new tab |
 | `terminal` | `"Terminal"` | the name of a program | the terminal for "Terminal here", by its name |
 | `terminal_command` | `[]` | a list of words | for terminals that need a command, such as ["/opt/homebrew/bin/kitty", "--directory", "{folder}"]; wins over terminal |

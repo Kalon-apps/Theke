@@ -1,0 +1,286 @@
+import AppKit
+import BrowserCore
+import FileWorker
+
+/// Everything in a window that changes files. The worker does it; here are the questions before and the words after.
+extension BrowserController {
+    var changes: Changes { app.changes }
+
+    /// Says why, if the switch in the settings is off.
+    private func mayChange() -> Bool {
+        if look.settings.fileChanges { return true }
+        say("Changing files is switched off. “file_changes = true” in the settings (⌘,) switches it on")
+        return false
+    }
+    /// The selected items, but not while the keys belong to the sidebar.
+    private func chosen() -> [String]? {
+        guard mayChange(), !isInSidebar else { return nil }
+        let paths = pane.chosenPaths
+        if paths.isEmpty { say("Nothing is selected") }
+        return paths.isEmpty ? nil : paths
+    }
+
+    func change(_ command: Command) {
+        // First the answer, then something new.
+        guard question == nil || command == .stop_change else { return }
+        switch command {
+        case .cut_files:
+            guard let paths = chosen() else { return }
+            app.outside.copyFiles(paths)
+            changes.setCut(paths)
+            say(paths.count == 1 ? "“\(Paths.name(paths[0]))” will be moved to where you paste it" : "\(Wording.grouped(paths.count)) items will be moved to where you paste them")
+        case .paste, .move_here:
+            guard mayChange() else { return }
+            let paths = app.outside.pastedFiles()
+            guard !paths.isEmpty else { return say("There are no files to paste") }
+            let isMove = command == .move_here || changes.isCut(paths)
+            start(isMove ? .move(paths, to: pane.folder) : .copy(paths, to: pane.folder)) { [weak self] in if isMove, $0.count > 0 { self?.changes.setCut(nil) } }
+        case .duplicate:
+            guard let paths = chosen(), let folder = Paths.parent(paths[0]) else { return }
+            guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("These are in different folders") }
+            start(.copy(paths, to: folder))
+        case .trash: chosen().map { start(.trash($0)) }
+        case .delete_for_good:
+            guard let paths = chosen() else { return }
+            ask(.init(title: "Delete \(what(paths)) for good?", lines: [("", "This can't be undone.")], answers: [
+                .init(title: "Cancel", key: "escape") { [weak self] in self?.dropQuestion() },
+                .init(title: "Delete", key: "d") { [weak self] in self?.dropQuestion(); self?.start(.deleteForGood(paths)) },
+            ]))
+        case .rename: if chosen() != nil, let row = pane.shown.cursor { beginRenaming(row) }
+        case .new_folder: askName("New folder in “\(pane.title)”") { .newFolder(in: $0, name: $1) }
+        case .new_file: askName("New file in “\(pane.title)”") { .newFile(in: $0, name: $1) }
+        case .undo, .redo:
+            guard mayChange() else { return }
+            changes.turn(command == .redo, in: self) { [weak self] outcome in
+                guard let self else { return }
+                guard let outcome else { return say(command == .redo ? "There is nothing to do again" : "There is nothing to undo") }
+                finished(outcome, command == .redo ? "Done again: " : "Undone: ")
+            }
+        case .stop_change: if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
+        default: break
+        }
+    }
+
+    private func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
+
+    func start(_ change: Change, then: @escaping (Outcome) -> Void = { _ in }) {
+        changes.start(change, in: self) { [weak self] outcome in
+            then(outcome)
+            self?.finished(outcome, "")
+        }
+    }
+
+    /// Selects what is new here and says in one line what was done, or in a list what wasn't.
+    private func finished(_ outcome: Outcome, _ before: String) {
+        app.windows.forEach { $0.pane.refresh() }
+        pane.refresh(selecting: outcome.results.filter { Paths.parent($0) == pane.folder }.map(Paths.name))
+        showStatus()
+        let name = outcome.problems.first.map { $0.name.isEmpty ? "" : "“\($0.name)”: " } ?? ""
+        if outcome.problems.count > 1 {
+            let shown = outcome.problems.prefix(8).map { (name: "", text: "“\($0.name)”: \($0.trouble.reason)") }
+            let more = outcome.problems.count - shown.count
+            return ask(.init(title: "\(Wording.grouped(outcome.problems.count)) items were left as they were", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []),
+                             answers: [.init(title: "OK", key: "escape") { [weak self] in self?.dropQuestion() }]))
+        }
+        if let problem = outcome.problems.first { return say("Not done. " + name + problem.trouble.reason) }
+        if outcome.isStopped { return say("Stopped. \(Wording.count(outcome.count, "item")) done, the others are as they were") }
+        if outcome.count == 0 { return say("Nothing was changed") }
+        say(before + outcome.title + (outcome.skipped > 0 ? ", \(Wording.grouped(outcome.skipped)) left out" : ""))
+    }
+
+    // MARK: Questions
+
+    func ask(_ content: QuestionView.Content) {
+        question?.cancel()
+        let view = QuestionView(look, content)
+        view.frame = root.bounds
+        root.addSubview(view)
+        question = view
+        view.takeKeys()
+    }
+    /// Takes the question away without an answer, as the Escape key does.
+    func dropQuestion() {
+        guard let view = question else { return }
+        question = nil
+        view.removeFromSuperview()
+        window.makeFirstResponder(nil)
+        view.cancel()
+    }
+
+    private func askName(_ title: String, _ change: @escaping (_ folder: String, _ name: String) -> Change) {
+        guard mayChange() else { return }
+        let folder = pane.folder
+        ask(.init(title: title, answers: [
+            .init(title: "Make", key: "return") { [weak self] in
+                guard let self, let view = question else { return }
+                let name = view.typed
+                if let trouble = Names.check(name) { return view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
+                if pane.model.row(named: name) != nil { return view.complaint = "There is already “\(name)” here" }
+                dropQuestion()
+                start(change(folder, name))
+            },
+            .init(title: "Cancel", key: "escape") { [weak self] in self?.dropQuestion() },
+        ], field: ("", "Name")))
+    }
+
+    /// The name is taken. `answer` is called once, also when the window closes.
+    func ask(_ conflict: Conflict, answer: @escaping (Conflict.Answer, Bool) -> Void) {
+        var isAnswered = false
+        func give(_ a: Conflict.Answer) -> () -> Void {
+            { [weak self] in
+                guard !isAnswered else { return }
+                isAnswered = true
+                let forAll = self?.question?.isForAll ?? false
+                self?.dropQuestion()
+                answer(a, forAll)
+            }
+        }
+        func about(_ f: Facts) -> String {
+            let w = look.settings.wording, date = w.date(UInt32(clamping: f.modified / 1_000_000_000), now: Int(Date().timeIntervalSince1970))
+            return (f.kind == .file ? w.size(f.size) + ", " : f.kind == .folder ? "Folder, " : "Link, ") + "changed " + date
+        }
+        let isNewer = conflict.sourceFacts.modified > conflict.targetFacts.modified, isSame = conflict.sourceFacts.modified == conflict.targetFacts.modified
+        var answers: [QuestionView.Answer] = [.init(title: "Keep both", key: "b", action: give(.keepBoth))]
+        if conflict.canReplace { answers.append(.init(title: "Replace", key: "r", action: give(.replace))) }
+        if conflict.canMerge { answers.append(.init(title: "Merge", key: "m", action: give(.merge))) }
+        answers += [.init(title: "Skip", key: "s", action: give(.skip)), .init(title: "Stop", key: "escape", action: give(.stop))]
+        let folder = Paths.name(Paths.parent(conflict.target) ?? "/")
+        ask(.init(title: "“\(Paths.name(conflict.target))” is already in “\(folder)”", lines: [
+            ("New", about(conflict.sourceFacts) + (isSame ? "" : isNewer ? " (newer)" : " (older)")), ("Here", about(conflict.targetFacts)),
+            ("", conflict.canReplace ? "What is replaced goes to the Trash." : "It can't be replaced safely, so only these are offered."),
+        ], answers: answers, forAll: true))
+    }
+
+    // MARK: Renaming in its place
+
+    private func beginRenaming(_ row: Int) {
+        guard let view = active else { return }
+        endRenaming()
+        view.reveal(row)
+        let path = pane.path(row), name = Paths.name(path)
+        let field = NameField(look, name, isFolder: pane.shown.entry(row).opensAsFolder) { [weak self] new in
+            guard let self else { return }
+            endRenaming()
+            guard let new, new != name else { return }
+            if let trouble = Names.check(new) { return say("Not renamed: " + trouble.reason) }
+            start(.rename(path, to: new))
+        }
+        renaming = (field, pane.shown.name(row), path)
+        view.addSubview(field)
+        placeNameField()
+        field.takeKeys()
+    }
+    func endRenaming() {
+        guard let (field, _, _) = renaming else { return }
+        renaming = nil
+        field.close()
+        window.makeFirstResponder(nil)
+    }
+    /// The rows may have moved.
+    func placeNameField() {
+        guard let (field, _, path) = renaming else { return }
+        guard let view = active, field.superview === view, let row = view.model.selectedRows.first(where: { pane.path($0) == path }) ?? view.model.cursor.flatMap({ pane.path($0) == path ? $0 : nil }) else { return endRenaming() }
+        field.frame = view.nameRect(row)
+    }
+
+    // MARK: Dragging
+
+    /// Where something that is dropped would go, and what would happen to it.
+    func drop(_ paths: [String], on folder: String?, _ offered: NSDragOperation) -> NSDragOperation {
+        guard look.settings.fileChanges, let folder, !paths.isEmpty, !paths.contains(where: { Paths.isInside(folder, $0) }) else { return [] }
+        if folder == app.surroundings.home + "/.Trash" { return offered.contains(.move) ? .move : offered.contains(.generic) ? .generic : [] }
+        // With Option macOS offers only copying, with Command only moving.
+        let isHere = paths.allSatisfy { Paths.parent($0) == folder }
+        if offered == .copy { return .copy }
+        if isHere { return [] }
+        let isSameDisk = paths.allSatisfy { Disk.holding($0, in: app.disks)?.path == Disk.holding(folder, in: app.disks)?.path }
+        if offered.contains(.move), isSameDisk || !offered.contains(.copy) { return .move }
+        if offered.contains(.generic), !offered.contains(.copy) { return .move }
+        return offered.contains(.copy) ? .copy : []
+    }
+    func dropped(_ paths: [String], on folder: String, _ operation: NSDragOperation) -> Bool {
+        guard operation != [] else { return false }
+        if folder == app.surroundings.home + "/.Trash" { start(.trash(paths)) } else { start(operation == .copy ? .copy(paths, to: folder) : .move(paths, to: folder)) }
+        return true
+    }
+
+    /// The folder that a drop on this row goes to: the folder in the row, or the one that is shown.
+    func folder(in view: RowsView, at row: Int?) -> String? {
+        let shown = columns.folder(of: view) ?? pane.folder
+        if let row, view.model.entry(row).opensAsFolder { return view === active ? pane.path(row) : Paths.join(shown, view.model.name(row)) }
+        return view === active && pane.found != nil ? nil : shown
+    }
+
+    func rows(_ view: RowsView, drag row: Int, _ event: NSEvent) {
+        let rows: [Int], paths: [String]
+        if view === active {
+            if !pane.shown.isSelected(row) { pane.shown.setCursor(row); showSelection() }
+            rows = pane.shown.selectedRows
+            paths = pane.chosenPaths
+        } else { rows = [row]; paths = [Paths.join(columns.folder(of: view) ?? pane.folder, view.model.name(row))] }
+        app.outside.drag(paths, view.pictures(rows), event, view)
+    }
+    func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
+        drop(app.outside.files(on: info.draggingPasteboard), on: folder(in: view, at: row), info.draggingSourceOperationMask)
+    }
+    func rows(_ view: RowsView, dropAt row: Int?, _ info: NSDraggingInfo) -> Bool {
+        guard let folder = folder(in: view, at: row) else { return false }
+        let paths = app.outside.files(on: info.draggingPasteboard)
+        return dropped(paths, on: folder, drop(paths, on: folder, info.draggingSourceOperationMask))
+    }
+    /// The Trash in the Dock leaves the work to the program that the files come from.
+    func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges { start(.trash(paths)) } }
+    var dragsMove: Bool { look.settings.fileChanges }
+    func isCut(_ view: RowsView, _ row: Int) -> Bool {
+        guard let cut = changes.cut, cut.clipboard == app.outside.clipboardState else { return false }
+        return cut.paths.contains(view === active ? pane.path(row) : Paths.join(columns.folder(of: view) ?? "", view.model.name(row)))
+    }
+}
+
+/// The field in which a name is changed, in its row.
+@MainActor final class NameField: NSTextField, NSTextFieldDelegate {
+    private var done: ((String?) -> Void)?
+    private let isFolder: Bool
+
+    init(_ look: Look, _ name: String, isFolder: Bool, done: @escaping (String?) -> Void) {
+        self.done = done
+        self.isFolder = isFolder
+        super.init(frame: .zero)
+        stringValue = name
+        isBordered = false
+        focusRingType = .none
+        usesSingleLineMode = true
+        cell?.isScrollable = true
+        font = look.lines.font(.normal)
+        textColor = look.palette[.text].nsColor
+        backgroundColor = look.palette[.field].nsColor
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        delegate = self
+        setAccessibilityLabel("Name")
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func takeKeys() {
+        window?.makeFirstResponder(self)
+        guard let editor = currentEditor() as? NSTextView else { return }
+        // Without the ending, which is seldom meant.
+        editor.selectedRange = NSRange(location: 0, length: (Names.split(stringValue, isFolder: isFolder).stem as NSString).length)
+    }
+    func close() { done = nil; removeFromSuperview() }
+    private func end(_ name: String?) { let d = done; done = nil; d?(name) }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(insertNewline(_:)): end(stringValue)
+        case #selector(cancelOperation(_:)): end(nil)
+        default: return false
+        }
+        return true
+    }
+    /// A click somewhere else takes the new name, as everywhere on the Mac.
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard done != nil else { return }
+        DispatchQueue.main.async { [weak self] in guard let self, self.currentEditor() == nil else { return }; self.end(self.stringValue) }
+    }
+}

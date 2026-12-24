@@ -1,0 +1,146 @@
+import AppKit
+import BrowserCore
+
+/// A question in the middle of the window, with an answer for each key. It is also the place where a new name is typed.
+@MainActor final class QuestionView: ZonedView, NSTextFieldDelegate {
+    struct Answer {
+        let title: String
+        /// As in the settings: "r", "return", "escape".
+        let key: String
+        let action: () -> Void
+    }
+    struct Content {
+        var title: String
+        /// Pairs such as ("Here", "12 KB, yesterday"); without the first one a plain line.
+        var lines: [(name: String, text: String)] = []
+        /// The first one is the one that Return gives.
+        var answers: [Answer]
+        /// Nil if there is nothing to type.
+        var field: (text: String, hint: String)?
+        /// "The same for all that follow", if more may follow.
+        var forAll = false
+    }
+    let content: Content
+    private(set) var isForAll = false
+    private let field = NSTextField()
+    var typed: String { field.stringValue }
+    /// What is wrong with what was typed.
+    var complaint: String? { didSet { rebuild() } }
+
+    init(_ look: Look, _ content: Content) {
+        self.content = content
+        super.init(look)
+        guard let text = content.field else { return }
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.font = look.lines.font(.normal)
+        field.textColor = look.palette[.text].nsColor
+        field.placeholderAttributedString = NSAttributedString(string: text.hint, attributes: [.font: field.font!, .foregroundColor: look.palette[.muted].nsColor])
+        field.stringValue = text.text
+        field.setAccessibilityLabel(text.hint)
+        field.delegate = self
+        addSubview(field)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func takeKeys() {
+        guard content.field != nil else { window?.makeFirstResponder(nil); return }
+        window?.makeFirstResponder(field)
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = look.palette[.accent].nsColor
+    }
+    func controlTextDidChange(_ notification: Notification) { if complaint != nil { complaint = nil } }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(insertNewline(_:)): content.answers.first?.action()
+        case #selector(cancelOperation(_:)): cancel()
+        default: return false
+        }
+        return true
+    }
+
+    /// The answer of the Escape key: nothing happens.
+    func cancel() { content.answers.first { $0.key == "escape" }?.action() }
+
+    /// True if the key meant something here. A field gets all others.
+    func press(_ chord: KeyChord) -> Bool {
+        guard content.field == nil else { return false }
+        if content.forAll, chord.key == "a", chord.modifiers.isEmpty { isForAll.toggle(); rebuild(); return true }
+        if chord.key == "return" { content.answers.first?.action() } else if chord.modifiers.isEmpty { content.answers.first { $0.key == chord.key }?.action() }
+        return true
+    }
+
+    // MARK: Drawing
+
+    private var step: CGFloat { look.settings.fontSize + 9 }
+    private var box: CGRect {
+        let width = min(bounds.width - 32, 460)
+        var height = 24 + 26 + CGFloat(content.lines.count) * step + 20 + 32 + 20
+        if content.field != nil { height += 44 }
+        if content.forAll { height += 32 }
+        if complaint != nil { height += step }
+        return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(TopBar.height + 8, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
+    }
+    private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(content.lines.count) * step, width: box.width - 48, height: 32) }
+    private func answerWidth(_ a: Answer) -> CGFloat { look.lines.line(a.title, .init(font: .strong, role: .text)).width + 28 + keyWidth(a) }
+    private func keyWidth(_ a: Answer) -> CGFloat { sign(a).isEmpty ? 0 : look.lines.line(sign(a), .init(font: .small, role: .text)).width + 8 }
+    private func sign(_ a: Answer) -> String { KeyChord(a.key)?.symbols ?? "" }
+    /// From the right, the first answer at the outer end.
+    private var answers: [CGRect] {
+        var x = box.maxX - 24
+        return content.answers.map { a in
+            let width = answerWidth(a)
+            x -= width
+            defer { x -= 8 }
+            return CGRect(x: x, y: box.maxY - 52, width: width, height: 32)
+        }
+    }
+    private var forAll: CGRect { CGRect(x: box.minX + 20, y: box.maxY - 86, width: box.width - 40, height: 26) }
+
+    override func makeZones() -> [Zone] {
+        field.frame = fieldBox.insetBy(dx: 10, dy: 0)
+        let height = field.font.map { ceil($0.boundingRectForFont.height) } ?? 18
+        field.frame = CGRect(x: fieldBox.minX + 10, y: (fieldBox.midY - height / 2).rounded(), width: fieldBox.width - 20, height: height)
+        var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: a.action) }
+        if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
+        return zones
+    }
+
+    override func paint(_ p: Painter) {
+        p.fill(bounds, .window, opacity: 0.6)
+        p.fill(box, .panel, radius: look.radius * 1.2)
+        p.frame(box, .line, radius: look.radius * 1.2)
+        let left = box.minX + 24, width = box.width - 48
+        p.text(content.title, .strong, .text, x: left, middle: box.minY + 32, width: width, cutMiddle: true)
+        var y = box.minY + 58
+        let names = content.lines.map { look.lines.line($0.name, .init(font: .normal, role: .muted)).width }.max() ?? 0
+        for line in content.lines {
+            p.text(line.name, .normal, .muted, x: left, middle: y)
+            let x = line.name.isEmpty ? left : left + names + 14
+            p.text(line.text, .normal, line.name.isEmpty ? .muted : .text, x: x, middle: y, width: box.maxX - 24 - x, cutMiddle: true)
+            y += step
+        }
+        if content.field != nil {
+            p.fill(fieldBox, .field, radius: look.radius * 0.7)
+            if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + 16, width: width) }
+        }
+        if content.forAll {
+            let mark = CGRect(x: forAll.minX + 4, y: forAll.midY - 8, width: 16, height: 16)
+            p.fill(mark, isForAll ? .accent : .field, radius: 4)
+            if isForAll { p.symbol("checkmark", .on_accent, at: CGPoint(x: mark.midX, y: mark.midY), size: 9, bold: true) }
+            let end = mark.maxX + 10 + p.text("The same for all that follow", .normal, .text, x: mark.maxX + 10, middle: forAll.midY)
+            p.text("a", .small, .muted, x: end + 8, middle: forAll.midY)
+        }
+        for (i, (a, rect)) in zip(content.answers, answers).enumerated() {
+            let isMain = i == 0
+            p.fill(rect, isMain ? .accent : hovered == i ? .line : .field, radius: look.radius * 0.7)
+            let end = rect.minX + 14 + p.text(a.title, .strong, isMain ? .on_accent : .text, x: rect.minX + 14, middle: rect.midY)
+            p.text(sign(a), .small, isMain ? .on_accent : .muted, x: end + 8, middle: rect.midY)
+        }
+    }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityLabel() -> String? { content.title + ". " + content.lines.map { ($0.name + " " + $0.text).trimmingCharacters(in: .whitespaces) }.joined(separator: ". ") }
+}

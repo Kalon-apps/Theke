@@ -10,12 +10,13 @@ public enum Command: String, CaseIterable, Sendable {
     case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
     case tab_1, tab_2, tab_3, tab_4, tab_5, tab_6, tab_7, tab_8, last_tab
     case new_window, open_in_window, close_window, switch_area
-    case open_with, look_inside, show_in_finder, open_terminal, copy_files, copy_path, copy_name, pin_folder, show_menu
+    case open_with, look_inside, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
+    case copy_files, cut_files, paste, move_here, duplicate, rename, new_folder, new_file, trash, delete_for_good, undo, redo, stop_change
     case show_keys, open_settings, quit
 
     public enum Group: String, CaseIterable, Sendable {
         case moving = "Moving", going = "Going places", finding = "Finding", selecting = "Selecting", looking = "Looking", sorting = "Sorting"
-        case tabs = "Tabs and windows", files = "Files", program = "Program"
+        case tabs = "Tabs and windows", files = "Files", changing = "Changing files", program = "Program"
     }
 
     public var info: (title: String, group: Group, keys: [String]) {
@@ -94,11 +95,24 @@ public enum Command: String, CaseIterable, Sendable {
         case .look_inside: return ("Look inside a package", .files, ["L"])
         case .show_in_finder: return ("Show in Finder", .files, ["g f"])
         case .open_terminal: return ("Terminal here", .files, ["!", "f4"])
-        case .copy_files: return ("Copy", .files, ["y", "cmd+c"])
         case .copy_path: return ("Copy the path", .files, ["c p", "cmd+alt+c"])
         case .copy_name: return ("Copy the name", .files, ["c n"])
         case .pin_folder: return ("Pin or unpin the folder", .files, ["m", "cmd+ctrl+t"])
         case .show_menu: return ("Menu for the selected files", .files, ["ctrl+return"])
+
+        case .copy_files: return ("Copy", .changing, ["y", "cmd+c"])
+        case .cut_files: return ("Cut, to move it with Paste", .changing, ["x", "cmd+x"])
+        case .paste: return ("Paste", .changing, ["p", "cmd+v"])
+        case .move_here: return ("Move here what was copied", .changing, ["P", "cmd+alt+v"])
+        case .duplicate: return ("Duplicate", .changing, ["c c", "cmd+d"])
+        case .rename: return ("Rename", .changing, ["r", "f2"])
+        case .new_folder: return ("New folder", .changing, ["a", "cmd+shift+n"])
+        case .new_file: return ("New empty file", .changing, ["A", "cmd+alt+n"])
+        case .trash: return ("Move to the Trash", .changing, ["d d", "cmd+backspace"])
+        case .delete_for_good: return ("Delete for good, after a question", .changing, ["d D", "cmd+alt+backspace"])
+        case .undo: return ("Undo", .changing, ["u", "cmd+z"])
+        case .redo: return ("Do it again", .changing, ["U", "cmd+shift+z", "ctrl+r"])
+        case .stop_change: return ("Stop copying", .changing, ["cmd+."])
 
         case .show_keys: return ("All keys", .program, ["?", "f1"])
         case .open_settings: return ("Settings file", .program, ["cmd+,"])
@@ -107,7 +121,9 @@ public enum Command: String, CaseIterable, Sendable {
     }
 
     public var title: String { info.title }
+    /// Needs `file_changes = true`.
+    public var changesFiles: Bool { info.group == .changing && self != .copy_files }
 
     /// While a text field is in use these keys belong to the text.
-    public var yieldsToText: Bool { [.select_all, .copy_files, .parent_folder, .open].contains(self) }
+    public var yieldsToText: Bool { [.select_all, .copy_files, .cut_files, .paste, .undo, .redo, .parent_folder, .open, .trash].contains(self) }
 }

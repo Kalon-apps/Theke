@@ -4,26 +4,6 @@ import TestFolders
 import Testing
 @testable import FileWorker
 
-/// A Trash of our own: a folder in the test's folder.
-final class StandInTrash: TrashCan, @unchecked Sendable {
-    let main: String
-    var trouble: Trouble?
-    init(_ folder: String) { main = folder; try! FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
-    func put(_ path: String) throws -> String {
-        if let trouble { throw trouble }
-        // Each disk has a Trash of its own.
-        var folder = main, up = (path as NSString).deletingLastPathComponent
-        while up.count > 1 { if access(up + "/trash", F_OK) == 0 { folder = up + "/trash"; break }; up = (up as NSString).deletingLastPathComponent }
-        for n in 0... {
-            let target = folder + "/" + (n == 0 ? "" : "\(n) ") + (path as NSString).lastPathComponent
-            if renamex_np(path, target, UInt32(RENAME_EXCL)) == 0 { return target }
-            if errno == ENOTSUP || errno == EINVAL, access(target, F_OK) != 0, rename(path, target) == 0 { return target }
-            if errno != EEXIST, access(target, F_OK) != 0 { throw Trouble(errno) }
-        }
-        throw Trouble.taken
-    }
-}
-
 /// A folder "in" with things in it, an empty folder "out", a Trash and the notes. The worker refuses every path outside.
 final class Bench {
     let folder = TestFolder()

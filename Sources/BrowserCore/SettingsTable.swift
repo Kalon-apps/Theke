@@ -25,6 +25,7 @@ public struct SettingRow: Sendable {
         },
         choice("general", "typing", \.typing, "what letters do: work as keys as in Vim, filter this folder, or search below it"),
         flag("general", "single_click", \.singleClick, "open with one click instead of two"),
+        flag("general", "file_changes", \.fileChanges, "let the program change files: copy, move, rename, Trash, undo; when off it can only show them"),
         flag("general", "new_tab_in_front", \.newTabInFront, "go to a folder that is opened in a new tab"),
         text("general", "terminal", \.terminal, accepts: "the name of a program", "the terminal for \"Terminal here\", by its name") { !$0.isEmpty },
         list("general", "terminal_command", \.terminalCommand, accepts: "a list of words",

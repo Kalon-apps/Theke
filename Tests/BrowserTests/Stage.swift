@@ -13,10 +13,21 @@ import TestFolders
     init(_ home: TestFolder = TestFolder(), config: String? = nil, at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640)) async {
         self.home = home
         if let config { home.file(".config/\(Product.command)/config.toml", config) }
+        outside.trash = StandInTrash(home.path + "/.Trash")
+        let inside = home.path + "/"
+        outside.mayTouch = { $0.hasPrefix(inside) }
         app = App(Surroundings(["HOME": home.path]), outside, forcedDark: true)
         window = app.openWindow([folder.isEmpty ? home.path : home.path + "/" + folder], size: size)
         await settle()
     }
+
+    /// A window that may change files.
+    static func changing(_ home: TestFolder = .ordinary(), config: String = "", at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640)) async -> Stage {
+        await Stage(home, config: "[general]\nfile_changes = true\n" + config, at: folder, size: size)
+    }
+    /// What the question says, one line each; nil if there is none.
+    var question: [String]? { window.question.map { [$0.content.title] + $0.content.lines.map { $0.name.isEmpty ? $0.text : $0.name + ": " + $0.text } } }
+    func has(_ path: String) -> Bool { FileManager.default.fileExists(atPath: home.path + "/" + path) }
 
     /// As if the user had been in these folders of Home before.
     func haveBeen(in folders: String...) { folders.forEach { app.entered(home.path + "/" + $0) } }

@@ -21,6 +21,10 @@ import BrowserCore
     var onOpen: (Place) -> Void = { _ in }
     var onOpenTab: (Place) -> Void = { _ in }
     var onFold: () -> Void = {}
+    /// What would happen to something that is dropped on a place, and the drop itself.
+    var onDragOver: (Place, NSDraggingInfo) -> NSDragOperation = { _, _ in [] }
+    var onDrop: (Place, NSDraggingInfo) -> Bool = { _, _ in false }
+    private var goal: Int? { didSet { if goal != oldValue { needsDisplay = true } } }
     var onEject: (Place) -> Void = { _ in }
     var onMenu: (Row) -> NSMenu? = { _ in nil }
     let scroll = NSScrollView()
@@ -29,6 +33,7 @@ import BrowserCore
     override init(_ look: Look) {
         super.init(look)
         scroll.documentView = self
+        registerForDraggedTypes([.fileURL])
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay
@@ -88,6 +93,7 @@ import BrowserCore
             let hasBar = rect.height > SidebarView.rowHeight
             let box = !hasBar ? rect : CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - 4)
             if isHere { p.fill(box, .accent, radius: look.radius * 0.7) } else if hovered == i || canEject { p.fill(box, .field, radius: look.radius * 0.7) }
+            if goal == i { p.frame(box, .accent, radius: look.radius * 0.7, width: 2) }
             if cursor == i { p.frame(box.insetBy(dx: isHere ? 2 : 0, dy: isHere ? 2 : 0), isHere ? .on_accent : .accent, radius: look.radius * 0.6, width: 1.5) }
             let role: Palette.Role = isHere ? .on_accent : .text
             let middle = !hasBar ? rect.midY : rect.minY + 15
@@ -101,6 +107,21 @@ import BrowserCore
                 p.fill(CGRect(x: bar.minX, y: bar.minY, width: max(3, bar.width * disk.used), height: 3), isHere ? .on_accent : disk.used >= 0.9 ? .warning : .accent, radius: 1.5)
             }
         }
+    }
+    private func place(_ info: NSDraggingInfo) -> Int? {
+        let at = convert(info.draggingLocation, from: nil)
+        return frames.rows.firstIndex { $0.contains(at) }.flatMap { rows[$0].isFolder ? $0 : nil }
+    }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        let i = place(info), operation = i.map { onDragOver(rows[$0].place, info) } ?? []
+        goal = operation == [] ? nil : i
+        return operation
+    }
+    override func draggingExited(_ info: NSDraggingInfo?) { goal = nil }
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        defer { goal = nil }
+        return place(info).map { onDrop(rows[$0].place, info) } ?? false
     }
     override func pressedNothing(_ event: NSEvent) { TopBar.moveWindow(window, event) }
 }
