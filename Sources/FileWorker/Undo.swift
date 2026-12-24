@@ -96,7 +96,12 @@ extension Worker {
             var up = (path as NSString).deletingLastPathComponent
             while up.count > 1 { if case .print? = here[up] { here[up] = nil }; up = (up as NSString).deletingLastPathComponent }
         }
-        for step in items.joined() {
+        // Many renamings in one are looked at one by one.
+        let all = items.joined().flatMap { step -> [Step] in if case .renamed(let moves) = step { return moves.map { .moved($0.from, $0.to, $0.mark) } }; return [step] }
+        /// What each path was left by, for names whose upper and lower case alone were changed.
+        var movedFrom: [String: [Mark]] = [:]
+        for case .moved(let from, _, let mark) in all { movedFrom[from, default: []].append(mark) }
+        for step in all {
             guard goOn() else { throw Trouble.stopped }
             into(step.place)
             switch step {
@@ -110,6 +115,7 @@ extension Worker {
                 guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
                 go(path, nil)
             case .partGone(let path): throw Refusal(name: Worker.name(path), trouble: .partGone)
+            case .renamed: break
             }
         }
         var writable: [String: Bool] = [:]
@@ -145,7 +151,7 @@ extension Worker {
         for path in left where here[path] == nil {
             guard let now = try facts(path) else { continue }
             // Only upper and lower case were changed: the item itself answers to its old name.
-            let isItself = items.joined().contains { if case .moved(path, _, let mark) = $0 { return mark.fits(now) }; return false }
+            let isItself = movedFrom[path]?.contains { $0.fits(now) } == true
             if !isItself { throw Refusal(name: Worker.name(path), trouble: .taken) }
         }
     }
@@ -173,6 +179,7 @@ extension Worker {
                 guard let twin else { throw Trouble.notThere }
                 results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true))
             case .partGone: throw Trouble.partGone
+            case .renamed(let moves): results += try renameAll(moves.reversed().map { Moved(from: $0.to, to: $0.from, mark: $0.mark) })
             }
         }
         return results

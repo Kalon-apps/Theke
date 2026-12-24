@@ -16,6 +16,9 @@ struct Mark: Codable, Equatable {
     }
 }
 
+/// One of many renamings that are done as a whole.
+struct Moved: Codable, Equatable { let from: String, to: String; let mark: Mark }
+
 /// What was done with one item, told so that it can be turned around.
 enum Step: Codable, Equatable {
     /// Something new stands here. `print` tells whether it was changed since; `twin` is what it was copied from.
@@ -27,9 +30,12 @@ enum Step: Codable, Equatable {
     case removed(String, twin: String?)
     /// What stands here has lost a part of what was in it, for good.
     case partGone(String)
+    /// Many names changed as one: all of them, or none.
+    case renamed([Moved])
 
     var place: String {
-        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p): return p }
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p): return p
+        case .renamed(let all): return all.first?.from ?? "" }
     }
 }
 
@@ -67,6 +73,8 @@ enum Line: Codable {
     /// The copy was compared; the original is being removed.
     case removing
     case done([Step])
+    /// These renamings are about to be made, in this order. `done` follows when all of them are.
+    case renaming([Moved])
     /// Undo and redo: the item with this number is being turned around, by all steps up to `turned`; or it was turned back.
     case turning(Int)
     case turned

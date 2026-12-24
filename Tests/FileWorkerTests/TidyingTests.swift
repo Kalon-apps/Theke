@@ -121,3 +121,88 @@ enum TidyingCrash {
     }
     @Test(arguments: ["link", "alias"]) func endedBeforeEveryStep(what: String) { TidyingCrash.tryAll(what) { b in [b.p("out"), b.p("in/a.txt"), b.p("in/dir")] } }
 }
+
+@Suite struct RenameManyTests {
+    let b = Bench()
+    init() {
+        for name in ["a", "b", "c"] { b.folder.file("in/" + name, "was " + name, changed: 1_600_000_000) }
+        b.folder.folder("in/dir")
+    }
+    private func rename(_ pairs: [(String, String)]) -> Outcome { b.worker.perform(.renameMany(pairs.map { Renaming(b.p("in/" + $0.0), to: $0.1) })) }
+    private var texts: [String: String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: b.p("in"))) ?? []
+        return Dictionary(uniqueKeysWithValues: names.map { ($0, b.folder.text("in/" + $0) ?? "folder") })
+    }
+    private func thereAndBack(_ pairs: [(String, String)], _ expected: [String: String], _ place: SourceLocation = #_sourceLocation) {
+        let start = b.tree("in")
+        let o = rename(pairs)
+        #expect(o.problems == [] && texts == expected && b.leftovers.isEmpty, "\(o) \(texts)", sourceLocation: place)
+        #expect(o.count == o.results.count && o.count == pairs.filter { $0.0 != $0.1 }.count, sourceLocation: place)
+        #expect(b.worker.undo()?.problems == [] && b.tree("in") == start && b.leftovers.isEmpty, "\(b.tree("in"))", sourceLocation: place)
+        #expect(b.worker.redo()?.problems == [] && texts == expected && b.leftovers.isEmpty, sourceLocation: place)
+        #expect(b.worker.undo()?.problems == [] && b.tree("in") == start && !b.worker.canUndo, sourceLocation: place)
+    }
+    @Test func allInOneStep() {
+        thereAndBack([("a", "x"), ("b", "y"), ("c", "c"), ("dir", "folder")], ["x": "was a", "y": "was b", "c": "was c", "folder": "folder"])
+    }
+    @Test func namesChangePlaces() {
+        thereAndBack([("a", "b"), ("b", "a")], ["a": "was b", "b": "was a", "c": "was c", "dir": "folder"])
+        thereAndBack([("a", "b"), ("b", "c"), ("c", "a")], ["b": "was a", "c": "was b", "a": "was c", "dir": "folder"])
+    }
+    @Test func oneTakesTheNameAnotherGivesUp() {
+        thereAndBack([("a", "b"), ("b", "c"), ("c", "d")], ["b": "was a", "c": "was b", "d": "was c", "dir": "folder"])
+    }
+    @Test func onlyUpperAndLowerCase() {
+        thereAndBack([("a", "A"), ("b", "B")], ["A": "was a", "B": "was b", "c": "was c", "dir": "folder"])
+    }
+    @Test(arguments: [[("a", "x"), ("b", "c")], [("a", "x"), ("b", "x")], [("a", "x"), ("no", "y")], [("a", "x"), ("b", "y/z")], [("a", "x"), ("b", "C")]])
+    func allOrNone(pairs: [(String, String)]) {
+        let start = b.tree("in")
+        let o = rename(pairs)
+        #expect(!o.problems.isEmpty && o.count == 0 && o.results.isEmpty && b.tree("in") == start && !b.worker.canUndo && b.leftovers.isEmpty, "\(o)")
+    }
+    /// Something else takes a new name after everything has been looked at: what was renamed already goes back.
+    @Test func allOrNoneAlsoWhenANameIsTakenAtTheLastMoment() {
+        let late = b.p("in/y")
+        nonisolated(unsafe) var renames = 0
+        b.worker.hand.beforeChange = { what in
+            guard what == "rename" else { return }
+            renames += 1
+            if renames == 3 { try! Data("late".utf8).write(to: URL(fileURLWithPath: late)) }
+        }
+        let o = rename([("a", "x"), ("b", "y")])
+        #expect(o.problems == [.init(name: "b", trouble: .taken)] && o.count == 0 && texts == ["a": "was a", "b": "was b", "c": "was c", "y": "late", "dir": "folder"], "\(o) \(texts)")
+        #expect(!b.worker.canUndo && b.leftovers.isEmpty)
+    }
+    @Test func stoppedHalfWayAllGoesBack() {
+        let start = b.tree("in")
+        var asked = 0
+        let o = b.worker.perform(.renameMany([Renaming(b.p("in/a"), to: "b"), Renaming(b.p("in/b"), to: "a")]), goOn: { asked += 1; return asked < 4 })
+        #expect(o.isStopped && o.count == 0 && b.tree("in") == start && !b.worker.canUndo && b.leftovers.isEmpty, "\(o) \(texts)")
+    }
+    @Test func endedBeforeEveryStep() {
+        TidyingCrash.tryAll("rename", also: { b in b.folder.file("in/c", "c") }, check: { b, step in
+            let names = Set((try? FileManager.default.contentsOfDirectory(atPath: b.p("in"))) ?? [])
+            #expect(names == ["a.txt", "b.txt", "c", "dir"] || names == ["a.txt", "b.txt", "C", "dir"], "all or none, step \(step): \(names)")
+        }) { b in [b.p("out"), b.p("in/a.txt"), "b.txt", b.p("in/b.txt"), "a.txt", b.p("in/c"), "C"] }
+    }
+}
+
+@Suite struct RenameAsideTests {
+    /// After a crash in the middle of names changing places, something new has one of the names. Nothing may stay under a hidden name.
+    @Test func nothingStaysHidden() {
+        for step in 1...200 {
+            let b = Bench()
+            b.folder.file("in/a", "was a"); b.folder.file("in/b", "was b"); b.folder.folder("out")
+            let ended = CrashTests.run([b.path, b.p("notes"), b.p("trash"), "\(step)", "rename", "-", b.p("out"), b.p("in/a"), "b", b.p("in/b"), "a"])
+            let taken = ["a", "b"].first { !FileManager.default.fileExists(atPath: b.p("in/" + $0)) }
+            if let taken { b.folder.file("in/" + taken, "new") }
+            _ = Bench.worker(b.p("notes"), b.trash, b.path).recover()
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: b.p("in"))) ?? []
+            let texts = Set(names.compactMap { b.folder.text("in/" + $0) })
+            #expect(!names.contains { $0.hasPrefix(".") } && texts.isSuperset(of: ["was a", "was b"]), "step \(step): \(names)")
+            if ended != nil { return }
+        }
+        Issue.record("it never came to an end")
+    }
+}

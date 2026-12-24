@@ -3,7 +3,125 @@ import Foundation
 
 /// Many names at once, folders made around files, aliases and links, and what is in the Trash.
 extension Worker {
-    func renameMany(_ all: [Renaming], _ outcome: inout Outcome) throws { throw Trouble.other(ENOTSUP) }
+    /// All of them or none; names may change places. One step, so that it is undone as a whole, and after a crash
+    /// taken back as a whole.
+    func renameMany(_ all: [Renaming], _ outcome: inout Outcome) throws {
+        let todo = renamings(all, &outcome)
+        guard outcome.problems.isEmpty, !todo.isEmpty else { return }
+        let wanted = Set(todo.map { Worker.key($0.folder, $0.new) })
+        var first: [Moved] = [], then: [Moved] = []
+        for one in todo {
+            var from = one.folder.path(one.name)
+            // Whoever has a name that one of them wants steps aside first.
+            if wanted.contains(Worker.key(one.folder, one.name)) {
+                let aside = one.folder.path(mark + "aside-" + String(UInt32.random(in: 0 ... .max), radix: 36))
+                first.append(Moved(from: from, to: aside, mark: one.mark))
+                from = aside
+            }
+            then.append(Moved(from: from, to: one.folder.path(one.new), mark: one.mark))
+        }
+        do {
+            outcome.results = try renameAll(first + then)
+            outcome.count = todo.count
+        } catch let problem as Refusal {
+            outcome.problems.append(.init(name: problem.name, trouble: problem.trouble))
+        }
+    }
+
+    /// Does the renamings in their order. They are noted once before the first and once after the last, which is quick also
+    /// for many. If one fails, those before it are taken back. Returns where the items are now.
+    func renameAll(_ moves: [Moved]) throws -> [String] {
+        hand.onHolding = { [journal] in try journal.add(.holding($0, from: $1)) }
+        defer { hand.onHolding = nil }
+        try journal.add(.renaming(moves))
+        course.total += Int64(moves.count)
+        var folders: [String: Folder] = [:], done = 0
+        do {
+            for move in moves {
+                course.name = Worker.name(move.from)
+                try course.add(1)
+                try shift(move.from, move.to, &folders)
+                done += 1
+            }
+        } catch let trouble as Trouble {
+            for move in moves.prefix(done).reversed() { try? shift(move.to, move.from, &folders) }
+            try journal.add(.done([]))
+            if trouble == .stopped { throw trouble }
+            // Named as the user knows it.
+            let failed = moves[done], original = moves.prefix(done).first { $0.to == failed.from }?.from ?? failed.from
+            throw Refusal(name: Worker.name(original), trouble: trouble)
+        }
+        try journal.add(.done([.renamed(moves)]))
+        let targets = Set(moves.map(\.from))
+        return moves.map(\.to).filter { !targets.contains($0) || !Worker.name($0).hasPrefix(mark) }
+    }
+    private func shift(_ from: String, _ to: String, _ folders: inout [String: Folder]) throws {
+        let (parent, name) = Worker.split(from), (targetParent, new) = Worker.split(to)
+        func folder(_ path: String) throws -> Folder {
+            if let known = folders[path] { return known }
+            let folder = try Folder(path)
+            folders[path] = folder
+            return folder
+        }
+        try hand.relocate(folder(parent), name, to: folder(targetParent), new)
+    }
+
+    /// After a crash: renamings that were not all made are taken back, the last first. Which were made is told by what
+    /// stands under the new name.
+    func takeBackRenaming(_ lines: [Line]) throws {
+        guard let start = lines.lastIndex(where: { if case .renaming = $0 { return true }; return false }), case .renaming(let moves) = lines[start],
+              !lines[start...].contains(where: { if case .done = $0 { return true }; return false }) else { return }
+        // Empty items that held a name on a disk that needs that.
+        for case .holding(let path, let from) in lines[start...] {
+            let (a, holder) = Worker.split(path), (b, name) = Worker.split(from)
+            if let held = try? Folder(a), (try? Folder(b))?.facts(orNil: name) != nil { try hand.removeHolder(holder, in: held) }
+        }
+        var folders: [String: Folder] = [:]
+        for move in moves.reversed() {
+            let (parent, name) = Worker.split(move.to)
+            guard let there = try? Folder(parent), move.mark.fits(there.facts(orNil: name)) else { continue }
+            do { try shift(move.to, move.from, &folders) } catch Trouble.taken {
+                // Something new has the old name. It must not stay under a hidden one.
+                let (old, wanted) = Worker.split(move.from)
+                try shift(move.to, Worker.join(old, try Names.spare(wanted, in: Folder(old))), &folders)
+            }
+        }
+        try journal.add(.done([]))
+    }
+
+    private typealias Renamed = (folder: Folder, name: String, new: String, mark: Mark)
+    /// Looks at all of them before the first one is touched. The deepest come first, so that no path changes under another.
+    private func renamings(_ all: [Renaming], _ outcome: inout Outcome) -> [Renamed] {
+        var todo: [Renamed] = [], folders: [String: Folder] = [:]
+        let depth = all.map { $0.path.utf8.reduce(0) { $1 == 47 ? $0 + 1 : $0 } }
+        for i in all.indices.sorted(by: { (depth[$1], $0) < (depth[$0], $1) }) {
+            let (parent, given) = Worker.split(all[i].path), new = all[i].name
+            do {
+                let folder = try folders[parent] ?? Folder(parent)
+                folders[parent] = folder
+                outcome.places[folder.path] = parent
+                let name = folder.stored(given)
+                guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+                if name.utf8.elementsEqual(new.utf8) { continue }
+                if facts.isLocked { throw Trouble.locked }
+                if let trouble = Names.check(new, was: name) { throw trouble }
+                todo.append((folder, name, new, Mark(facts)))
+            } catch { outcome.problems.append(.init(name: given, trouble: (error as? Trouble) ?? .other(EIO))) }
+        }
+        // Nobody else may have a new name, and no two the same.
+        let leaving = Set(todo.map { Worker.key($0.folder, $0.name) })
+        var given: Set<String> = []
+        for one in todo {
+            let key = Worker.key(one.folder, one.new)
+            if !given.insert(key).inserted || !leaving.contains(key) && one.folder.facts(orNil: one.new) != nil { outcome.problems.append(.init(name: one.name, trouble: .taken)) }
+        }
+        return todo
+    }
+    /// Two names with the same key are one name to the disk of that folder.
+    private static func key(_ folder: Folder, _ name: String) -> String {
+        let name = name.precomposedStringWithCanonicalMapping
+        return folder.path + "/" + (folder.can(0, VOL_CAP_FMT_CASE_SENSITIVE) ? name : name.lowercased())
+    }
 
     /// A new folder with these in it, all one step to undo.
     func gather(_ paths: [String], _ folder: String, _ name: String, _ outcome: inout Outcome) throws {
