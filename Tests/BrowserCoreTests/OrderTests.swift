@@ -160,6 +160,13 @@ func listing(_ names: [String], _ change: (Int, inout Entry) -> Void = { _, _ in
         m.setSort(Sort(reversed: true))
         #expect(shown(m) == ["c", "b", "a"] && selected(m) == ["a"] && m.cursor == 2)
     }
+    @Test func hidingTheItemUnderTheCursorKeepsTheOthersSelected() {
+        let m = model(["a.jpg", "b.txt", "c.jpg"])
+        m.selectAll()
+        m.setCursorAlone(1)
+        m.setFilter("jpg")
+        #expect(selected(m) == ["a.jpg", "c.jpg"] && m.cursor != nil)
+    }
     @Test func aDraggedAreaSelectsItsRows() {
         let m = model(["a", "b", "c", "d"])
         m.select(rows: 1...9)

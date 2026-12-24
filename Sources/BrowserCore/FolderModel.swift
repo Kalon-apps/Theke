@@ -26,6 +26,14 @@ public final class FolderModel {
     /// Items in the folder that are not on show because they are hidden.
     public var hiddenCount: Int { showHidden ? 0 : listing.entries.reduce(0) { $0 + ($1.flags.contains(.hidden) ? 1 : 0) } }
 
+    /// The same folder for another place on the screen, without the filter and the selection.
+    public func copy() -> FolderModel {
+        let new = FolderModel(sort: sort, showHidden: showHidden)
+        new.replace(listing, order: order)
+        if let cursor { new.setCursor(new.row(named: relativePath(cursor))) }
+        return new
+    }
+
     // MARK: Asking for a row
 
     public func entry(_ row: Int) -> Entry { listing.entries[Int(rows[row])] }
@@ -91,7 +99,10 @@ public final class FolderModel {
         }
         cursor = item.flatMap { rows.firstIndex(of: $0) }
         anchor = start.flatMap { rows.firstIndex(of: $0) } ?? cursor
-        if cursor == nil, let old, !rows.isEmpty { setCursor(min(old, rows.count - 1)) }
+        if cursor == nil, let old, !rows.isEmpty {
+            // Another item takes its place, and is only selected if nothing else is.
+            if selectedCount > 0 { setCursorAlone(old) } else { setCursor(old) }
+        }
     }
 
     // MARK: Cursor and selection
