@@ -31,17 +31,18 @@ public enum FolderReader {
         return listing
     }
 
-    /// Reads an open folder and adds what `keep` accepts.
-    static func read(open folder: Int32, place: UInt32, into listing: inout Listing,
+    static let roomNeeded = 256 * 1024
+    /// Reads an open folder and adds what `keep` accepts. `room`: working memory, for those who read many folders.
+    static func read(open folder: Int32, place: UInt32, into listing: inout Listing, room: UnsafeMutableRawBufferPointer? = nil,
                      keep: (Entry, UnsafeRawBufferPointer) -> Bool, goOn: (Int) -> Bool) throws {
         var wanted = attrlist()
         wanted.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         wanted.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS) | Common.error | Common.name | Common.kind | Common.created
             | Common.modified | Common.access | Common.flags | Common.id | Common.added
         wanted.fileattr = attrgroup_t(ATTR_FILE_DATALENGTH)
-        let size = 256 * 1024
-        let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
-        defer { buffer.deallocate() }
+        let own = room == nil ? UnsafeMutableRawBufferPointer.allocate(byteCount: roomNeeded, alignment: 16) : nil
+        defer { own?.deallocate() }
+        let buffer = (room ?? own!).baseAddress!, size = (room ?? own!).count
         while true {
             guard goOn(listing.count) else { throw ReadError.stopped }
             let count = getattrlistbulk(folder, &wanted, buffer, size, 0)

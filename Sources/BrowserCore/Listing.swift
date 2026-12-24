@@ -88,6 +88,22 @@ public struct Listing: Equatable, Sendable {
         entry.place = UInt32(places.count - 1)
         append(entry, name: name)
     }
+    /// All that a search found in one folder below the start.
+    mutating func append(all other: Listing, in place: String) {
+        guard other.count > 0 else { return }
+        if places.last != place { places.append(place) }
+        let shift = UInt32(names.count), number = UInt32(places.count - 1)
+        names += other.names
+        entries.reserveCapacity(entries.count + other.count)
+        for var entry in other.entries { entry.nameStart += shift; entry.place = number; entries.append(entry) }
+    }
+    /// The same without the others, and without their names.
+    func only(_ items: [Int]) -> Listing {
+        guard items.count < count else { return self }
+        var new = Listing()
+        names.withUnsafeBytes { all in for i in items { new.append(entries[i], name: UnsafeRawBufferPointer(rebasing: all[bytes(i)])) } }
+        return new
+    }
     mutating func append(_ entry: Entry, name: UnsafeRawBufferPointer) {
         var e = entry
         e.nameStart = UInt32(names.count)

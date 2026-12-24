@@ -20,7 +20,7 @@ MainActor.assumeIsolated {
     let paths = arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { Paths.expand($0, from: FileManager.default.currentDirectoryPath, home: surroundings.home) }
     // One program for all windows: a second start from the Terminal gives its folders to the first.
     let same = Bundle.main.bundleIdentifier.map(NSRunningApplication.runningApplications(withBundleIdentifier:)) ?? []
-    let isHidden = arguments.contains("--snapshot") || arguments.contains("--measure") || arguments.contains("--trial")
+    let isHidden = arguments.contains("--snapshot") || arguments.contains("--measure") || arguments.contains("--measure-search") || arguments.contains("--trial")
     if !isHidden, same.contains(where: { $0 != .current }) {
         let how = NSWorkspace.OpenConfiguration(), urls = (paths.isEmpty ? [surroundings.home] : paths).map { URL(fileURLWithPath: $0) }
         NSWorkspace.shared.open(urls, withApplicationAt: Bundle.main.bundleURL, configuration: how) { _, error in exit(error == nil ? 0 : 1) }
@@ -45,6 +45,7 @@ MainActor.assumeIsolated {
         exit(2)
     }
     if arguments.contains("--measure") { Measure.run(arguments, program) }
+    if arguments.contains("--measure-search") { MeasureSearch.run(arguments, program) }
     paths.forEach(program.open)
     withExtendedLifetime(program) { app.run() }
 }

@@ -76,7 +76,7 @@ import BrowserCore
         proc_pidinfo(getpid(), PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
         return (Date().timeIntervalSince1970 - Double(info.pbi_start_tvsec) - Double(info.pbi_start_tvusec) / 1e6) * 1000
     }
-    private static func footprint() -> Double {
+    static func footprint() -> Double {
         var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
         _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
         return Double(info.phys_footprint) / 1_048_576

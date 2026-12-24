@@ -12,6 +12,7 @@ public struct TreeSize: Equatable, Sendable {
     /// Follows no links and goes to no other disk. Nil if it was stopped. `progress` gets the sum so far after each folder.
     public static func of(_ start: String, mayLook: (String) -> Bool = { _ in true }, goOn: () -> Bool = { true }, progress: (TreeSize) -> Void = { _ in }) -> TreeSize? {
         var sum = TreeSize(), waiting = [""], disk: dev_t?
+        let whole = start == "/" ? "/" : start + "/"
         guard mayLook(start) else { return TreeSize(leftOut: 1) }
         while let place = waiting.popLast() {
             guard goOn() else { return nil }
@@ -27,7 +28,7 @@ public struct TreeSize: Equatable, Sendable {
                     if !entry.flags.contains(.folder) { if entry.flags.isDisjoint(with: [.link, .special]) { sum.bytes += entry.size } }
                     else if !entry.flags.contains(.onlyInCloud) {
                         let path = (place.isEmpty ? "" : place + "/") + String(decoding: name, as: UTF8.self)
-                        if TreeSearch.isLeftOut(start, path) || !mayLook(start == "/" ? "/" + path : start + "/" + path) { sum.leftOut += 1 } else { waiting.append(path) }
+                        if TreeSearch.isLeftOut(whole + path) || !mayLook(whole + path) { sum.leftOut += 1 } else { waiting.append(path) }
                     }
                     return false
                 }, goOn: { _ in goOn() })

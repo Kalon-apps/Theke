@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import TestFolders
 import Testing
@@ -42,8 +43,9 @@ import Testing
     }
     @Test func stopsWhenToldAndAtTheLimit() {
         for i in 0..<20 { folder.file("d\(i)/x") }
+        let lock = NSLock()
         nonisolated(unsafe) var asked = 0
-        let r = TreeSearch.run(folder.path, Query("x"), goOn: { asked += 1; return asked < 6 })
+        let r = TreeSearch.run(folder.path, Query("x"), goOn: { lock.lock(); defer { lock.unlock() }; asked += 1; return asked < 6 })
         #expect(r.found.count < 5)
         let l = TreeSearch.run(folder.path, Query("x"), .init(limit: 5))
         #expect(l.reachedLimit && l.found.count == 5)
@@ -53,5 +55,41 @@ import Testing
         folder.link("link", to: "real")
         let r = TreeSearch.run(folder.path + "/link", Query("x"))
         #expect((0..<r.found.count).map(r.found.relativePath) == ["deep/x"])
+    }
+    /// Several folders are read at once; the finds come in the order of the levels all the same, each time the same.
+    @Test func manyFoldersKeepTheirOrder() {
+        for i in 0..<150 { folder.file("d\(i)/x \(i)"); folder.file("d\(i)/below/deep x") }
+        let first = found("x")
+        #expect(first.count == 300 && first.prefix(150).allSatisfy { !$0.contains("below") } && first.suffix(150).allSatisfy { $0.contains("below") })
+        #expect(first.prefix(150).map { $0.split(separator: "/")[0] } == first.suffix(150).map { $0.split(separator: "/")[0] })
+        for _ in 0..<5 { #expect(found("x") == first) }
+        #expect(found("x", .init(limit: 40)) == Array(first.prefix(40)))
+    }
+    /// Names as people really have them.
+    @Test func allKindsOfNames() {
+        let names = ["Ünï/Käse.txt", "cafe\u{301}.md", "ΑΘΗΝΑ.txt", "Москва.doc", "party \u{1F389}.png", "two  spaces.txt", "a.b.c.tar.gz", "line\nbreak.txt", "-minus", "100%.txt", "[x].txt", "*star", "日本語.pdf", "Straße.txt", " leading"]
+        for name in names { folder.file("n/" + name) }
+        for (words, name) in [("käse", "Ünï/Käse.txt"), ("kase", "Ünï/Käse.txt"), ("ka\u{308}se", "Ünï/Käse.txt"), ("CAFÉ", "cafe\u{301}.md"), ("cafe", "cafe\u{301}.md"), ("αθηνα", "ΑΘΗΝΑ.txt"), ("Αθήνα", "ΑΘΗΝΑ.txt"),
+                              ("москва", "Москва.doc"), ("\u{1F389}", "party \u{1F389}.png"), ("spaces two", "two  spaces.txt"), (".tar.", "a.b.c.tar.gz"), ("line break", "line\nbreak.txt"), ("-min", "-minus"),
+                              ("100%", "100%.txt"), ("[x]", "[x].txt"), ("*st", "*star"), ("本", "日本語.pdf"), ("straße", "Straße.txt"), ("strasse", "Straße.txt"), ("leading", " leading")] {
+            let r = found(words)
+            #expect(r.map { $0.precomposedStringWithCanonicalMapping } == ["n/" + name.precomposedStringWithCanonicalMapping], "\(words): \(r)")
+        }
+    }
+    @Test func veryDeepFolders() {
+        // Deeper than a path may be long.
+        folder.folder("deep")
+        var here = open(folder.path + "/deep", O_RDONLY)
+        for _ in 0..<300 { mkdirat(here, "folder", 0o755); let next = openat(here, "folder", O_RDONLY); close(here); here = next }
+        close(openat(here, "needle", O_CREAT | O_WRONLY, 0o644)); close(here)
+        folder.file("needle near")
+        let r = TreeSearch.run(folder.path, Query("needle"))
+        #expect((0..<r.found.count).map(r.found.name).first == "needle near")
+        #expect(r.found.count == 2 || r.refused == 1, "what can't be read is counted: \(r.found.count) \(r.refused)")
+        // Taken away from below, because its path is too long for others too.
+        var all = [open(folder.path + "/deep", O_RDONLY)]
+        while case let next = openat(all.last!, "folder", O_RDONLY), next >= 0 { all.append(next) }
+        unlinkat(all.last!, "needle", 0)
+        for folder in all.reversed() { unlinkat(folder, "folder", AT_REMOVEDIR); close(folder) }
     }
 }

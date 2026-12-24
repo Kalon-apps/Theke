@@ -69,16 +69,20 @@ struct TextSearch: Sendable {
         }
     }
 
-    /// Those of the items that have it, looked at by four at once.
-    func filter(_ items: [Int], _ listing: Listing, _ folder: Int32, goOn: @Sendable () -> Bool) -> [Int] {
-        let at = 4
-        var has = [Bool](repeating: false, count: items.count)
+    /// Leaves in each listing only the files that have it. All files of all folders are shared out among several at once.
+    func filter<One>(_ all: inout [One], listing: WritableKeyPath<One, Listing>, folder: KeyPath<One, Int32>, goOn: @escaping @Sendable () -> Bool) {
+        let files = all.indices.flatMap { at in all[at][keyPath: listing].entries.indices.map { (at, $0) } }
+        guard !files.isEmpty else { return }
+        var has = [Bool](repeating: false, count: files.count)
         has.withUnsafeMutableBufferPointer { has in
-            nonisolated(unsafe) let has = has
-            DispatchQueue.concurrentPerform(iterations: min(at, items.count)) { first in
-                for i in stride(from: first, to: items.count, by: at) where goOn() { has[i] = isIn(listing.name(items[i]), folder, goOn: goOn) }
+            nonisolated(unsafe) let has = has, all = all
+            Several.each(files.count, goOn) { i, _ in
+                let one = all[files[i].0]
+                has[i] = isIn(one[keyPath: listing].name(files[i].1), one[keyPath: folder], goOn: goOn)
             }
         }
-        return items.indices.filter { has[$0] }.map { items[$0] }
+        var fitting = [[Int]](repeating: [], count: all.count)
+        for (i, file) in files.enumerated() where has[i] { fitting[file.0].append(file.1) }
+        for at in all.indices { all[at][keyPath: listing] = all[at][keyPath: listing].only(fitting[at]) }
     }
 }
