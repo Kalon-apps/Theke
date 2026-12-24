@@ -1,0 +1,7 @@
+Parts of this program come from Thyra (https://github.com/Swarnim114/Thyra), used under the MIT License:
+the reader for TOML files, the folder watcher and the store of drawn text lines.
+
+  Copyright (c) 2026 Sylvan Franklin
+  Copyright (c) 2026 Swarnim114
+
+The text of the license is the one in LICENSE. It applies to those parts with the copyright lines above.
