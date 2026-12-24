@@ -65,7 +65,8 @@ struct Preview {
         y += 28
         y = drawName(preview.name, box, y, p) + 26
         if let note = preview.note { p.text(note, .normal, .muted, x: box.minX, middle: y, width: box.width); y += lineHeight }
-        let label = min(84, (preview.facts.map { look.lines.line($0.0, .init(font: .normal, role: .muted)).width }.max() ?? 0) + 16)
+        let widest = preview.facts.map { look.lines.line($0.0, .init(font: .normal, role: .muted)).width }.max() ?? 0
+        let label = min(CGFloat(6.5 * look.settings.fontSize), widest + 16)
         for (name, value) in preview.facts where y < bounds.height - 8 {
             p.text(name, .normal, .muted, x: box.minX, middle: y)
             p.text(value, .normal, .text, x: box.minX + label, middle: y, width: box.width - label, cutMiddle: true)

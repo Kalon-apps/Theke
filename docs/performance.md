@@ -74,6 +74,33 @@ The memory of a window on the screen is about 120 MB in its first second, and 43
 The few late frames in the other folders came in one run and not in the next, so they say nothing about either version.
 Strokes on a real trackpad can't be made by the script; they are to be tried by hand.
 
+The whole of it again in the night of 25 December 2026, nobody else at the Mac, load 2 to 5. The window stands by itself instead of being tiled:
+
+| | Third version | Second version |
+| --- | --- | --- |
+| Start until the first picture, usually / the first time after a build | 88 to 109 ms / 535 to 603 ms | 99 / 460 ms |
+| Into a folder with 100 files | 5 to 9 ms | 5 to 8 ms |
+| Into 10,000 files, the first time / again | 84 to 125 / 41 to 70 ms | 118 to 140 / 30 to 67 ms |
+| Into 100,000 files, the first time / while macOS still knows it | 1.0 to 1.1 s / 0.15 s | 1.1 / 0.3 s |
+| New tab, other tab, close it | 65, 7, 5 ms | |
+| New window, close it | 42, 12 ms | |
+| To columns, to the grid, to the list | 23 to 29, 15 to 17, 12 to 15 ms | 34, –, 12 ms |
+
+| Late frames, longest frame at 120 Hz | Third version | Second version |
+| --- | --- | --- |
+| List: 10,000 names, slow and fast; 400 new programs | 0 %, 8.3 ms | 0 %, 8.3 ms |
+| List: 300 kinds of files, first time | 0.3 %, 17.1 ms (one frame) | 0 %, 8.3 ms |
+| Columns, 10,000 names | 0 %, 8.3 ms | 0 %, 8.3 ms |
+| Grid: 300 photos of 12 million points never seen before; 10,000 names | 0 %, 8.3 ms | |
+| Arrow held, 10,000 names; with previews | 0 %, 8.3 ms; 0.3 %, 17.4 ms | |
+| Changing tabs six times a second | 0 %, 8.3 ms | |
+| Changing the size of the window | 0.4 %, 17.0 ms (one frame) | 0.4 %, 16.7 ms |
+| Typing a name among 10,000 | 3.3 %, 19.9 ms (six frames) | |
+
+Memory: 31 MB at the first picture, about 55 to 61 MB when it is quiet, 156 MB right after 300 photos in the grid, 164 MB with ten tabs, 62 MB
+after closing them. In ten seconds at rest it uses the processor for 1 to 5 thousandths of a second. The first visit of 100,000 files waits for the
+disk, in every version alike.
+
 ## Searching
 
 Made-up trees, a release build, no window; milliseconds until the last find on 25 December 2026, the middle of three rounds (`--measure-search`,
@@ -93,18 +120,25 @@ For it the processor works about twice as much in the smaller trees, because six
 
 ## Many small files
 
-10,000 texts, 116 MB, on the same disk, 25 December 2026, `--measure-copy` in a build for measuring, one round each; seconds. "Before" waited for the
-disk after every line of the notes, now only after those that something else follows:
+10,000 texts, 116 MB, on the same disk, 25 December 2026, `--measure-copy` in a build for measuring, two rounds each, load 2 to 9; seconds. "Before"
+waited for the disk after every line of the notes, now only after those that something else follows, and once more before the hidden folder goes:
 
 | | Now | Before | `cp -R` | `cp -cR` |
 | --- | --- | --- | --- | --- |
-| Copy a folder with all of them | 0.95 | 0.96 | 2.9 | 1.1 |
-| Copy all of them, selected one by one | 7.4 | 8.9 | | |
-| Move them | 5.5 | 6.7 | | |
-| Undo the move | 9.1 | 11.5 | | |
-| To the Trash (a stand-in) | 6.4 | 10.4 | | |
-| Out of it again | 8.9 | 16.5 | | |
-| Delete for good | 8.8 | 12.3 | | |
+| Copy a folder with all of them | 0.94 to 1.03 | 0.96 | 2.9 | 1.1 |
+| Copy all of them, selected one by one | 7.9 to 8.4 | 8.9 | | |
+| Move them | 5.3 | 6.7 | | |
+| Undo the move | 8.4 to 12.4 | 11.5 | | |
+| To the Trash (a stand-in) | 6.0 | 10.4 | | |
+| Out of it again | 8.4 | 16.5 | | |
+| Delete for good | 7.6 | 12.3 | | |
+
+To another disk, here an APFS disk image on the same SSD, three rounds each:
+
+| | Theke | `cp -R` |
+| --- | --- | --- |
+| One file of 5 GB | 4.5 to 6.6 | 3.4 to 8.1 |
+| The folder with 10,000 texts | 2.2 to 3.6 | 1.8 to 4.3 |
 
 Items selected one by one are each done whole or not at all, with a note on the disk before; that is what takes the time.
 

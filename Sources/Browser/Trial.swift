@@ -133,7 +133,10 @@ import Quartz
         func wants(_ part: String) -> Bool { only.isEmpty || only.contains(part) }
         let screen = NSScreen.main!.visibleFrame
         window = app.openWindow([root + "/100"], size: NSSize(width: 1200, height: 800))
-        window.window.setFrame(NSRect(x: screen.midX - 600, y: screen.midY - 400, width: 1200, height: 800), display: false)
+        window.window.setFrame(NSRect(x: screen.midX - 368, y: screen.maxY - 936, width: 737, height: 936), display: false)
+        // A window manager would tile it and move the windows of the person. It leaves dialogs where they are.
+        window.window.setAccessibilitySubrole(.dialog)
+        window.window.level = .floating
         window.window.orderFrontRegardless()
         while window.pane.state == .reading { try? await Task.sleep(for: .microseconds(300)) }
         window.window.displayIfNeeded()
@@ -232,17 +235,34 @@ import Quartz
             say(String(format: "memory after closing nine %.1f MB", Trial.footprint()))
         }
         if only.contains("look") {
+            // Only the window with the keyboard can have Quick Look, so here alone the program comes to the front.
+            NSApp.activate(ignoringOtherApps: true)
+            window.window.makeKeyAndOrderFront(nil)
             window.go(root + "/preview")
             await settled()
-            window.run(.quick_preview)
+            window.quickLook.toggle(window.pane.chosenPaths)
             await pause(1.5)
             say("Quick Look is open: \(QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible), item \(QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared().currentPreviewItem?.previewItemURL?.lastPathComponent ?? "none" : "none")")
             key(125, Trial.down, [.function, .numericPad])
             await pause(0.7)
             say("    after one row down: \(QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared().currentPreviewItem?.previewItemURL?.lastPathComponent ?? "none" : "none"), the cursor is on \(window.pane.cursorPath.map(Paths.name) ?? "none")")
-            window.run(.quick_preview)
+            window.quickLook.toggle(window.pane.chosenPaths)
             await pause(0.7)
             say("Quick Look is closed: \(!QLPreviewPanel.sharedPreviewPanelExists() || !QLPreviewPanel.shared().isVisible)")
+            NSApp.setActivationPolicy(.regular)
+            window.window.level = .normal
+            window.window.setAccessibilitySubrole(.standardWindow)
+            await pause(1)
+            let usual = window.window.frame.size
+            window.window.toggleFullScreen(nil)
+            for _ in 0..<60 where window.window.frame.size == usual || !window.window.styleMask.contains(.fullScreen) { await pause(0.1) }
+            await pause(1.5)
+            say("full screen: \(window.window.styleMask.contains(.fullScreen)), window \(window.window.frame.size) of \(window.window.screen?.frame.size ?? .zero), files \(window.list.scroll.frame)")
+            await scroll("list in full screen", window.list.scroll, 1.5, speed: 45)
+            window.window.toggleFullScreen(nil)
+            for _ in 0..<60 where window.window.frame.size != usual { await pause(0.1) }
+            await pause(0.5)
+            say("back from it: \(!window.window.styleMask.contains(.fullScreen)), window \(window.window.frame.size)")
         }
         if wants("tabs") {
             let before = Trial.footprint()
@@ -251,7 +271,7 @@ import Quartz
             await time("close tab", { window.run(.close_tab) }, until: { true })
             let first = window!
             var second: BrowserController!
-            await time("new window", { second = app.openWindow([root + "/10000"]); second.window.orderFrontRegardless() }, until: { second.pane.state == .ready })
+            await time("new window", { second = app.openWindow([root + "/10000"]); second.window.setAccessibilitySubrole(.dialog); second.window.level = .floating; second.window.orderFrontRegardless() }, until: { second.pane.state == .ready })
             let open = Trial.footprint()
             await time("close window", { second.window.performClose(nil); second = nil }, until: { [self] in app.windows.count == 1 })
             window = first
