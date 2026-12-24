@@ -120,6 +120,7 @@ public struct Disk: Equatable, Sendable {
         return urls.compactMap { url in
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
             let path = Paths.clean(url.path)
+            guard Fence.allows(disk: path) else { return nil }
             let leaves = v.volumeIsEjectable == true || v.volumeIsRemovable == true || v.volumeIsLocal == false || v.volumeIsInternal == false
             return Disk(name: v.volumeLocalizedName ?? Paths.name(path), path: path, free: Int64(v.volumeAvailableCapacity ?? 0),
                         // What can't be written to is always full, which tells nothing.
@@ -140,6 +141,7 @@ public struct Disk: Equatable, Sendable {
 
     /// Free bytes where the folder is; quick, but still away from the main thread.
     public static func free(at path: String) -> Int64? {
+        Fence.check(path)
         var s = statfs()
         return statfs(path, &s) == 0 ? Int64(s.f_bavail) * Int64(s.f_bsize) : nil
     }

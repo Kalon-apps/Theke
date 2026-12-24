@@ -20,7 +20,7 @@ public enum ReadError: Error, Equatable {
 public enum FolderReader {
     /// `goOn` is asked between steps with the number read so far; false stops the reading.
     public static func read(_ path: String, goOn: (Int) -> Bool = { _ in true }) throws -> Listing {
-        SlowDisk.wait(path)
+        Fence.check(path)
         let folder = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard folder >= 0 else { throw ReadError(errno) }
         defer { close(folder) }

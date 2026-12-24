@@ -135,9 +135,10 @@ extension Worker {
         var seen: Set<String> = []
         for path in left where here[path] == nil {
             let (folder, name) = Worker.split(path)
+            guard seen.insert(folder).inserted else { continue }
             var up = folder, comesBack = false
             while up.count > 1, !comesBack { comesBack = left.contains(up); up = (up as NSString).deletingLastPathComponent }
-            guard !comesBack, seen.insert(folder).inserted else { continue }
+            guard !comesBack else { continue }
             guard let there = try? Folder(folder) else { throw Refusal(name: name, trouble: .folderGone) }
             guard mayWrite(there.path) else { throw Refusal(name: name, trouble: .noPermission) }
         }

@@ -73,8 +73,8 @@ import Testing
         home.file("Slow/in/file.txt"); home.file("Slow/a.txt"); home.folder("Slow/Tool.app")
         let s = await Stage(home, config: "[list]\nview = \"\(view)\"\n[look]\nicons = \"system\"")
         nonisolated(unsafe) var isAskedHere: [String] = []
-        SlowDisk.standIn = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; usleep(1_200_000) } }
-        defer { SlowDisk.standIn = nil }
+        Fence.slowDisk = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; usleep(1_200_000) } }
+        defer { Fence.slowDisk = nil }
         var wasReading = false, stayedAtFirst = false
         let pause = await longestPause {
             s.window.go(home.path + "/Slow")

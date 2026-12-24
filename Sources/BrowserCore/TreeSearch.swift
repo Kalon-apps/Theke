@@ -66,6 +66,7 @@ public enum TreeSearch {
     }
 
     private static func open(_ start: String, _ place: String, isStart: Bool) -> Int32? {
+        if isStart { Fence.check(start) }
         // The start may itself be a link; below it no link is followed.
         let folder = Darwin.open(place.isEmpty ? start : start + "/" + place, O_RDONLY | O_DIRECTORY | O_CLOEXEC | (isStart ? 0 : O_NOFOLLOW))
         return folder >= 0 ? folder : nil

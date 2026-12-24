@@ -1,12 +1,12 @@
 import Foundation
 
-/// A new folder for one test, taken away at its end. All of them lie below $BROWSER_TEST_ROOT, or else
-/// macOS's folder for temporary files; every path that leads out of the folder stops the tests.
+/// A new folder for one test, taken away at its end. All of them lie below $BROWSER_TEST_ROOT, which
+/// the program itself then never leaves (see Fence.swift); every path that leads out of the folder stops the tests.
 public final class TestFolder {
     public let path: String
 
     public init() {
-        let root = ProcessInfo.processInfo.environment["BROWSER_TEST_ROOT"] ?? NSTemporaryDirectory() + "browser-tests"
+        guard let root = ProcessInfo.processInfo.environment["BROWSER_TEST_ROOT"] else { fatalError("Run the tests with `make test`; it names the folder they may not leave") }
         let made = URL(fileURLWithPath: root).appendingPathComponent(UUID().uuidString)
         try! FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
         path = String(cString: realpath(made.path, nil)!)

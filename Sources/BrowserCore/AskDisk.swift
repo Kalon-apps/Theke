@@ -7,7 +7,7 @@ public enum AskDisk {
 
     /// What stands at a path, at the end of all links.
     public static func what(_ path: String) -> Answer {
-        SlowDisk.wait(path)
+        Fence.check(path)
         var s = stat()
         guard stat(path, &s) == 0 else { return .nothing }
         return s.st_mode & S_IFMT == S_IFDIR ? .folder : .file
@@ -15,7 +15,7 @@ public enum AskDisk {
 
     /// The path without links.
     public static func realPath(_ path: String) -> String? {
-        SlowDisk.wait(path)
+        Fence.check(path)
         guard let real = realpath(path, nil) else { return nil }
         defer { free(real) }
         return String(cString: real)
@@ -30,10 +30,4 @@ public enum AskDisk {
         }
         return folder
     }
-}
-
-/// Tests put a disk here that takes its time.
-enum SlowDisk {
-    nonisolated(unsafe) static var standIn: (@Sendable (String) -> Void)?
-    static func wait(_ path: String) { standIn?(path) }
 }

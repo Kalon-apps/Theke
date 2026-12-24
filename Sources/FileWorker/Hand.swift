@@ -47,6 +47,12 @@ final class Folder {
         descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else { throw Trouble(errno) }
         given = path
+        if let root = Folder.onlyInside, !(self.path + "/").hasPrefix(root + "/") { fatalError("A test wanted to leave its folder: \(path)") }
+    }
+    /// Tests name the folder that they may not leave.
+    private static let onlyInside = ProcessInfo.processInfo.environment["BROWSER_TEST_ROOT"].flatMap { open($0, O_RDONLY | O_DIRECTORY | O_CLOEXEC) }.flatMap { file in
+        defer { close(file) }
+        return path(of: file)
     }
     /// A folder in this one; a link in its place is refused.
     init(_ name: String, in parent: Folder) throws {

@@ -5,7 +5,10 @@ import Foundation
 public struct OwnFiles: Sendable {
     public enum File: Sendable { case config, pins, state }
     private let surroundings: Surroundings
-    public init(_ surroundings: Surroundings) { self.surroundings = surroundings }
+    public init(_ surroundings: Surroundings) {
+        for folder in [surroundings.home, surroundings.settingsFolder] { Fence.check(folder) }
+        self.surroundings = surroundings
+    }
 
     public func path(_ file: File) -> String {
         switch file {

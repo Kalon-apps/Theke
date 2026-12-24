@@ -73,6 +73,7 @@ import QuickLookThumbnailing
     // MARK: Reading, never on the main thread
 
     private nonisolated static func read(_ item: Item, _ settings: Settings) -> Preview {
+        Fence.check(item.path)
         let e = item.entry, wording = settings.wording
         var p = Preview(name: item.name, symbol: item.kind.symbol, symbolRole: item.kind.family == .folder ? .folder : .file)
         if e.flags.contains(.link) {

@@ -5,6 +5,7 @@ import Foundation
 enum Check {
     static func run(_ surroundings: Surroundings) -> Bool {
         func check(_ path: String, _ parse: (String) throws -> Void) -> Bool {
+            Fence.check(path)
             guard let data = FileManager.default.contents(atPath: path) else { print("\(path): not there, the usual values count"); return true }
             do { try parse(String(decoding: data, as: UTF8.self)) } catch let error as Mistakes {
                 for m in error.all { print("\(path):\(m.line): \(m.message)") }
