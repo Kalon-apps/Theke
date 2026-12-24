@@ -22,7 +22,6 @@ public enum Command: String, CaseIterable, Sendable {
         .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash,
         .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
         .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places,
-        .open_settings_file,
     ]
     public static let all = allCases.filter { !unfinished.contains($0) }
 
@@ -158,8 +157,8 @@ public enum Command: String, CaseIterable, Sendable {
 
         case .command_palette: return ("All commands", .program, ["cmd+shift+p"], [])
         case .show_keys: return ("All keys", .program, ["cmd+/", "f1"], ["?"])
-        case .open_settings: return ("Settings file", .program, ["cmd+,"], [])
-        case .open_settings_file: return ("Settings file in the editor", .program, ["cmd+alt+,"], [])
+        case .open_settings: return ("Settings", .program, ["cmd+,"], [])
+        case .open_settings_file: return ("Settings file", .program, ["cmd+alt+,"], [])
         case .about: return ("About \(Product.name)", .program, [], [])
         case .quit: return ("Quit", .program, ["cmd+q"], [])
         }
@@ -177,7 +176,8 @@ public enum Command: String, CaseIterable, Sendable {
         switch self {
         case .trash: return ["Delete", "Remove", "Bin"]
         case .filter, .search: return ["Find"]
-        case .open_settings: return ["Preferences", "Options"]
+        case .open_settings: return ["Preferences", "Options", "Colours", "Theme"]
+        case .open_settings_file: return ["config.toml", "Edit"]
         case .toggle_preview: return ["Info", "Inspector"]
         case .new_folder: return ["Directory", "Create"]
         case .new_file: return ["Create"]
