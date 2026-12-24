@@ -18,6 +18,8 @@ public struct Remembered: Codable, Equatable, Sendable {
     /// Folders of the tabs of the window that was closed last, and which one was in front.
     public var tabs: [String] = []
     public var frontTab = 0
+    /// Places for which macOS asks, and where the user has been.
+    public var entered: Set<String>?
 
     private var sidebar: Kept<Bool>?
     private var preview: Kept<Bool>?

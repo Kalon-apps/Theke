@@ -3,6 +3,17 @@ import TestFolders
 import Testing
 @testable import BrowserCore
 
+@Suite struct AskingPlaceTests {
+    /// The places for which macOS asks the user, when a program looks into them for the first time.
+    @Test func whereMacOSAsks() {
+        func root(_ path: String) -> String? { Places.askedFor(path, home: "/h") }
+        #expect(root("/h/Desktop") == "/h/Desktop" && root("/h/Documents/a/b") == "/h/Documents" && root("/h/Downloads") == "/h/Downloads")
+        #expect(root("/Volumes/Stick/a") == "/Volumes/Stick" && root("/Volumes") == nil)
+        #expect(root("/h/Library/Containers/com.x/Data") == "/h/Library/Containers/com.x" && root("/h/Library/Containers") == nil)
+        #expect(root("/h") == nil && root("/h/Projects") == nil && root("/h/Desktops") == nil && root("/") == nil)
+    }
+}
+
 @Suite struct PathTests {
     @Test func cleaning() {
         #expect(Paths.clean("//a/./b/../c/") == "/a/c")
@@ -64,6 +75,10 @@ import Testing
         #expect(Disk(name: "", path: "/", free: 0, total: 0, canEject: false).used == 0)
         #expect(Disk.all().contains { $0.path == "/" && $0.total > 0 && !$0.canEject })
     }
+}
+
+@Suite struct PinsFromWindowsTests {
+    @Test func theirLineEndings() { #expect(Pins("~/a\r\n# x\r\n~/b\r\n").places(home: "/h").map(\.path) == ["/h/a", "/h/b"]) }
 }
 
 @Suite struct HistoryTests {

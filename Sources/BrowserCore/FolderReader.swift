@@ -113,7 +113,10 @@ public enum FolderReader {
         var target = stat()
         let found = String(decoding: name, as: UTF8.self).withCString { fstatat(folder, $0, &target, 0) }
         guard found == 0 else { return [.link, .brokenLink] }
-        return target.st_mode & S_IFMT == S_IFDIR ? [.link, .linkToFolder] : .link
+        var flags: Entry.Flags = target.st_mode & S_IFMT == S_IFDIR ? [.link, .linkToFolder] : .link
+        // Opening the link would fetch its target.
+        if target.st_flags & UInt32(SF_DATALESS) != 0 { flags.insert(.onlyInCloud) }
+        return flags
     }
 
     private static func seconds(_ time: timespec) -> UInt32 { UInt32(clamping: time.tv_sec) }

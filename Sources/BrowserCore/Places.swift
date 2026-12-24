@@ -10,6 +10,18 @@ public struct Place: Equatable, Sendable {
 }
 
 public enum Places {
+    /// macOS asks the user before a program may look into some places. This is the one such place that holds the path.
+    /// We only look into it after the user has gone there.
+    public static func askedFor(_ path: String, home: String) -> String? {
+        for name in ["Desktop", "Documents", "Downloads"] where Paths.isInside(path, home + "/" + name) { return home + "/" + name }
+        // Each folder in these is a place of its own: a disk, a cloud, the files of another program.
+        for parent in ["/Volumes", home + "/Library/CloudStorage", home + "/Library/Containers", home + "/Library/Group Containers", home + "/Library/Mobile Documents"]
+        where path != parent && Paths.isInside(path, parent) {
+            return Paths.join(parent, String(path.dropFirst(parent.count + 1).prefix { $0 != "/" }))
+        }
+        return nil
+    }
+
     private static let known: [String: (title: String, folder: String, symbol: String)] = [
         "home": ("Home", "", "house"), "desktop": ("Desktop", "Desktop", "menubar.dock.rectangle"), "documents": ("Documents", "Documents", "doc"),
         "downloads": ("Downloads", "Downloads", "arrow.down.circle"), "pictures": ("Pictures", "Pictures", "photo"), "music": ("Music", "Music", "music.note"),
@@ -33,7 +45,7 @@ public enum Places {
 /// Lines with "#" and empty lines stay as they are.
 public struct Pins: Equatable, Sendable {
     public private(set) var lines: [String]
-    public init(_ text: String = "") { lines = text.isEmpty ? [] : text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
+    public init(_ text: String = "") { lines = text.isEmpty ? [] : text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init) }
 
     public var text: String {
         let text = lines.joined(separator: "\n")
