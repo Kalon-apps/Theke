@@ -217,7 +217,7 @@ import Testing
         await s.press("return")
         #expect(s.outside.notes == ["open \(s.home.path)/Documents/Notes/a.md"])
         await s.press("escape")
-        #expect(s.pane.found == nil && s.rows.count == 3)
+        #expect(s.pane.found == nil && s.rows.contains("Empty"))
     }
     @Test func theSameKeyAgainChangesBetweenBoth() async {
         let s = await Stage(.ordinary())

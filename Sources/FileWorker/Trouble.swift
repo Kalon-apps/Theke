@@ -19,6 +19,8 @@ public enum Trouble: Error, Equatable, Sendable {
     case special(String)
     case badName
     case noTrash
+    /// macOS lets this program put things into the Trash, but not take them out.
+    case trashClosed
     /// Moved to another disk, but not all of the original could be removed.
     case restStays
     /// The disk can't exchange two items in one step, or the item is inside of what it shall replace.
@@ -60,6 +62,7 @@ public enum Trouble: Error, Equatable, Sendable {
         case .special(let name): return "“\(name)” is no file that can be copied"
         case .badName: return "this can't be a name"
         case .noTrash: return "this disk has no Trash"
+        case .trashClosed: return "macOS lets only programs with Full Disk Access take things out of the Trash. The Finder can put it back"
         case .restStays: return "it was moved, but not all of the original could be removed"
         case .cannotReplace: return "it can't be replaced safely"
         case .busy: return "another copy of the program is changing files"

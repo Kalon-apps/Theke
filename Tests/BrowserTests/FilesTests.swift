@@ -185,6 +185,19 @@ import Testing
         #expect(w.drop([file], on: home + "/.Trash", all) == .move)
         #expect(w.drop([], on: home, all) == [] && w.drop([file], on: nil, all) == [])
     }
+    @Test func filesOnAPasteboard() async {
+        let s = await Stage.changing(), board = NSPasteboard(name: .init("theke-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let paths = ["/Documents/plan.txt", "/Documents/Notes"].map { s.home.path + $0 }
+        for n in 1...2 {
+            board.clearContents()
+            board.writeObjects(paths.prefix(n).map { NSURL(fileURLWithPath: $0) })
+            #expect(s.outside.files(on: board) == Array(paths.prefix(n)) && s.outside.files(on: board).count == n)
+        }
+        board.clearContents()
+        board.setString("no file", forType: .string)
+        #expect(s.outside.files(on: board) == [])
+    }
     @Test func droppingMoves() async {
         let s = await Stage.changing(at: "Documents"), home = s.home.path
         #expect(s.window.dropped([home + "/Downloads/one.jpg"], on: home + "/Documents", .move))

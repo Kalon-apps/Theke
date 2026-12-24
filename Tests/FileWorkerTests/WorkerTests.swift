@@ -194,6 +194,28 @@ import Testing
         #expect(b.folder.text("in/a.txt") == "a", "the one before can still be undone")
     }
 
+    /// Undo is under way when the second half of an item fails: the first half is turned back too.
+    @Test func undoThatFailsHalfway() {
+        b.folder.file("in/x", "new"); b.folder.file("out/x", "old")
+        ok(b.worker.perform(.move([b.p("in/x")], to: b.p("out")), ask: { _ in (.replace, false) }), 1)
+        let before = b.tree("out")
+        nonisolated(unsafe) var isFirst = true
+        b.worker.hand.beforeChange = { [b] _ in
+            // After everything was looked at, something else takes the old item out of the Trash.
+            if isFirst { isFirst = false; b.folder.remove("trash/x") }
+        }
+        #expect(b.worker.undo()?.problems.count == 1)
+        b.worker.hand.beforeChange = nil
+        #expect(b.tree("out") == before && b.folder.text("in/x") == nil && b.leftovers.isEmpty)
+    }
+    /// As with the real Trash when the program has no Full Disk Access.
+    @Test func aTrashThatCannotBeLookedInto() {
+        ok(b.worker.perform(.trash([b.p("in/a.txt")])), 1)
+        b.folder.mode("trash", 0o300)
+        #expect(b.worker.undo()?.problems == [.init(name: "a.txt", trouble: .trashClosed)])
+        b.folder.mode("trash", 0o700)
+        #expect(b.worker.undo()?.problems == [] && b.folder.text("in/a.txt") != nil)
+    }
     @Test func undoRefusesWhenAnythingHasChanged() {
         ok(b.worker.perform(.copy([b.p("in/a.txt"), b.p("in/dir")], to: b.p("out"))), 2)
         b.folder.file("out/dir/deep/c.txt", "edited")

@@ -21,9 +21,14 @@ import FileWorker
     var clipboardState: Int { notes.filter { $0.hasPrefix("copy") }.count }
     var clipboard: [String] = []
     func pastedFiles() -> [String] { clipboard }
+    /// Asked for with every move of the pointer while something is dragged, so the last answer is kept.
     func files(on board: NSPasteboard) -> [String] {
-        (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL] ?? []).compactMap { $0.filePathURL?.path }.map(Paths.clean)
+        if let known, known.name == board.name, known.change == board.changeCount { return known.paths }
+        let paths = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL] ?? []).compactMap { $0.filePathURL?.path }.map(Paths.clean)
+        known = (board.name, board.changeCount, paths)
+        return paths
     }
+    private var known: (name: NSPasteboard.Name, change: Int, paths: [String])?
     func drag(_ paths: [String], _ pictures: [(NSImage, CGRect)], _ event: NSEvent, _ view: RowsView) { notes.append("drag " + paths.joined(separator: " ")) }
     func quit() { notes.append("quit") }
 }

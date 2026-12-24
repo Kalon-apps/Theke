@@ -633,6 +633,7 @@ public final class Worker: @unchecked Sendable {
             case .moved(let from, let to, let mark): go(from, to); into(to); left.remove(to); here[to] = .mark(mark)
             case .trashed(let from, let to, let mark):
                 guard let to else { throw Refusal(name: Worker.name(from), trouble: .notThere) }
+                do { _ = try facts(to) } catch Trouble.noPermission { throw Refusal(name: Worker.name(from), trouble: .trashClosed) }
                 go(from, to); here[to] = .mark(mark)
             case .removed(let path, let twin):
                 guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
