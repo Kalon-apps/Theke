@@ -396,7 +396,7 @@ import FileWorker
     func say(_ text: String) {
         said = text
         saidTimer?.invalidate()
-        saidTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.unsay() } }
+        saidTimer = Timer.scheduledTimer(withTimeInterval: app.outside.readingTime, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.unsay() } }
         showStatus()
     }
     private func unsay() {
@@ -764,7 +764,7 @@ import FileWorker
     var jumped: (text: String, until: DispatchTime)?
     private func jump(_ written: String) {
         let text = (jumped.flatMap { DispatchTime.now() < $0.until ? $0.text : nil } ?? "") + written
-        jumped = (text, .now() + 1)
+        jumped = (text, .now() + app.outside.typingTime)
         if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("Nothing here begins with “\(text)”") }
     }
 

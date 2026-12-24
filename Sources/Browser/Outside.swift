@@ -25,6 +25,8 @@ import UniformTypeIdentifiers
     var patience = 0.0
     /// After so many seconds the user may have gone away, so that what went wrong stays until it was read.
     var isLong = 5.0
+    /// How long a sentence stays in the line at the bottom, and how long after a letter the next one belongs to the same name; in seconds.
+    var readingTime = 60.0, typingTime = 60.0
     /// Tests give their own; without one nothing can be changed.
     var trash: TrashCan = NoTrash()
     var mayTouch: @Sendable (String) -> Bool = { _ in false }
@@ -54,6 +56,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         trash = MacTrash()
         programFolders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
         patience = 0.5
+        (readingTime, typingTime) = (5, 1)
         mayTouch = { Worker.belongsToUser($0) }
     }
     override var clipboardState: Int { NSPasteboard.general.changeCount }
