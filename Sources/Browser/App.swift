@@ -86,8 +86,7 @@ import BrowserCore
         // Even asking what a path is can take long on a network disk.
         opening += 1
         DispatchQueue.global(qos: .userInitiated).async {
-            var s = stat()
-            let isFile = stat(path, &s) == 0 && s.st_mode & S_IFMT != S_IFDIR
+            let isFile = AskDisk.what(path) == .file
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.opening -= 1
@@ -174,12 +173,11 @@ import BrowserCore
     func watchFiles() {
         // The folder may not be there yet, so the nearest one above it that exists is watched, too.
         var folder = surroundings.settingsFolder
-        var s = stat()
-        while stat(folder, &s) != 0, let up = Paths.parent(folder) { folder = up }
+        if AskDisk.what(folder) == .nothing { folder = AskDisk.nearestFolder(above: folder) }
         var folders = [folder]
         // Settings are often links into another folder; a change there counts as well.
         for path in [surroundings.configFile, surroundings.colorsFile, surroundings.pinsFile] {
-            if let real = realpath(path, nil) { folders.append(Paths.parent(String(cString: real)) ?? "/"); free(real) }
+            if let real = AskDisk.realPath(path) { folders.append(Paths.parent(real) ?? "/") }
         }
         let isComplete = folder == surroundings.settingsFolder
         watcher = FolderWatcher(Array(Set(folders)), latency: 0.1) { [weak self] in
@@ -248,11 +246,15 @@ import BrowserCore
             let disks = Disk.all()
             DispatchQueue.main.async { [weak self] in
                 Work.end()
-                guard let self, disks != self.disks else { return }
-                self.disks = disks
-                self.windows.forEach { $0.updatePlaces() }
+                self?.show(disks)
             }
         }
+    }
+
+    func show(_ new: [Disk]) {
+        guard new != disks else { return }
+        disks = new
+        windows.forEach { $0.updatePlaces() }
     }
 
     // MARK: What is remembered

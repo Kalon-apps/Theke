@@ -1,0 +1,106 @@
+import AppKit
+@testable import BrowserCore
+import TestFolders
+import Testing
+@testable import Browser
+
+@Suite(.serialized) @MainActor struct DisksInTheSidebarTests {
+    private func disk(_ name: String, image: Bool = false) -> Disk { Disk(name: name, path: "/Volumes/" + name, free: 1, total: 2, canEject: true, isImage: image) }
+    private func titles(_ s: Stage) -> [String] { s.window.sidebar.rows.filter { $0.section == .disks }.map(\.place.title) }
+
+    @Test func severalImagesAreOneRow() async {
+        let s = await Stage(.ordinary())
+        s.app.show([disk("Installer", image: true), disk("Stick"), disk("Other", image: true)])
+        #expect(titles(s) == ["Stick", "2 disk images"])
+        let sidebar = s.window.sidebar
+        sidebar.zones.first { $0.name == "Show 2 disk images" }!.action()
+        #expect(titles(s) == ["Stick", "2 disk images", "Installer", "Other"])
+        #expect(sidebar.zones.contains { $0.name == "Eject Installer" })
+        sidebar.zones.first { $0.name == "Hide 2 disk images" }!.action()
+        #expect(titles(s) == ["Stick", "2 disk images"])
+        #expect(!sidebar.zones.contains { $0.name == "Eject 2 disk images" })
+    }
+    @Test func oneImageNeedsNoFold() async {
+        let s = await Stage(.ordinary())
+        s.app.show([disk("Installer", image: true), disk("Stick")])
+        #expect(titles(s) == ["Stick", "Installer"])
+    }
+    @Test func theSetting() async {
+        let all = await Stage(.ordinary(), config: "[sidebar]\ndisk_images = \"all\"")
+        all.app.show([disk("a", image: true), disk("Stick"), disk("b", image: true)])
+        #expect(titles(all) == ["Stick", "a", "b"])
+        let none = await Stage(.ordinary(), config: "[sidebar]\ndisk_images = \"none\"")
+        none.app.show([disk("a", image: true), disk("Stick")])
+        #expect(titles(none) == ["Stick"])
+    }
+    @Test func theKeysOpenTheFold() async {
+        let s = await Stage(.ordinary(), config: "[sidebar]\nplaces = [\"home\"]")
+        s.app.show([disk("a", image: true), disk("b", image: true)])
+        await s.press("tab j return")
+        #expect(titles(s) == ["2 disk images", "a", "b"] && s.window.sidebar.cursor == 1 && s.folder == "")
+        await s.press("T cmd+return shift+return m")
+        #expect(s.window.panes.count == 1 && s.app.windows.count == 1, "the row is not a folder")
+    }
+}
+
+@Suite(.serialized) @MainActor struct ColumnWidthTests {
+    @Test(arguments: [460, 740, 1000, 1120, 1700]) func columnsFillTheWindow(width: Double) async {
+        let s = await Stage(.ordinary(), config: "[list]\nview = \"columns\"", at: "Documents/Notes", size: NSSize(width: width, height: 500))
+        let columns = s.window.columns, visible = columns.bounds.width, each = columns.shownWidth
+        let count = visible / each
+        #expect(abs(count - count.rounded()) < 0.001 && each >= 120, "\(count) columns")
+        #expect(each > 220 / 1.5 && (each < 220 * 1.5 || count == 1))
+    }
+}
+
+/// A disk that doesn't answer, as a network disk whose server is gone.
+@Suite(.serialized) @MainActor struct SlowDiskTests {
+    /// The longest time the main thread was busy during `work`.
+    private func longestPause(_ work: () async -> Void) async -> Double {
+        final class Pause: @unchecked Sendable { var last = DispatchTime.now(), longest = 0.0 }
+        let pause = Pause(), timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(5))
+        timer.setEventHandler { pause.longest = max(pause.longest, seconds(since: pause.last)); pause.last = .now() }
+        timer.resume()
+        await work()
+        try? await Task.sleep(for: .milliseconds(50))
+        timer.cancel()
+        return pause.longest
+    }
+
+    @Test(arguments: ["list", "columns"]) func aDiskThatDoesNotAnswerNeverHoldsUpTheWindow(view: String) async {
+        let home = TestFolder.ordinary()
+        home.file("Slow/in/file.txt"); home.file("Slow/a.txt"); home.folder("Slow/Tool.app")
+        let s = await Stage(home, config: "[list]\nview = \"\(view)\"\n[look]\nicons = \"system\"")
+        SlowDisk.standIn = { if $0.hasPrefix(home.path + "/Slow") { usleep(600_000) } }
+        defer { SlowDisk.standIn = nil }
+        var wasReading = false, stayedAtFirst = false
+        let pause = await longestPause {
+            s.window.go(home.path + "/Slow")
+            stayedAtFirst = s.folder == ""
+            try? await Task.sleep(for: .milliseconds(350))
+            wasReading = s.folder == "/Slow" && s.pane.state == .reading && s.status == "Reading…"
+            await s.press("t cmd+w")
+            await s.settle()
+            for key in ["j", "j", "k", "R", "return", "z c", "z l", "cmd+c", "O", "ctrl+return", "h"] { await s.press(key) }
+            s.app.open(home.path + "/Slow/a.txt")
+            s.window.open(typed: "~/Slow/in")
+            await s.settle()
+        }
+        #expect(stayedAtFirst && wasReading, "the old folder stays for a moment, then the window says that it reads")
+        #expect(pause < 0.3, "the window stood still for \(pause) s")
+    }
+
+    @Test func nothingInTheWindowAsksADiskByItself() throws {
+        // These wait for the disk. They belong into BrowserCore, where they are called away from the main thread.
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/Browser")
+        // The program's own files in Home, which are small, and what is only called in the background.
+        let allowed = ["App.swift": ["contents(atPath", "fileExists("], "Check.swift": ["contents(atPath"], "Terminal.swift": ["fileExists("], "PreviewLoader.swift": ["stat("]]
+        for file in try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil) {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for word in ["stat(", "realpath(", "contents(atPath", "fileExists(", "contentsOfDirectory", "forFile: pane", "resourceValues", "attributesOfItem"] where text.replacingOccurrences(of: "fstat(", with: "").contains(word) {
+                #expect(allowed[file.lastPathComponent]?.contains(word) == true, "\(file.lastPathComponent) has \(word)")
+            }
+        }
+    }
+}

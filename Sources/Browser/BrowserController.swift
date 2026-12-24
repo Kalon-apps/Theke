@@ -91,6 +91,7 @@ import BrowserCore
         suggestions.onChoose = { [weak self] in self?.leftField(.path, $0, .enter) }
         sidebar.onOpen = { [weak self] in self?.isInSidebar = false; self?.go($0.path) }
         sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
+        sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0) }
         sidebar.onMenu = { [weak self] in self?.menu(for: $0) }
         tabs.onSelect = { [weak self] in self?.selectTab($0) }
@@ -103,7 +104,7 @@ import BrowserCore
         preview.onResize = { [weak app] width in app?.change { $0.previewWidth = width } }
         grip.onDrag = { [weak app] x in app?.change { $0.sidebarWidth = min(400, max(140, Double(x))) } }
         message.onButton = { [weak self] in self?.messageButton() }
-        list.iconFromMac = { [weak self] row in self.flatMap { $0.look.symbols.icon(path: $0.pane.path(row), size: $0.look.settings.iconSize) } }
+        list.iconFromMac = { [weak self] row in self.flatMap { me in me.look.symbols.icon(path: me.pane.path(row), size: me.look.settings.iconSize) { [weak me] in me?.list.needsDisplay = true } } }
         quickLook.onKey = { [weak self] in self?.handle($0) ?? false }
     }
 
@@ -366,8 +367,7 @@ import BrowserCore
         let path = Paths.expand(typed, from: pane.folder, home: app.surroundings.home)
         // Even asking what a path is can take long on a network disk.
         DispatchQueue.global(qos: .userInitiated).async {
-            var s = stat()
-            let isFile = stat(path, &s) == 0 && s.st_mode & S_IFMT != S_IFDIR
+            let isFile = AskDisk.what(path) == .file
             DispatchQueue.main.async { [weak self] in
                 if isFile, let folder = Paths.parent(path) { self?.go(folder, item: Paths.name(path)) } else { self?.go(path) }
             }
@@ -396,7 +396,7 @@ import BrowserCore
         return count > 30
     }
     private func openFile(_ path: String, _ entry: Entry, with program: URL? = nil) {
-        let name = Paths.name(path), url = URL(fileURLWithPath: path)
+        let name = Paths.name(path), url = URL(fileURLWithPath: path, isDirectory: entry.opensAsFolder || entry.flags.contains(.package))
         if entry.flags.contains(.brokenLink) { return say("There is nothing where “\(name)” leads") }
         if entry.flags.contains(.special) { return say("“\(name)” is not a file that can be opened") }
         let done: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
@@ -740,7 +740,7 @@ import BrowserCore
             say(paths.count == 1 ? "Copied “\(Paths.name(paths[0]))”" : "Copied \(Wording.grouped(paths.count)) items")
         case .copy_path: copy(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths, "path")
         case .copy_name: copy(pane.chosenPaths.map(Paths.name), "name")
-        case .pin_folder: togglePin(folderHere() ?? pane.folder)
+        case .pin_folder: if let folder = folderHere() ?? (isInSidebar ? nil : pane.folder) { togglePin(folder) }
         case .show_keys: showKeys()
         case .open_settings: app.openSettingsFile()
         case .quit: app.outside.quit()
@@ -779,7 +779,7 @@ import BrowserCore
 
     /// The folder under the cursor, for "open in a new tab".
     private func folderHere() -> String? {
-        if isInSidebar, let i = sidebar.cursor, sidebar.rows.indices.contains(i) { return sidebar.rows[i].place.path }
+        if isInSidebar, let i = sidebar.cursor, sidebar.rows.indices.contains(i) { return sidebar.rows[i].isFolder ? sidebar.rows[i].place.path : nil }
         guard let row = pane.shown.cursor, pane.shown.entry(row).opensAsFolder else { return nil }
         return pane.path(row)
     }
@@ -804,10 +804,21 @@ import BrowserCore
         var rows = Places.from(look.settings.places, home: app.surroundings.home).map { SidebarView.Row(section: .places, place: $0) }
         rows += app.pins.places(home: app.surroundings.home).map { .init(section: .pins, place: $0) }
         if look.settings.disks {
-            rows += app.disks.map { .init(section: .disks, place: Place(title: $0.name, path: $0.path, symbol: $0.canEject ? "externaldrive" : "internaldrive"), disk: $0) }
+            func row(_ disk: Disk) -> SidebarView.Row { .init(section: .disks, place: Place(title: disk.name, path: disk.path, symbol: disk.isImage ? "opticaldiscdrive" : disk.canEject ? "externaldrive" : "internaldrive"), disk: disk) }
+            rows += app.disks.filter { !$0.isImage }.map(row)
+            let images = look.settings.diskImages == .none ? [] : app.disks.filter(\.isImage)
+            // One is what the user has just opened. Several are leftovers, and one row tells that they are there.
+            let isFolded = look.settings.diskImages == .folded && images.count > 1
+            if isFolded { rows.append(.init(section: .disks, place: Place(title: "\(images.count) disk images", path: "", symbol: "opticaldiscdrive"), fold: (images.count, showsImages))) }
+            if !isFolded || showsImages { rows += images.map(row) }
         }
         sidebar.rows = rows
         showStatus()
+    }
+    private var showsImages = false
+    private func foldImages() {
+        showsImages.toggle()
+        updatePlaces()
     }
     private func moveInSidebar(_ step: Int) {
         guard !sidebar.rows.isEmpty else { return }
@@ -815,6 +826,7 @@ import BrowserCore
     }
     private func openSidebarRow() {
         guard let i = sidebar.cursor, sidebar.rows.indices.contains(i) else { return }
+        guard sidebar.rows[i].isFolder else { return foldImages() }
         leaveSidebar()
         go(sidebar.rows[i].place.path)
     }

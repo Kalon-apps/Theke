@@ -57,6 +57,8 @@ public struct Settings: Equatable, Sendable {
 
     public var preview = true
     public var previewWidth = 290.0
+    public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
+    public var diskImages = DiskImages.folded
     public var previewText = true
     public var previewPictures = true
 

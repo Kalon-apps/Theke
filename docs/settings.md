@@ -64,7 +64,7 @@ Folders side by side.
 
 | Name | Usual value | It can be | What it does |
 | --- | --- | --- | --- |
-| `width` | `220` | a number from 120 to 800 | of each column, in points |
+| `width` | `220` | a number from 120 to 800 | of each column, in points; they are made to fill the window, so it is about this |
 | `row_height` | `29` | a number from 18 to 80 | in points |
 | `show_parents` | `true` | true or false | begin with the folders above the one you are in |
 
@@ -78,6 +78,7 @@ Places at the left.
 | `width` | `200` | a number from 140 to 400 | in points |
 | `places` | `["home", "desktop", "documents", "downloads", "pictures", "trash"]` | a list of folders | "home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "trash" or any path |
 | `disks` | `true` | true or false | show the disks |
+| `disk_images` | `"folded"` | "folded" or "all" or "none" | mounted disk images such as installers: several folded into one row, all of them, or none |
 
 ## [preview]
 

@@ -61,7 +61,7 @@ public struct SettingRow: Sendable {
         choice("list", "clock", \.clock, "\"19:34\" or \"7:34 pm\""),
         choice("list", "sizes", \.sizes, "1 MB as 1000 KB, as macOS counts, or 1 MiB as 1024 KiB"),
 
-        number("columns", "width", \.millerWidth, 120...800, "of each column, in points"),
+        number("columns", "width", \.millerWidth, 120...800, "of each column, in points; they are made to fill the window, so it is about this"),
         number("columns", "row_height", \.millerRowHeight, 18...80, "in points"),
         flag("columns", "show_parents", \.millerParents, "begin with the folders above the one you are in"),
 
@@ -70,6 +70,7 @@ public struct SettingRow: Sendable {
         list("sidebar", "places", \.places, accepts: "a list of folders",
              "\"home\", \"desktop\", \"documents\", \"downloads\", \"pictures\", \"music\", \"movies\", \"applications\", \"trash\" or any path"),
         flag("sidebar", "disks", \.disks, "show the disks"),
+        choice("sidebar", "disk_images", \.diskImages, "mounted disk images such as installers: several folded into one row, all of them, or none"),
 
         flag("preview", "show", \.preview, "show the preview when there is room"),
         number("preview", "width", \.previewWidth, 200...800, "in points"),

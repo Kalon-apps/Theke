@@ -8,6 +8,10 @@ import BrowserCore
         let section: Section
         let place: Place
         var disk: Disk?
+        /// The row that stands for several disk images; it is no place.
+        var fold: (count: Int, isOpen: Bool)?
+        var isFolder: Bool { fold == nil }
+        static func == (a: Row, b: Row) -> Bool { a.section == b.section && a.place == b.place && a.disk == b.disk && a.fold?.count == b.fold?.count && a.fold?.isOpen == b.fold?.isOpen }
     }
     var rows: [Row] = [] { didSet { if rows != oldValue { relayout() } } }
     /// The folder of the tab in front.
@@ -16,6 +20,7 @@ import BrowserCore
     var cursor: Int? { didSet { if cursor != oldValue { rebuild(); cursor.map(reveal) } } }
     var onOpen: (Place) -> Void = { _ in }
     var onOpenTab: (Place) -> Void = { _ in }
+    var onFold: () -> Void = {}
     var onEject: (Place) -> Void = { _ in }
     var onMenu: (Row) -> NSMenu? = { _ in nil }
     let scroll = NSScrollView()
@@ -63,6 +68,7 @@ import BrowserCore
         let frames = frames.rows
         let all = zip(rows, frames).enumerated().map { i, pair in
             let (row, rect) = pair
+            if let fold = row.fold { return Zone(rect: rect, name: "\(fold.isOpen ? "Hide" : "Show") \(row.place.title)", action: { [weak self] in self?.onFold() }) }
             let tip = row.disk.flatMap { $0.total == 0 ? nil : $0 }.map { "\(look.settings.wording.size($0.free)) free of \(look.settings.wording.size($0.total))" } ?? row.place.path
             return Zone(rect: rect, name: row.place.title, isOn: i == here, tip: tip, action: { [weak self] in self?.onOpen(row.place) },
                         other: { [weak self] in self?.onOpenTab(row.place) }, menu: { [weak self] in self?.onMenu(row) })
@@ -85,8 +91,9 @@ import BrowserCore
             if cursor == i { p.frame(box.insetBy(dx: isHere ? 2 : 0, dy: isHere ? 2 : 0), isHere ? .on_accent : .accent, radius: look.radius * 0.6, width: 1.5) }
             let role: Palette.Role = isHere ? .on_accent : .text
             let middle = !hasBar ? rect.midY : rect.minY + 15
-            p.symbol(row.place.symbol, role, at: CGPoint(x: rect.minX + 20, y: middle), size: 13)
-            p.text(row.place.title, .normal, role, x: rect.minX + 38, middle: middle, width: rect.width - (canEject ? 72 : 48), cutMiddle: true)
+            p.symbol(row.place.symbol, row.fold == nil ? role : .muted, at: CGPoint(x: rect.minX + 20, y: middle), size: 13)
+            p.text(row.place.title, .normal, row.fold == nil ? role : .muted, x: rect.minX + 38, middle: middle, width: rect.width - (canEject ? 72 : 48), cutMiddle: true)
+            if let fold = row.fold { p.symbol(fold.isOpen ? "chevron.down" : "chevron.right", .muted, at: CGPoint(x: rect.maxX - 17, y: middle), size: 9, bold: true) }
             if canEject { p.symbol("eject.fill", isHere ? .on_accent : .muted, at: CGPoint(x: eject(rect).midX, y: middle), size: 10) }
             if let disk = row.disk, disk.total > 0 {
                 let bar = CGRect(x: rect.minX + 38, y: rect.minY + 27, width: rect.width - 50, height: 3)

@@ -1,3 +1,4 @@
+import DiskArbitration
 import Foundation
 
 /// A row of the sidebar.
@@ -79,10 +80,12 @@ public struct Disk: Equatable, Sendable {
     /// 0 if nothing sensible can be said.
     public let total: Int64
     public let canEject: Bool
+    /// A mounted .dmg or the like.
+    public let isImage: Bool
     public var used: Double { total > 0 ? min(1, max(0, Double(total - free) / Double(total))) : 0 }
 
-    public init(name: String, path: String, free: Int64, total: Int64, canEject: Bool) {
-        (self.name, self.path, self.free, self.total, self.canEject) = (name, path, free, total, canEject)
+    public init(name: String, path: String, free: Int64, total: Int64, canEject: Bool, isImage: Bool = false) {
+        (self.name, self.path, self.free, self.total, self.canEject, self.isImage) = (name, path, free, total, canEject, isImage)
     }
 
     /// Asks macOS for the disks. A network disk that doesn't answer can take long, so call it away from the main thread.
@@ -90,14 +93,21 @@ public struct Disk: Equatable, Sendable {
         let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey, .volumeIsEjectableKey,
                                       .volumeIsRemovableKey, .volumeIsLocalKey, .volumeIsInternalKey, .volumeIsReadOnlyKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: .skipHiddenVolumes) ?? []
+        let session = DASessionCreate(nil)
         return urls.compactMap { url in
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
             let path = Paths.clean(url.path)
             let leaves = v.volumeIsEjectable == true || v.volumeIsRemovable == true || v.volumeIsLocal == false || v.volumeIsInternal == false
             return Disk(name: v.volumeLocalizedName ?? Paths.name(path), path: path, free: Int64(v.volumeAvailableCapacity ?? 0),
                         // What can't be written to is always full, which tells nothing.
-                        total: path != "/" && v.volumeIsReadOnly == true ? 0 : Int64(v.volumeTotalCapacity ?? 0), canEject: path != "/" && leaves)
+                        total: path != "/" && v.volumeIsReadOnly == true ? 0 : Int64(v.volumeTotalCapacity ?? 0), canEject: path != "/" && leaves,
+                        isImage: session.map { isImage(url, $0) } ?? false)
         }
+    }
+
+    private static func isImage(_ volume: URL, _ session: DASession) -> Bool {
+        guard let disk = DADiskCreateFromVolumePath(nil, session, volume as CFURL), let facts = DADiskCopyDescription(disk) as? [String: Any] else { return false }
+        return facts[kDADiskDescriptionDeviceModelKey as String] as? String == "Disk Image"
     }
 
     /// The disk a folder is on.
