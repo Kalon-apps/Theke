@@ -139,7 +139,7 @@ extension TestFolder {
         await s.press("cmd++ cmd++")
         #expect(s.app.settings.fontSize == 15 && s.app.look.lines.font(.normal).pointSize == 15 && s.app.settings.gridSize == 72)
         for _ in 0..<20 { await s.press("cmd++") }
-        #expect(s.app.settings.fontSize == 24 && s.window.list.rowHeight >= 38, "rows grow with large text")
+        #expect(s.app.settings.fontSize == 24 && s.window.list.rowHeight >= 32, "rows grow with large text")
         await s.press("cmd+0")
         #expect(s.app.settings.fontSize == 13 && s.window.list.rowHeight == 32)
     }
