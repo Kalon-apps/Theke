@@ -49,7 +49,10 @@ import BrowserCore
 
     // MARK: Start and end
 
-    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.mainMenu = makeMainMenu() }
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = makeMainMenu()
+        NSApp.registerServicesMenuSendTypes(BrowserWindow.sent, returnTypes: [])
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if windows.isEmpty, opening == 0 { openFirstWindow() }
@@ -256,6 +259,12 @@ import BrowserCore
         guard let place = Places.askedFor(folder, home: surroundings.home), remembered.entered?.contains(place) != true else { return }
         remembered.entered = (remembered.entered ?? []).union([place])
         saveSoon()
+    }
+
+    /// Servers one has been connected to, the last one first.
+    var servers: [String] {
+        get { remembered.servers ?? [] }
+        set { remembered.servers = newValue.isEmpty ? nil : newValue; saveSoon() }
     }
 
     // MARK: Disks

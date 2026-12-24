@@ -20,6 +20,8 @@ public struct Remembered: Codable, Equatable, Sendable {
     public var frontTab = 0
     /// Places for which macOS asks, and where the user has been.
     public var entered: Set<String>?
+    /// Addresses, the last one first.
+    public var servers: [String]?
 
     private var sidebar: Kept<Bool>?
     private var preview: Kept<Bool>?
