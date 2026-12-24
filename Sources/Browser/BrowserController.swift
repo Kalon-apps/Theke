@@ -306,7 +306,7 @@ import BrowserCore
                 if finding.kind == .filter { parts.append("\(Wording.grouped(shown.count)) of \(Wording.count(pane.model.listing.count - pane.model.hiddenCount, "item"))") } else {
                     parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", still searching…" : pane.searchReachedLimit ? "; the search stopped there" : ""))
                 }
-            } else { parts.append(pane.state == .reading ? "Reading…" : Wording.count(shown.count, "item")) }
+            } else if pane.state == .reading { parts.append("Reading…") } else if pane.state == .ready { parts.append(Wording.count(shown.count, "item")) }
             if shown.selectedCount > 0 {
                 parts.append("\(Wording.grouped(shown.selectedCount)) selected")
                 let size = shown.selectedSize

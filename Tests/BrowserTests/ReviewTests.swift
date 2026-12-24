@@ -11,6 +11,7 @@ import Testing
     @Test func aFolderThatIsNotThereAtTheStartSaysSo() async {
         let s = await Stage(.ordinary(), at: "nowhere")
         #expect(s.pane.state == .failed(.missing) && s.window.message.content?.button == "Try again")
+        #expect(!s.status.contains("item"), "how many are in it is not known")
         s.home.file("nowhere/now.txt")
         await s.press("R")
         #expect(s.rows == ["now.txt"])

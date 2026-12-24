@@ -16,4 +16,7 @@ Times are the middle of 80 steps, and the middle of three starts. The memory is 
 measurement itself makes. A window on the screen has pictures of its own, about 10 MB at this size; that is to be
 measured with a shown window.
 
+The start with 100,000 files was measured again after the review on the same day, while other builds ran on this Mac:
+218 ms, and 218 ms for the version before it as well. The numbers in the table are from a quieter moment.
+
 A new number replaces an old one only when it is not worse, or the reason is written here.
