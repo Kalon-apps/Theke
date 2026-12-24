@@ -152,7 +152,9 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
 | Compress | `cmd+alt+z` | `c z` | `compress` |
+| Compress as… |  | `c Z` | `compress_as` |
 | Extract here | `cmd+alt+x` | `c x` | `extract` |
+| Extract to… |  | `c X` | `extract_to` |
 | Tags |  | `c t` | `edit_tags` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
 | Put back |  | `d p` | `put_back` |

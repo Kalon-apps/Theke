@@ -199,7 +199,7 @@ public final class Worker: @unchecked Sendable {
             try withLock {
                 let number = try journal.begin(note, makesRoom: makesRoom)
                 defer { journal.end() }
-                do { try work(&outcome) } catch Trouble.stopped { outcome.isStopped = true } catch let trouble as Trouble { outcome.problems.append(.init(name: "", trouble: trouble)) }
+                do { try work(&outcome) } catch Trouble.stopped { outcome.isStopped = true } catch let trouble as Trouble { outcome.problems.append(problem("", trouble)) }
                 guard cleanWorkFolders(), !journal.isOpen(number) else { return }
                 if course.hasWritten { outcome.results.first.map { _ = sync_volume_np($0, SYNC_VOLUME_WAIT | SYNC_VOLUME_FULLSYNC) } }
                 try journal.add(.end)
