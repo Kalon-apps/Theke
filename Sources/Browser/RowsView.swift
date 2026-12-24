@@ -146,7 +146,7 @@ import BrowserCore
     // MARK: Measures
 
     /// The height of one line.
-    var rowHeight: CGFloat { max(part == .list ? look.settings.rowHeight : look.settings.millerRowHeight, (look.settings.fontSize * 1.6).rounded()) }
+    var rowHeight: CGFloat { max(part == .list ? look.settings.rowHeight : look.settings.millerRowHeight, (look.settings.fontSize * 1.35).rounded()) }
     private var iconSize: CGFloat { min(look.settings.iconSize, rowHeight - 4) }
     /// How large the icons are that come from macOS.
     var iconSizeForMac: CGFloat { iconSize }

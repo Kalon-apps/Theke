@@ -29,7 +29,7 @@ extension RGBA {
 }
 
 /// The few kinds of text in the window.
-enum TextFont: Int, CaseIterable { case normal, strong, small, title, mono }
+enum TextFont: Int, CaseIterable { case normal, strong, small, title, mono, heading }
 
 struct Fonts {
     let all: [NSFont]
@@ -42,7 +42,7 @@ struct Fonts {
         }
         let mono = s.monoFont.isEmpty ? nil : NSFont(name: s.monoFont, size: s.fontSize - 1.5) ?? Fonts.family(s.monoFont, s.fontSize - 1.5, .regular)
         all = [font(s.fontSize, .regular), font(s.fontSize, .medium), font(s.fontSize - 1.5, .medium), font(s.fontSize + 1.5, .semibold),
-               mono ?? .monospacedSystemFont(ofSize: s.fontSize - 1.5, weight: .regular)]
+               mono ?? .monospacedSystemFont(ofSize: s.fontSize - 1.5, weight: .regular), font(s.fontSize + 8, .bold)]
     }
 
     private static func family(_ name: String, _ size: Double, _ weight: NSFont.Weight) -> NSFont? {
@@ -106,6 +106,16 @@ struct Fonts {
         if keptWrapped.count >= TextLines.limit { keptWrapped.removeAll(keepingCapacity: true) }
         keptWrapped[key] = lines
         return lines
+    }
+
+    /// Cut into lines between its words.
+    func wrapped(_ text: String, _ style: Style, width: CGFloat) -> [String] {
+        var all: [String] = [], here = ""
+        for word in text.split(separator: " ", omittingEmptySubsequences: false) {
+            let longer = here.isEmpty ? String(word) : here + " " + word
+            if !here.isEmpty, line(longer, style).width > width { all.append(here); here = String(word) } else { here = longer }
+        }
+        return all + [here]
     }
 
     func string(_ text: String, _ style: Style) -> CFAttributedString {

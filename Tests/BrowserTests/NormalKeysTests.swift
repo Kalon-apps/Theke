@@ -165,7 +165,7 @@ import TestFolders
         await s.press("cmd+shift+p"); await s.press("rename")
         #expect(s.window.palette?.shown == [.rename] && s.app.settings.isOff(.rename) && !s.app.settings.isOff(.copy_files))
         await s.press("return")
-        #expect(s.status.contains("file_changes = true") && s.window.renaming == nil)
+        #expect(s.status.contains("under Behaviour") && s.window.renaming == nil)
     }
     @Test func pictures() async {
         for (name, size, dark) in [("palette-wide-dark", NSSize(width: 1000, height: 640), true), ("palette-wide-light", NSSize(width: 1000, height: 640), false), ("palette-narrow", NSSize(width: 740, height: 940), true), ("palette-small", NSSize(width: 460, height: 320), false)] {

@@ -42,3 +42,20 @@ public enum AskDisk {
         return folder
     }
 }
+
+extension AskDisk {
+    public enum Alias: Sendable { case none, lost, folder(String), file(String) }
+    /// Whether this is an alias, and where it leads.
+    public static func alias(_ path: String) -> Alias {
+        Fence.check(path)
+        let url = URL(fileURLWithPath: path, isDirectory: false)
+        guard (try? url.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true else { return .none }
+        // It may lead to a disk that isn't connected; that is no reason for macOS to ask anything.
+        guard let target = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]) else { return .lost }
+        switch what(target.path) {
+        case .folder: return .folder(target.path)
+        case .file: return .file(target.path)
+        case .nothing: return .lost
+        }
+    }
+}

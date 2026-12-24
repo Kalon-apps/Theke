@@ -14,7 +14,7 @@ window, every key and colour yours, nothing in the way.
   that way opens. `⌘⇧F` searches everything below the folder.
 - **The keys you know**: `⌘C`, `⌘X`, `⌘V`, `⌘T`, `⌘W`, `⌘R` to rename. `⌘⇧P` finds every command, and shows its keys.
 - **Vim keys** for those who want them: `keys = "vim"` in the settings.
-- **Settings in one text file** that is read again as you save it. A mistake changes nothing, and the program says in
+- **Settings in a calm window**, and all of them in one text file that is read again as you save it. A mistake changes nothing, and the program says in
   which line it is.
 - **Colours** of its own for light and dark, or the colours of your wallpaper through Kalon.
 
@@ -22,7 +22,7 @@ As it comes, it can only show files, and drag or copy them to other programs.
 
 ## Changing files
 
-`file_changes = true` under `[general]` in the settings lets it copy, move, rename and delete. This part is new, so it
+“Theke may change files” in the settings (`file_changes = true` under `[general]`) lets it copy, move, rename and delete. This part is new, so it
 is switched off until you want it.
 
 - `⌘C` copies, `⌘X` cuts, `⌘V` pastes. `⌘R` renames in the row, `⇧⌘N` makes a folder, `⌘⌫` moves to the Trash. Files can be dragged: to another folder of the same disk they move, to another disk they are copied; `⌥` copies,
@@ -94,7 +94,9 @@ copy and paste, `dd` for the Trash, `gd` for Downloads. Everything in the table 
 
 ## Settings
 
-`⌘,` opens `~/.config/theke/config.toml` and makes it if it isn't there, with every setting in it, switched off.
+`⌘,` opens a window with everything that can be set, and a search. What you change there is written into
+`~/.config/theke/config.toml`, and the rest of that file stays as it is. You can write in it yourself, too: `⌥⌘,` opens
+it, and makes it if it isn't there, with every setting in it, switched off.
 
 ```toml
 [list]

@@ -12,6 +12,14 @@ public struct SettingRow: Sendable {
     let read: @Sendable (TOMLValue, inout Settings) -> Bool
     /// The value as it would be written in the file.
     public let write: @Sendable (Settings) -> String
+    /// How the settings window lets one change it.
+    public enum Control: Equatable, Sendable {
+        case flag, number(ClosedRange<Double>), text
+        case choice([String])
+        /// Several texts, some of them known.
+        case list([String])
+    }
+    public var control = Control.text
 
     public static let sections = ["general", "look", "list", "grid", "columns", "sidebar", "preview", "search"]
     public static let sectionHelp = [
@@ -51,7 +59,7 @@ public struct SettingRow: Sendable {
                              Set(columns).count == columns.count else { return false }
                        settings.columns = columns.compactMap { $0 }
                        return true
-                   }, write: { write($0.columns.map(\.rawValue)) }),
+                   }, write: { write($0.columns.map(\.rawValue)) }, control: .list(Settings.Column.allCases.map(\.rawValue))),
         width(.kind), width(.size), width(.changed), width(.created), width(.added),
         choice("list", "sort", \.sortBy, "the usual order"),
         flag("list", "reverse", \.sortReversed, "turn the order around"),
@@ -73,6 +81,7 @@ public struct SettingRow: Sendable {
         flag("sidebar", "show", \.sidebar, "show the sidebar"),
         number("sidebar", "width", \.sidebarWidth, 140...400, "in points"),
         list("sidebar", "places", \.places, accepts: "a list of folders",
+             known: ["home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "trash"],
              "\"home\", \"desktop\", \"documents\", \"downloads\", \"pictures\", \"music\", \"movies\", \"applications\", \"trash\" or any path"),
         flag("sidebar", "disks", \.disks, "show the disks"),
         choice("sidebar", "disk_images", \.diskImages, "mounted disk images such as installers: several folded into one row, all of them, or none"),
@@ -94,7 +103,7 @@ public struct SettingRow: Sendable {
             guard let on = value.bool else { return false }
             settings[keyPath: field] = on
             return true
-        }, write: { $0[keyPath: field] ? "true" : "false" })
+        }, write: { $0[keyPath: field] ? "true" : "false" }, control: .flag)
     }
 
     private static func number(_ section: String, _ name: String, _ field: Field<Double>, _ range: ClosedRange<Double>, _ help: String) -> SettingRow {
@@ -102,7 +111,7 @@ public struct SettingRow: Sendable {
             guard let number = value.double, range.contains(number) else { return false }
             settings[keyPath: field] = number
             return true
-        }, write: { plain($0[keyPath: field]) })
+        }, write: { plain($0[keyPath: field]) }, control: .number(range))
     }
 
     private static func choice<T: RawRepresentable & CaseIterable>(_ section: String, _ name: String, _ field: Field<T>, _ help: String) -> SettingRow
@@ -111,7 +120,7 @@ public struct SettingRow: Sendable {
             guard let one = value.string.flatMap(T.init(rawValue:)) else { return false }
             settings[keyPath: field] = one
             return true
-        }, write: { quoted($0[keyPath: field].rawValue) })
+        }, write: { quoted($0[keyPath: field].rawValue) }, control: .choice(T.allCases.map(\.rawValue)))
     }
 
     private static func text(_ section: String, _ name: String, _ field: Field<String>, accepts: String, _ help: String,
@@ -123,14 +132,14 @@ public struct SettingRow: Sendable {
         }, write: { quoted($0[keyPath: field]) })
     }
 
-    private static func list(_ section: String, _ name: String, _ field: Field<[String]>, accepts: String, _ help: String) -> SettingRow {
+    private static func list(_ section: String, _ name: String, _ field: Field<[String]>, accepts: String, known: [String] = [], _ help: String) -> SettingRow {
         SettingRow(section: section, name: name, accepts: accepts, help: help, read: { value, settings in
             guard let all = value.array else { return false }
             let texts = all.compactMap(\.string)
             guard texts.count == all.count else { return false }
             settings[keyPath: field] = texts
             return true
-        }, write: { write($0[keyPath: field]) })
+        }, write: { write($0[keyPath: field]) }, control: .list(known))
     }
 
     private static func width(_ column: Settings.Column) -> SettingRow {
@@ -138,12 +147,25 @@ public struct SettingRow: Sendable {
             guard let number = value.double, (40...600).contains(number) else { return false }
             settings.widths[column] = number
             return true
-        }, write: { plain($0.widths[column] ?? 100) })
+        }, write: { plain($0.widths[column] ?? 100) }, control: .number(40...600))
     }
 
-    private static func plain(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : String(n) }
-    static func quoted(_ text: String) -> String {
+    // MARK: One value
+
+    public var key: String { section + "." + name }
+    private static func parse(_ written: String) -> TOMLValue? { try? TOMLParser.parse("x = " + written).values["x"] }
+    /// Takes a value as it is written in the file. false if it doesn't fit.
+    public func take(_ written: String, into settings: inout Settings) -> Bool { SettingRow.parse(written).map { read($0, &settings) } ?? false }
+    public func isUsual(_ settings: Settings) -> Bool { write(settings) == write(Settings()) }
+    /// A text, or the texts of a list, without the signs around them; a number or a flag as it is written.
+    public func texts(_ settings: Settings) -> [String] {
+        let written = write(settings), value = SettingRow.parse(written)
+        return value?.string.map { [$0] } ?? value?.array?.compactMap(\.string) ?? [written]
+    }
+
+    public static func plain(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : String(n) }
+    public static func quoted(_ text: String) -> String {
         "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
-    static func write(_ texts: [String]) -> String { "[" + texts.map(quoted).joined(separator: ", ") + "]" }
+    public static func write(_ texts: [String]) -> String { "[" + texts.map(quoted).joined(separator: ", ") + "]" }
 }

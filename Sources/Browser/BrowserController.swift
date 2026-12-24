@@ -368,7 +368,7 @@ import FileWorker
         }
         if let disk = Disk.holding(pane.folder, in: app.disks), disk.total > 0 { content.right = look.settings.wording.size(disk.free) + " free" }
         status.onStop = { [weak self] in self?.run(.stop_change) }
-        status.onWarning = { [weak self] in self?.run(.open_settings) }
+        status.onWarning = { [weak self] in self?.run(.open_settings_file) }
         status.content = content
     }
 
@@ -898,7 +898,7 @@ import FileWorker
         case .open_settings_file: app.openSettingsFile()
         case .command_palette: showPalette()
         case .show_keys: showKeys()
-        case .open_settings: app.openSettingsFile()
+        case .open_settings: app.openSettings()
         case .about: showAbout()
         case .quit: app.outside.quit()
         }

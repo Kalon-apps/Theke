@@ -18,7 +18,10 @@ import BrowserCore
     private(set) var disks: [Disk] = []
     /// The mistake in config.toml or colors.toml, until it is mended.
     private(set) var warning: String?
+    /// Nothing can be written into config.toml while there is a mistake in it.
+    private(set) var isConfigWrong = false
     private(set) var windows: [BrowserController] = []
+    private(set) var settingsWindow: SettingsController?
     var closedTabs: [History.Visit] = [] { didSet { if closedTabs.count > 16 { closedTabs.removeFirst() } } }
     private var remembered = Remembered()
     private var watcher: FolderWatcher?
@@ -131,12 +134,23 @@ import BrowserCore
     func closed(_ controller: BrowserController) {
         keepTabs(controller)
         windows.removeAll { $0 === controller }
+        if windows.isEmpty { settingsWindow?.window.close() }
         saveSoon()
     }
 
     /// The window in front, for the menus.
     var frontWindow: BrowserController? { windows.first { $0.window.isKeyWindow } ?? windows.first { $0.window.isMainWindow } ?? windows.last }
-    func run(_ command: Command) { frontWindow?.run(command) }
+    func run(_ command: Command) {
+        // The files behind the settings are left alone.
+        if let settingsWindow, settingsWindow.window.isKeyWindow { settingsWindow.run(command) } else { frontWindow?.run(command) }
+    }
+
+    func openSettings() {
+        let new = settingsWindow ?? SettingsController(self)
+        settingsWindow = new
+        if outside.showsWindows { new.window.makeKeyAndOrderFront(nil) }
+    }
+    func settingsClosed() { settingsWindow = nil }
 
     // MARK: Settings, colours and pins
 
@@ -145,7 +159,8 @@ import BrowserCore
     /// Reads all three files. One with a mistake keeps what it said before.
     private func readFiles() {
         warning = nil
-        do { file = try Settings.parse(text(surroundings.configFile) ?? ""); isFileKnown = true } catch { warning = "config.toml, \(error)" }
+        isConfigWrong = false
+        do { file = try Settings.parse(text(surroundings.configFile) ?? ""); isFileKnown = true } catch { warning = "config.toml, \(error)"; isConfigWrong = true }
         do { colorsFile = try ColorChoice.parse(text(surroundings.colorsFile) ?? "") } catch {
             warning = warning ?? "colors.toml, \(error)"
         }
@@ -172,10 +187,11 @@ import BrowserCore
         if before.0 == settings, before.1 == look.palette, before.4 == file.keys {
             if before.2 != pins { windows.forEach { $0.updatePlaces() } }
             if before.3 != warning { windows.forEach { $0.layout(); $0.showStatus() } }
-            return
+        } else {
+            NSApp.mainMenu = makeMainMenu()
+            windows.forEach { $0.apply(before.0) }
         }
-        NSApp.mainMenu = makeMainMenu()
-        windows.forEach { $0.apply(before.0) }
+        settingsWindow?.show()
     }
 
     /// macOS went from light to dark or back.
@@ -185,6 +201,7 @@ import BrowserCore
         guard new.palette != look.palette else { return }
         look = new
         windows.forEach { $0.apply(settings) }
+        settingsWindow?.show()
     }
 
     func watchFiles() {
@@ -203,6 +220,47 @@ import BrowserCore
                 if !isComplete { self?.watchFiles() }
             }
         }
+    }
+
+    // MARK: Changes from the settings window
+
+    /// One line of config.toml: what it shall say, or nil for the usual value.
+    struct Edit: Equatable { let section: String, name: String, value: String? }
+    /// Why it couldn't be written, in words for the window.
+    struct Refusal: Error { let why: String }
+
+    /// Writes into config.toml and shows it at once. Returns the edits that take it back. Nothing else in the file changes,
+    /// and a file with a mistake, or one that can't be read, is left as it is.
+    func set(_ edits: [Edit]) throws(Refusal) -> [Edit] {
+        defer { filesChanged() }
+        let isThere = FileManager.default.fileExists(atPath: surroundings.configFile)
+        guard let old = isThere ? own.read(.config).flatMap({ String(data: $0, encoding: .utf8) }) : Guides.startingFile() else { throw Refusal(why: "config.toml can't be read, so nothing was changed.") }
+        do {
+            var new = old
+            for edit in edits { new = try ConfigEdit.set(new, edit.section, edit.name, to: edit.value) }
+            let now = try Settings.parse(new)
+            try own.write(.config, Data(new.utf8))
+            // What was changed by hand earlier no longer counts for these lines, but for all others.
+            var shown = settings
+            for row in SettingRow.all where edits.contains(where: { $0.section == row.section && $0.name == row.name }) { _ = row.take(row.write(now), into: &shown) }
+            remembered.keep(shown, over: now)
+            saveSoon()
+        } catch let mistakes as Mistakes {
+            throw Refusal(why: "config.toml, \(mistakes). Nothing was changed.")
+        } catch let error as ConfigEdit.NotPossible {
+            throw Refusal(why: "Line \(error.line) of config.toml can only be changed in the file itself.")
+        } catch { throw Refusal(why: "config.toml can't be written, so nothing was changed.") }
+        if !isThere { watchFiles() }
+        return edits.reversed().map { Edit(section: $0.section, name: $0.name, value: isThere ? ConfigEdit.value(old, $0.section, $0.name) : nil) }
+    }
+
+    /// Shows a value while it is still being dragged, without writing it.
+    func tryOut(_ row: SettingRow, _ value: String) {
+        let before = settings
+        guard row.take(value, into: &settings), settings != before else { return }
+        look = makeLook()
+        windows.forEach { $0.apply(before) }
+        settingsWindow?.show()
     }
 
     /// A width was dragged: all windows follow, and it is remembered.
