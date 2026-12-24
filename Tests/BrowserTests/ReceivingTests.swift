@@ -100,4 +100,28 @@ private final class Giver: NSObject, NSFilePromiseProviderDelegate {
         other.run(.undo)
         #expect(await s.until { s.has("Documents/plan.txt") && !s.has("Empty/plan.txt") })
     }
+    /// What has come whole is kept, also when the rest never comes.
+    @Test func aPartThatNeverComesTakesNothingAway() async {
+        let s = await stage(), drag = promise(s, [("one.txt", "one"), ("two.txt", "two"), ("never.txt", nil)])
+        (s.outside.isHandingOver, s.outside.handingOver) = (false, 0.4)
+        _ = s.window.list.draggingUpdated(over(s, "Empty", drag)); #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
+        #expect(await s.until { s.has("Empty/one.txt") && s.has("Empty/two.txt") && s.status.contains("Not everything was handed over") }, "\(s.status)")
+    }
+    /// Closing asks once, as with a copy, and the half file goes with the program.
+    @Test func leavingWhileItWaits() async {
+        let s = await stage(), drag = promise(s, [("half.txt", "half")])
+        (s.outside.isHandingOver, s.outside.handingOver) = (false, 1)
+        _ = s.window.list.draggingUpdated(over(s, "Empty", drag)); #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
+        #expect(!s.window.windowShouldClose(s.window.window) && s.status.contains("still hands something over"), "\(s.status)")
+        #expect(s.app.applicationShouldTerminate(.shared) == .terminateNow, "asked again, it goes")
+        s.app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: s.home.path + "/passing")) == [])
+        _ = await s.until { !s.status.hasPrefix("Waiting") && s.window.awaited == 0 }
+    }
+    @Test func notIntoAFolderInTheTrash() async {
+        let s = await stage(), drag = FakeDrag([])
+        drag.board.clearContents(); drag.board.setString("some words", forType: .string)
+        s.home.folder(".Trash/old"); s.window.go(s.home.path + "/.Trash"); await s.settle()
+        #expect(s.window.list.draggingUpdated(over(s, "old", drag)) == [])
+    }
 }

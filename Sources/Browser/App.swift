@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import FileWorker
 
 /// The program: its settings, colours, pins and disks, and all its windows.
 @MainActor final class App: NSObject, NSApplicationDelegate {
@@ -86,19 +87,25 @@ import BrowserCore
     /// Something is still being copied: once asked again, it stops after the item at hand.
     private var isStopping = false
     func mayEnd() -> Bool {
-        guard changes.isBusy, !isStopping else { return true }
+        guard changes.isBusy || !passing.isEmpty, !isStopping else { return true }
         isStopping = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.isStopping = false }
-        (changes.jobs[0].window ?? frontWindow)?.say("“\(changes.jobs[0].title)” is not done yet. Close again to stop it")
+        if let job = changes.jobs.first { (job.window ?? frontWindow)?.say("“\(job.title)” is not done yet. Close again to stop it") } else {
+            (windows.first { $0.awaited > 0 } ?? frontWindow)?.say("Another program still hands something over. Close again to go without it")
+        }
         return false
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard changes.isBusy else { return .terminateNow }
+        guard changes.isBusy || !passing.isEmpty else { return .terminateNow }
         guard windows.isEmpty || mayEnd() else { return .terminateCancel }
+        guard changes.isBusy else { return .terminateNow }
         changes.stopAll { NSApp.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
+    /// Folders into which other programs still write what was dropped.
+    var passing: [String: Landing] = [:]
     func applicationWillTerminate(_ notification: Notification) {
+        passing.values.forEach { $0.takeAway() }
         if let last = windows.last { keepTabs(last) }
         save()
     }

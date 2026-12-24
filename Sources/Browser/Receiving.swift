@@ -11,7 +11,7 @@ extension BrowserController {
     func offer(_ info: NSDraggingInfo, on folder: String?) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard)
         guard paths.isEmpty else { return drop(paths, on: folder, info.draggingSourceOperationMask) }
-        guard look.settings.fileChanges, let folder, !isInArchive(folder), folder != app.surroundings.home + "/.Trash", info.draggingSourceOperationMask.contains(.copy),
+        guard look.settings.fileChanges, let folder, !isInArchive(folder), !Paths.isInside(folder, app.surroundings.home + "/.Trash"), !folder.contains("/.Trashes"), info.draggingSourceOperationMask.contains(.copy),
               let board = Optional(info.draggingPasteboard), board.availableType(from: Self.taken) != nil else { return [] }
         // A link that is dragged out of a browser is only its address.
         if board.availableType(from: [.URL]) != nil, board.availableType(from: [.png, .tiff]) == nil, app.outside.promises(on: board).isEmpty { return [] }
@@ -31,6 +31,7 @@ extension BrowserController {
         guard let landing = Landing(in: app.outside.landingPlace) else { say("There is no place for passing files"); return false }
         spring.dropped()
         awaited += promises.count
+        app.passing[landing.folder] = landing
         Work.begin()
         // Whichever comes first: all of them, or a long time without an answer. What comes after that has no place to go.
         var isOver = false
@@ -39,6 +40,7 @@ extension BrowserController {
             isOver = true
             Work.end()
             self?.awaited -= promises.count
+            app?.passing[landing.folder] = nil
             guard let self, !self.isClosed, !files.isEmpty else {
                 landing.takeAway()
                 let window = self.flatMap { $0.isClosed ? nil : $0 } ?? app?.frontWindow
@@ -47,14 +49,14 @@ extension BrowserController {
             }
             start(.copy(files, to: folder), note: isWhole ? nil : "Not everything was handed over") { _ in landing.takeAway() }
         }
-        app.outside.receive(promises, into: landing.folder) { files, isWhole in end(files, isWhole) }
+        let soFar = app.outside.receive(promises, into: landing.folder) { files, isWhole in end(files, isWhole) }
         // A long film may take its time, but it grows.
         var before = 0
         func look(after time: Double) {
             guard !isOver else { return }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + time) {
                 let now = landing.size
-                DispatchQueue.main.async { MainActor.assumeIsolated { if now == before { end([], false) } else { before = now; look(after: time) } } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { if now == before { end(soFar(), false) } else { before = now; look(after: time) } } }
             }
         }
         look(after: app.outside.handingOver)
@@ -64,7 +66,7 @@ extension BrowserController {
 
 /// Asks for promised files and counts what has arrived, on whatever thread.
 final class Tray: @unchecked Sendable {
-    @MainActor static func fill(_ promises: [NSFilePromiseReceiver], _ folder: String, _ done: @escaping @MainActor @Sendable ([String], Bool) -> Void) {
+    @MainActor static func fill(_ promises: [NSFilePromiseReceiver], _ folder: String, _ done: @escaping @MainActor @Sendable ([String], Bool) -> Void) -> () -> [String] {
         let queue = OperationQueue(), tray = Tray()
         for promise in promises {
             // The names come from the other program; only what is in the folder counts.
@@ -75,6 +77,7 @@ final class Tray: @unchecked Sendable {
             tray.expect(max(1, promise.fileNames.count))
         }
         tray.whenFull { files, isWhole in DispatchQueue.main.async { MainActor.assumeIsolated { done(files, isWhole) } } }
+        return { tray.lock.withLock { tray.files.sorted() } }
     }
 
     private let lock = NSLock()

@@ -620,7 +620,7 @@ import FileWorker
         app.readDisks()
     }
     /// The first time a copy is still going on, the window only says so.
-    func windowShouldClose(_ sender: NSWindow) -> Bool { changes.job(of: self) == nil || app.mayEnd() }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { changes.job(of: self) == nil && awaited == 0 || app.mayEnd() }
     func windowWillClose(_ notification: Notification) {
         isClosed = true
         spring.stop()

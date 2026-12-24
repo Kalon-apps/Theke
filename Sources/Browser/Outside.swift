@@ -66,10 +66,11 @@ import UniformTypeIdentifiers
     /// Where they wait until they are copied. Tests give their own.
     var landingPlace = ""
     /// Asks for the files, and tells when the last one is there. The other program writes them. macOS lets that happen only in a real drag, so tests write them here.
-    func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) {
+    /// The answer tells which are whole by then.
+    func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) -> () -> [String] {
         let files = handOver(folder)
-        if !isHandingOver { return }
-        DispatchQueue.main.async { MainActor.assumeIsolated { done(files, files.count == promises.count) } }
+        if isHandingOver { DispatchQueue.main.async { MainActor.assumeIsolated { done(files, files.count == promises.count) } } }
+        return { files }
     }
     /// How long the other program may write nothing at all before one is told so, in seconds.
     var handingOver = 300.0
@@ -137,7 +138,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         NSPasteboard.general.setString(text, forType: .string)
     }
     /// Other programs can paste the files, or their paths where only text fits.
-    override func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) {
+    override func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) -> () -> [String] {
         Tray.fill(promises, folder, done)
     }
     override func copyFiles(_ paths: [String]) {
