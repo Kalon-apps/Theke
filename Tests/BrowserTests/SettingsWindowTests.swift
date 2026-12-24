@@ -164,6 +164,14 @@ extension Stage {
         s.pressSettings("escape")
         #expect(s.settings.query.isEmpty)
     }
+    @Test func aLongExplanationIsNotSqueezedIntoAColumn() async {
+        let s = await Stage(.ordinary(), config: mine, vim: false)
+        for (width, isBeside) in [(480.0, false), (900, true)] {
+            s.openSettings("behaviour", size: NSSize(width: width, height: 620))
+            let list = s.settings.list, box = list.rect(of: "general.return_key")!, first = list.parts(of: "general.return_key")[0].rect
+            #expect((first.minX > box.minX + 60) == isBeside, "\(width)")
+        }
+    }
     @Test func theKeyboardReachesEverything() async {
         let s = await Stage(.ordinary(), config: mine, vim: false)
         s.openSettings("files")

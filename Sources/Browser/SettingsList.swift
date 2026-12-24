@@ -127,9 +127,10 @@ import BrowserCore
         let room = max(40, right - left - SettingsList.resetWidth), text = complaint?.line == line.id ? complaint!.text : line.help
         let titleStyle = TextLines.Style(font: .normal, role: .text), helpStyle = TextLines.Style(font: .small, role: .muted)
         var flowed = flow(line.parts, room)
-        let titleWidth = line.title.isEmpty ? 0 : wide(line.title, .normal)
+        // A longer explanation is not squeezed into a narrow column beside the parts.
+        let textNeeds = max(line.title.isEmpty ? 0 : wide(line.title, .normal), text.isEmpty ? 0 : min(170, wide(text, .small)))
         // Beside the title if both fit, or else below it.
-        let isBeside = line.parts.isEmpty || flowed.height == partHeight && flowed.width + 20 + min(titleWidth, room * 0.6) <= room
+        let isBeside = line.parts.isEmpty || flowed.height == partHeight && flowed.width + 20 + min(textNeeds, room * 0.6) <= room
         // Below the title nothing is in the way of the button that takes a change back.
         if !isBeside { flowed = flow(line.parts, right - left) }
         let textWidth = max(40, isBeside && !line.parts.isEmpty ? room - flowed.width - 20 : room)
