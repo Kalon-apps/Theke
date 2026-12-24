@@ -287,6 +287,24 @@ import BrowserCore
         saveSoon()
     }
 
+    /// How a folder is shown: its own way or else the usual one. Nil while folders keep no views of their own.
+    func folderView(_ folder: String) -> Remembered.FolderView? {
+        guard settings.rememberPerFolder else { return nil }
+        return remembered.view(of: folder) ?? .init(folder, view: settings.view, sort: settings.sortBy, reversed: settings.sortReversed, group: settings.group)
+    }
+    func keep(_ view: Remembered.FolderView) {
+        remembered.keep(view)
+        saveSoon()
+    }
+    /// false if it had none.
+    func forgetView(of folder: String) -> Bool {
+        guard remembered.view(of: folder) != nil else { return false }
+        remembered.forget(folder)
+        saveSoon()
+        return true
+    }
+    func hasOwnView(_ folder: String) -> Bool { settings.rememberPerFolder && remembered.view(of: folder) != nil }
+
     func openSettingsFile() {
         do { try own.createConfigIfMissing() } catch { frontWindow?.say("The settings file can't be made"); return }
         watchFiles()

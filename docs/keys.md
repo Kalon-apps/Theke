@@ -87,6 +87,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Group by kind |  | `, K` | `group_kind` |
 | Group by date changed |  | `, C` | `group_changed` |
 | Group by size |  | `, S` | `group_size` |
+| Forget this folder’s view |  | `, d` | `forget_view` |
 
 ## Tabs and windows
 

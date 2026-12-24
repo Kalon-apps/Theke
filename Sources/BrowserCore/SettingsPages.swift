@@ -78,6 +78,7 @@ public struct SettingsPage: Sendable {
                 item("list.sort", "Sorted by", names: ["changed": "Date changed", "created": "Date created", "added": "Date added"], words: "order"),
                 item("list.folders_first", "Folders before files"),
                 item("list.show_hidden", "Hidden files", "Those whose name begins with a dot, and others that macOS hides.", words: "dot invisible"),
+                item("list.remember_per_folder", "Each folder keeps its view", "The view, order and groups chosen in it.", words: "remember per folder sort"),
                 item("list.reverse", "The other way round", isRare: true, words: "reverse descending"),
                 item("list.hidden_last", "Hidden files at the end", isRare: true),
             ]),

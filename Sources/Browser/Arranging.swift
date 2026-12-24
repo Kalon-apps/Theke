@@ -20,7 +20,7 @@ extension BrowserController {
 
     private func group(_ grouping: Grouping) {
         pane.grouping = grouping
-        app.prefer { $0.group = grouping }
+        keepView { $0.group = grouping }
         if let cursor = pane.shown.cursor { active?.reveal(cursor) }
         if pane.view == .columns, grouping != .none { say("Columns have no groups; list and grid show them") }
     }
