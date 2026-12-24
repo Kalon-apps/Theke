@@ -1,0 +1,69 @@
+import Darwin
+
+/// Why something could not be done.
+public enum Trouble: Error, Equatable, Sendable {
+    case notThere, taken, noPermission, full, readOnly, locked, tooLong, stopped
+    /// The path belongs to macOS or is a whole disk, so this program never touches it.
+    case forbidden
+    /// A folder can't go into itself.
+    case intoItself
+    /// Someone wrote to it while it was being copied.
+    case changedMeanwhile
+    /// Undo found something else than it left there.
+    case changedSince
+    /// The copy on the other disk is not the same as the original.
+    case differs
+    /// Tags or other marks would be lost on the other disk.
+    case losesMarks
+    /// A pipe or the like, by its name.
+    case special(String)
+    case badName
+    case noTrash
+    /// Moved to another disk, but not all of the original could be removed.
+    case restStays
+    /// The disk can't exchange two items in one step, or the item is inside of what it shall replace.
+    case cannotReplace
+    /// Another copy of the program is changing files.
+    case busy
+    case other(Int32)
+
+    init(_ number: Int32) {
+        switch number {
+        case ENOENT, ENOTDIR, ENXIO, ENODEV: self = .notThere
+        case EEXIST, ENOTEMPTY: self = .taken
+        case EACCES, EPERM: self = .noPermission
+        case ENOSPC, EDQUOT: self = .full
+        case EROFS: self = .readOnly
+        case ENAMETOOLONG: self = .tooLong
+        case ECANCELED: self = .stopped
+        default: self = .other(number)
+        }
+    }
+
+    /// Completes "“name” was not copied: …".
+    public var reason: String {
+        switch self {
+        case .notThere: return "it is no longer there"
+        case .taken: return "the name is taken"
+        case .noPermission: return "macOS or your user account doesn't allow it"
+        case .full: return "the disk is full"
+        case .readOnly: return "the disk can only be read"
+        case .locked: return "it is locked"
+        case .tooLong: return "the name is too long"
+        case .stopped: return "it was stopped"
+        case .forbidden: return "it belongs to macOS"
+        case .intoItself: return "a folder can't go into itself"
+        case .changedMeanwhile: return "it was changed while it was being copied"
+        case .changedSince: return "it has changed since"
+        case .differs: return "the copy is not the same as the original, which stays where it is"
+        case .losesMarks: return "the other disk can't keep its tags or other marks; copy it instead"
+        case .special(let name): return "“\(name)” is no file that can be copied"
+        case .badName: return "this can't be a name"
+        case .noTrash: return "this disk has no Trash"
+        case .restStays: return "it was moved, but not all of the original could be removed"
+        case .cannotReplace: return "it can't be replaced safely"
+        case .busy: return "another copy of the program is changing files"
+        case .other(let number): return String(cString: strerror(number)).lowercased()
+        }
+    }
+}

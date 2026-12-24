@@ -4,9 +4,11 @@ TESTFLAGS := -Xswiftc -F -Xswiftc $(FW) -Xlinker -F -Xlinker $(FW) -Xlinker -rpa
 	-Xlinker -rpath -Xlinker $(FW)/../usr/lib \
 	-Xswiftc -plugin-path -Xswiftc $(shell xcode-select -p)/usr/lib/swift/host/plugins/testing
 
-.PHONY: test app docs measure
+.PHONY: test test-disks app docs measure
 test:       # all tests; they work only in folders they make themselves, below $BROWSER_TEST_ROOT
 	swift test $(TESTFLAGS) $(ARGS)
+test-disks: # the same with small made-up disks (made with hdiutil, shown nowhere, taken away again)
+	BROWSER_TEST_DISKS=1 swift test $(TESTFLAGS) $(ARGS)
 app:        # the program in .build, signed for this Mac only
 	scripts/bundle.sh
 docs:       # docs/keys.md and docs/settings.md from the lists in the program

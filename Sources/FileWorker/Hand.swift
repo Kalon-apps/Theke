@@ -1,0 +1,248 @@
+import Darwin
+import Foundation
+
+/// What an item is, as far as it matters here. Links are never followed.
+public struct Facts: Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case file, folder, link, special }
+    public let kind: Kind
+    public let size: Int64
+    /// In nanoseconds since 1970.
+    public let modified: Int64
+    let number: UInt64
+    let device: Int32
+    let flags: UInt32
+    let mode: UInt16
+    let created: timespec
+    let changed: timespec
+
+    init(_ s: stat) {
+        switch s.st_mode & S_IFMT {
+        case S_IFREG: kind = .file
+        case S_IFDIR: kind = .folder
+        case S_IFLNK: kind = .link
+        default: kind = .special
+        }
+        size = Int64(s.st_size)
+        modified = Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec)
+        (number, device, flags, mode) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777)
+        (created, changed) = (s.st_birthtimespec, s.st_mtimespec)
+    }
+    static let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+    var isLocked: Bool { flags & (Facts.locks | UInt32(SF_IMMUTABLE | SF_APPEND)) != 0 }
+    func isSameItem(as other: Facts) -> Bool { number == other.number && device == other.device }
+    public static func == (a: Facts, b: Facts) -> Bool { a.isSameItem(as: b) && a.kind == b.kind && a.size == b.size && a.modified == b.modified }
+}
+
+/// An open folder. Everything is done by a name in an open folder, so that nobody can lead us elsewhere by changing a link on the way.
+final class Folder {
+    let descriptor: Int32
+    /// The real path at the time of opening.
+    let path: String
+
+    init(_ path: String) throws {
+        descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Trouble(errno) }
+        self.path = Folder.path(of: descriptor) ?? path
+    }
+    /// A folder in this one; a link in its place is refused.
+    init(_ name: String, in parent: Folder) throws {
+        descriptor = openat(parent.descriptor, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Trouble(errno) }
+        path = parent.path == "/" ? "/" + name : parent.path + "/" + name
+    }
+    init(up folder: Folder) throws {
+        descriptor = openat(folder.descriptor, "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Trouble(errno) }
+        path = Folder.path(of: descriptor) ?? "/"
+    }
+    /// The nearest folder above a path that is there.
+    convenience init(nearest path: String) throws {
+        var here = path
+        while here != "/" {
+            here = (here as NSString).deletingLastPathComponent
+            if let found = try? Folder(here) { try self.init(found.path); return }
+        }
+        throw Trouble.notThere
+    }
+    deinit { close(descriptor) }
+
+    static func path(of descriptor: Int32) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
+        return fcntl(descriptor, F_GETPATH, &buffer) == 0 ? String(cString: buffer) : nil
+    }
+
+    func path(_ name: String) -> String { path == "/" ? "/" + name : path + "/" + name }
+
+    func facts(_ name: String) throws -> Facts? {
+        var s = stat()
+        if fstatat(descriptor, name, &s, AT_SYMLINK_NOFOLLOW) == 0 { return Facts(s) }
+        if errno == ENOENT { return nil }
+        throw Trouble(errno)
+    }
+    func facts(orNil name: String) -> Facts? { (try? facts(name)) ?? nil }
+    var facts: Facts? { var s = stat(); return fstat(descriptor, &s) == 0 ? Facts(s) : nil }
+
+    /// The name as it stands on the disk. It may be spelled in another way than the one asked for, as "ä" in one letter or in two.
+    func stored(_ name: String) -> String {
+        var list = attrlist()
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.commonattr = attrgroup_t(ATTR_CMN_NAME)
+        return withUnsafeTemporaryAllocation(byteCount: 1024, alignment: 8) { buffer in
+            guard getattrlistat(descriptor, name, &list, buffer.baseAddress!, buffer.count, UInt(FSOPT_NOFOLLOW)) == 0 else { return name }
+            // The length of all, then where the name begins, counted from there.
+            let start = 4 + Int(buffer.loadUnaligned(fromByteOffset: 4, as: Int32.self))
+            return String(cString: buffer.baseAddress!.advanced(by: start).assumingMemoryBound(to: CChar.self))
+        }
+    }
+
+    /// Which disk it is on, also after the disk was away. A folder without its disk looks like an empty folder.
+    var volume: String {
+        var s = statfs(), list = attrlist(), answer = (UInt32(0), uuid_t(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        guard fstatfs(descriptor, &s) == 0 else { return "" }
+        let mount = withUnsafeBytes(of: s.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_UUID)
+        return getattrlist(mount, &list, &answer, MemoryLayout.size(ofValue: answer), 0) == 0 ? UUID(uuid: answer.1).uuidString : mount
+    }
+
+    /// The names of the items in it. Disks that have no place for tags and other marks keep them in a file "._name" beside each item; those are part of it.
+    func items() throws -> [String] {
+        let all = try names()
+        guard all.contains(where: { $0.hasPrefix("._") }), !can(1, VOL_CAP_INT_EXTENDED_ATTR) else { return all }
+        let known = Set(all)
+        return all.filter { !($0.hasPrefix("._") && known.contains(String($0.dropFirst(2)))) }
+    }
+    /// Asks the disk for one of its abilities.
+    func can(_ group: Int, _ ability: Int32) -> Bool {
+        var list = attrlist(), answer = (UInt32(0), vol_capabilities_attr_t()), s = statfs()
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_CAPABILITIES)
+        guard fstatfs(descriptor, &s) == 0 else { return false }
+        let mount = withUnsafeBytes(of: s.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+        guard getattrlist(mount, &list, &answer, MemoryLayout.size(ofValue: answer), 0) == 0 else { return false }
+        let has = group == 0 ? answer.1.capabilities.0 & answer.1.valid.0 : answer.1.capabilities.1 & answer.1.valid.1
+        return has & UInt32(ability) != 0
+    }
+
+    /// The names in it, as they are now.
+    func names() throws -> [String] {
+        let copy = openat(descriptor, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard copy >= 0, let stream = fdopendir(copy) else { let e = errno; if copy >= 0 { close(copy) }; throw Trouble(e) }
+        defer { closedir(stream) }
+        var all: [String] = []
+        errno = 0
+        while let entry = readdir(stream) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) } }
+            if name != ".", name != ".." { all.append(name) }
+            errno = 0
+        }
+        if errno != 0 { throw Trouble(errno) }
+        return all
+    }
+}
+
+/// All calls that change something on a disk. Nothing else in the program has any, apart from `OwnFiles` for the program's own files.
+final class Hand: @unchecked Sendable {
+    /// Asked for every path before it is touched.
+    let mayTouch: @Sendable (String) -> Bool
+    /// Tests end the program here, before each change.
+    var beforeChange: (@Sendable (String) -> Void)?
+
+    init(mayTouch: @escaping @Sendable (String) -> Bool) { self.mayTouch = mayTouch }
+
+    func check(_ folder: Folder, _ name: String, _ what: String) throws {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.utf8.contains(0) else { throw Trouble.badName }
+        guard mayTouch(folder.path(name)) else { throw Trouble.forbidden }
+        beforeChange?(what)
+    }
+    private func succeed(_ result: Int32) throws { if result != 0 { throw Trouble(errno) } }
+
+    // MARK: Renaming
+
+    /// Moves an item on the same disk. If the name is taken, nothing happens and it says so.
+    func relocate(_ from: Folder, _ name: String, to: Folder, _ new: String) throws {
+        try check(from, name, "rename")
+        try check(to, new, "rename")
+        if renameatx_np(from.descriptor, name, to.descriptor, new, UInt32(RENAME_EXCL)) == 0 { return }
+        let number = errno
+        switch number {
+        case ENOTSUP, EINVAL, EEXIST:
+            // Only upper and lower case, or the spelling of an accent, differ: the name is taken by the item itself.
+            guard let one = from.facts, let two = to.facts, one.isSameItem(as: two), !name.utf8.elementsEqual(new.utf8), let a = try from.facts(name), let b = try to.facts(new), a.isSameItem(as: b),
+                  try !from.names().contains(where: { $0.utf8.elementsEqual(new.utf8) }) else {
+                if number == EEXIST { throw Trouble.taken }
+                return try renameByReserving(from, name, to, new)
+            }
+            try succeed(renameat(from.descriptor, name, to.descriptor, new))
+        case EPERM where (try? from.facts(name))?.isLocked == true: throw Trouble.locked
+        default: throw Trouble(number)
+        }
+    }
+
+    /// For disks that can't refuse a taken name, such as some network disks: an empty item holds the name first.
+    func renameByReserving(_ from: Folder, _ name: String, _ to: Folder, _ new: String) throws {
+        guard let facts = try from.facts(name) else { throw Trouble.notThere }
+        if facts.kind == .folder { try succeed(mkdirat(to.descriptor, new, 0o700)) } else {
+            let held = openat(to.descriptor, new, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard held >= 0 else { throw Trouble(errno) }
+            close(held)
+        }
+        guard renameat(from.descriptor, name, to.descriptor, new) == 0 else {
+            let number = errno
+            _ = unlinkat(to.descriptor, new, facts.kind == .folder ? AT_REMOVEDIR : 0)
+            throw Trouble(number)
+        }
+    }
+
+    /// Two items change places in one step, so that there is no moment without one of them.
+    func swap(_ a: Folder, _ name: String, with b: Folder, _ other: String) throws {
+        try check(a, name, "swap")
+        try check(b, other, "swap")
+        guard renameatx_np(a.descriptor, name, b.descriptor, other, UInt32(RENAME_SWAP)) != 0 else { return }
+        if errno == ENOTSUP || errno == EINVAL { throw Trouble.cannotReplace }
+        throw Trouble(errno)
+    }
+
+    // MARK: Making
+
+    func makeFolder(_ name: String, in folder: Folder, mode: mode_t = 0o777) throws {
+        try check(folder, name, "folder")
+        try succeed(mkdirat(folder.descriptor, name, mode))
+    }
+    func makeFile(_ name: String, in folder: Folder) throws {
+        try check(folder, name, "file")
+        let file = openat(folder.descriptor, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+        guard file >= 0 else { throw Trouble(errno) }
+        close(file)
+    }
+
+    func setFlags(_ name: String, in folder: Folder, _ flags: UInt32) throws {
+        try check(folder, name, "flags")
+        var list = attrlist(), value = flags
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.commonattr = attrgroup_t(ATTR_CMN_FLAGS)
+        try succeed(setattrlistat(folder.descriptor, name, &list, &value, 4, UInt32(FSOPT_NOFOLLOW)))
+    }
+
+    // MARK: Removing for good
+
+    func removeEmpty(_ name: String, in folder: Folder) throws {
+        try check(folder, name, "remove")
+        try succeed(unlinkat(folder.descriptor, name, AT_REMOVEDIR))
+    }
+    /// Removes an item with everything in it. `force` is for our own half-made copies, which may hold locked files.
+    /// It never goes on to another disk that is mounted inside.
+    func remove(_ name: String, in folder: Folder, force: Bool = false) throws {
+        guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+        if facts.isLocked { if force { try? setFlags(name, in: folder, facts.flags & ~Facts.locks) } else { throw Trouble.locked } }
+        if facts.kind == .folder {
+            guard facts.device == folder.facts?.device else { throw Trouble.forbidden }
+            if force, facts.mode & 0o700 != 0o700 { try check(folder, name, "mode"); fchmodat(folder.descriptor, name, 0o700, AT_SYMLINK_NOFOLLOW) }
+            let inside = try Folder(name, in: folder)
+            // Some go by themselves, as the "._" files of other systems.
+            for child in try inside.names() where try inside.facts(child) != nil { try remove(child, in: inside, force: force) }
+        }
+        try check(folder, name, "remove")
+        try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
+    }
+}

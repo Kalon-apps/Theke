@@ -1,0 +1,38 @@
+import Darwin
+import Foundation
+@testable import FileWorker
+
+// Victim ROOT NOTES TRASH STEP KIND ANSWER GOAL PATHS…
+// Does one change and ends itself without any warning before the STEP-th thing it does to the disk. Used by the tests only.
+struct Trash: TrashCan {
+    let folder: String
+    func put(_ path: String) throws -> String {
+        let own = a[1] + "/disk/trash", folder = path.hasPrefix(a[1] + "/disk/") && access(own, F_OK) == 0 ? own : self.folder
+        for n in 0..<9 {
+            let target = folder + "/" + (n == 0 ? "" : "\(n) ") + (path as NSString).lastPathComponent
+            if renamex_np(path, target, UInt32(RENAME_EXCL)) == 0 { return target }
+        }
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+}
+let a = CommandLine.arguments
+guard a.count > 7, let step = Int(a[4]) else { exit(64) }
+let root = a[1], paths = Array(a[8...])
+nonisolated(unsafe) var count = 0
+@Sendable func next() { count += 1; if count == step { kill(getpid(), SIGKILL) } }
+let worker = Worker(journal: a[2], trash: Trash(folder: a[3]), name: "test") { $0.hasPrefix(root + "/") }
+worker.hand.beforeChange = { _ in next() }
+worker.journal.beforeNote = { next() }
+let answers: [String: Conflict.Answer] = ["replace": .replace, "merge": .merge, "keepBoth": .keepBoth]
+let change: Change
+switch a[5] {
+case "copy": change = .copy(paths, to: a[7])
+case "move": change = .move(paths, to: a[7])
+case "trash": change = .trash(paths)
+case "delete": change = .deleteForGood(paths)
+case "undo": exit(worker.undo()?.problems.isEmpty == true ? 0 : 1)
+case "redo": exit(worker.redo()?.problems.isEmpty == true ? 0 : 1)
+default: exit(64)
+}
+let outcome = worker.perform(change, ask: { c in (c.canMerge ? answers[a[6]]! : a[6] == "keepBoth" ? .keepBoth : .replace, false) })
+exit(outcome.problems.isEmpty ? 0 : 1)

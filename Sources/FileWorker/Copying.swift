@@ -1,0 +1,215 @@
+import Darwin
+import Foundation
+
+/// What is told while something long is done. Used on the worker's thread only.
+final class Course {
+    /// Bytes, and one more for each item, so that many small files count too.
+    var total: Int64 = 0
+    var done: Int64 = 0
+    var name = ""
+    /// Set for a move to another disk: each file is written out before the original goes.
+    var isCareful = false
+    let goOn: () -> Bool
+    let tell: (Course) -> Void
+    private var told = DispatchTime.now()
+
+    init(goOn: @escaping () -> Bool = { true }, tell: @escaping (Course) -> Void = { _ in }) { (self.goOn, self.tell) = (goOn, tell) }
+
+    func add(_ amount: Int64) throws {
+        done += amount
+        guard goOn() else { throw Trouble.stopped }
+        let now = DispatchTime.now()
+        if now.uptimeNanoseconds - told.uptimeNanoseconds > 80_000_000 { told = now; tell(self) }
+    }
+}
+
+extension Hand {
+    // MARK: Copying
+
+    /// Copies an item with everything in it to a name that is free. Nothing is left out silently: what can't be copied ends the copy.
+    func copy(_ from: Folder, _ name: String, to: Folder, _ new: String, _ course: Course) throws {
+        guard let facts = try from.facts(name) else { throw Trouble.notThere }
+        course.name = name
+        try course.add(1)
+        switch facts.kind {
+        case .file: try copyFile(from, name, facts, to: to, new, course)
+        case .folder: try copyFolder(from, name, facts, to: to, new, course)
+        case .link: try copyLink(from, name, facts, to: to, new)
+        case .special: throw Trouble.special(name)
+        }
+    }
+
+    private func copyFile(_ from: Folder, _ name: String, _ facts: Facts, to: Folder, _ new: String, _ course: Course) throws {
+        let source = openat(from.descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard source >= 0 else { throw Trouble(errno) }
+        defer { close(source) }
+        guard now(source) == facts else { throw Trouble.changedMeanwhile }
+        try check(to, new, "copy")
+        // On the same disk both share the same blocks until one of them is changed, which takes no time and no room.
+        if fclonefileat(source, to.descriptor, new, 0) == 0 {
+            guard now(source) == facts else { throw Trouble.changedMeanwhile }
+            return try course.add(facts.size)
+        }
+        guard [ENOTSUP, EXDEV, EINVAL].contains(errno) else { throw Trouble(errno) }
+
+        let target = openat(to.descriptor, new, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard target >= 0 else { throw Trouble(errno) }
+        defer { close(target) }
+        try copyBytes(source, target, course)
+        try copyMarks(source, target, facts)
+        guard now(source) == facts else { throw Trouble.changedMeanwhile }
+        if course.isCareful, fsync(target) != 0 { throw Trouble(errno) }
+    }
+    private func now(_ file: Int32) -> Facts? { var s = stat(); return fstat(file, &s) == 0 ? Facts(s) : nil }
+
+    private func copyBytes(_ source: Int32, _ target: Int32, _ course: Course) throws {
+        let size = 1 << 20
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096)
+        defer { buffer.deallocate() }
+        while true {
+            let count = read(source, buffer, size)
+            if count == 0 { return }
+            guard count > 0 else { if errno == EINTR { continue }; throw Trouble(errno) }
+            beforeChange?("write")
+            var written = 0
+            while written < count {
+                let n = write(target, buffer + written, count - written)
+                if n < 0 { if errno == EINTR { continue }; throw Trouble(errno) }
+                written += n
+            }
+            try course.add(Int64(count))
+        }
+    }
+
+    /// Extended attributes such as tags, the mode, dates and flags. Access lists are not copied: they belong to the place, not to the item. Disks such as exFAT don't have all of them, which is no reason to fail.
+    private func copyMarks(_ source: Int32, _ target: Int32, _ facts: Facts) throws {
+        // The number of COPYFILE_XATTR.
+        if fcopyfile(source, target, nil, copyfile_flags_t(1 << 2)) != 0, [ENOSPC, EIO, EDQUOT, ENXIO].contains(errno) { throw Trouble(errno) }
+        fchmod(target, facts.mode)
+        setDates(facts) { fsetattrlist(target, $0, $1, $2, 0) }
+        let flags = facts.flags & UInt32(UF_HIDDEN | UF_NODUMP | UF_IMMUTABLE | UF_APPEND)
+        if flags != 0 { fchflags(target, flags) }
+    }
+    private func setDates(_ facts: Facts, _ set: (UnsafeMutableRawPointer, UnsafeMutableRawPointer, Int) -> Int32) {
+        var list = attrlist(), dates = [facts.created, facts.changed]
+        list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        list.commonattr = attrgroup_t(ATTR_CMN_CRTIME | ATTR_CMN_MODTIME)
+        _ = withUnsafeMutablePointer(to: &list) { l in dates.withUnsafeMutableBytes { set(l, $0.baseAddress!, $0.count) } }
+    }
+
+    private func copyFolder(_ from: Folder, _ name: String, _ facts: Facts, to: Folder, _ new: String, _ course: Course) throws {
+        let source = try Folder(name, in: from)
+        guard source.facts?.isSameItem(as: facts) == true else { throw Trouble.changedMeanwhile }
+        try makeFolder(new, in: to, mode: 0o700)
+        let target = try Folder(new, in: to)
+        for child in try source.items() { try copy(source, child, to: target, child, course) }
+        try copyMarks(source.descriptor, target.descriptor, facts)
+    }
+
+    private func copyLink(_ from: Folder, _ name: String, _ facts: Facts, to: Folder, _ new: String) throws {
+        try check(to, new, "link")
+        if clonefileat(from.descriptor, name, to.descriptor, new, UInt32(CLONE_NOFOLLOW)) == 0 { return }
+        var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
+        guard readlinkat(from.descriptor, name, &goal, Int(MAXPATHLEN)) >= 0 else { throw Trouble(errno) }
+        guard symlinkat(goal, to.descriptor, new) == 0 else { throw Trouble(errno) }
+        setDates(facts) { setattrlistat(to.descriptor, new, $0, $1, $2, UInt32(FSOPT_NOFOLLOW)) }
+    }
+
+    /// Everything written so far leaves the memory of the disk itself.
+    func writeOut(_ folder: Folder) throws { if fcntl(folder.descriptor, F_FULLFSYNC) != 0, fsync(folder.descriptor) != 0 { throw Trouble(errno) } }
+
+    // MARK: Comparing
+
+    /// Reads both and throws at the first difference. `b` is read from the disk and not from memory.
+    func compare(_ a: Folder, _ name: String, _ b: Folder, _ other: String, _ course: Course) throws {
+        guard let x = try a.facts(name), let y = try b.facts(other), x.kind == y.kind else { throw Trouble.differs }
+        try course.add(1)
+        switch x.kind {
+        case .special: throw Trouble.differs
+        case .link:
+            func goal(_ f: Folder, _ n: String) -> [CChar] {
+                var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
+                return readlinkat(f.descriptor, n, &goal, Int(MAXPATHLEN)) >= 0 ? goal : []
+            }
+            let first = goal(a, name)
+            guard !first.isEmpty, first == goal(b, other) else { throw Trouble.differs }
+        case .folder:
+            let one = try Folder(name, in: a), two = try Folder(other, in: b), names = try one.items()
+            try compareMarks(one.descriptor, two.descriptor)
+            for child in names { try compare(one, child, two, child, course) }
+            guard try two.items().count == names.count else { throw Trouble.differs }
+        case .file:
+            guard x.size == y.size else { throw Trouble.differs }
+            let one = openat(a.descriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), two = openat(b.descriptor, other, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            defer { if one >= 0 { close(one) }; if two >= 0 { close(two) } }
+            guard one >= 0, two >= 0 else { throw Trouble(errno) }
+            _ = fcntl(two, F_NOCACHE, 1)
+            let size = 1 << 20
+            let p = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096), q = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 4096)
+            defer { p.deallocate(); q.deallocate() }
+            var place: off_t = 0
+            while place < x.size {
+                let wanted = Int(min(Int64(size), x.size - place))
+                try fill(one, p, wanted, place)
+                try fill(two, q, wanted, place)
+                guard memcmp(p, q, wanted) == 0 else { throw Trouble.differs }
+                place += off_t(wanted)
+                try course.add(Int64(wanted))
+            }
+            try compareMarks(one, two)
+            guard now(one) == x else { throw Trouble.changedMeanwhile }
+        }
+    }
+    /// Those that macOS gives each file by itself don't count.
+    private func compareMarks(_ a: Int32, _ b: Int32) throws {
+        let own: Set = ["com.apple.provenance", "com.apple.quarantine", "com.apple.macl", "com.apple.rootless", "com.apple.lastuseddate#PS", "com.apple.FinderInfo"]
+        let size = flistxattr(a, nil, 0, 0)
+        guard size > 0 else { return }
+        var names = [CChar](repeating: 0, count: size)
+        let got = flistxattr(a, &names, size, 0)
+        for name in names.prefix(max(0, got)).split(separator: 0).map({ String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }) where !own.contains(name) {
+            func value(_ file: Int32) -> [UInt8]? {
+                let size = fgetxattr(file, name, nil, 0, 0, 0)
+                guard size >= 0 else { return nil }
+                var bytes = [UInt8](repeating: 0, count: size)
+                return size == 0 || fgetxattr(file, name, &bytes, size, 0, 0) == size ? bytes : nil
+            }
+            guard let one = value(a), one == value(b) else { throw Trouble.losesMarks }
+        }
+    }
+    private func fill(_ file: Int32, _ buffer: UnsafeMutableRawPointer, _ wanted: Int, _ place: off_t) throws {
+        var got = 0
+        while got < wanted {
+            let n = pread(file, buffer + got, wanted - got, place + off_t(got))
+            if n < 0 { if errno == EINTR { continue }; throw Trouble(errno) }
+            if n == 0 { throw Trouble.differs }
+            got += n
+        }
+    }
+
+    // MARK: Looking through
+
+    /// Calls for the item and for everything in it, with the path below the item.
+    func walk(_ folder: Folder, _ name: String, _ path: String = "", _ visit: (String, Facts) throws -> Void) throws {
+        guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+        try visit(path, facts)
+        guard facts.kind == .folder, facts.device == folder.facts?.device else { return }
+        let inside = try Folder(name, in: folder)
+        for child in try inside.items().sorted() { try walk(inside, child, path + "/" + child, visit) }
+    }
+
+    /// A number that changes when anything in the item does: names, sizes and dates of all files. Finder's own notes don't count.
+    func fingerprint(_ folder: Folder, _ name: String) throws -> UInt64 {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        func add(_ byte: UInt8) { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        try walk(folder, name) { path, facts in
+            guard !path.hasSuffix("/.DS_Store") else { return }
+            path.utf8.forEach(add)
+            add(0)
+            facts.kind.rawValue.utf8.forEach(add)
+            // Making and removing things in a folder changes its own date; what is in it is looked at anyway.
+            if facts.kind != .folder { for n in [UInt64(bitPattern: facts.size), UInt64(bitPattern: facts.modified)] { for i in 0..<8 { add(UInt8(truncatingIfNeeded: n >> (UInt64(i) * 8))) } } }
+        }
+        return hash
+    }
+}
