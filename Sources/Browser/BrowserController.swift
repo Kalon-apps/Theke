@@ -53,6 +53,8 @@ import FileWorker
     private var reader = KeyReader()
     /// -1 or 1 while the key that is being handled points left or right.
     var sideways = 0
+    /// What was asked about the items that are dragged, for pinning.
+    var draggedFolders: (paths: [String], areAll: Bool)?
     private var said: String?
     private var saidTimer: Timer?
 
@@ -115,6 +117,9 @@ import FileWorker
         sidebar.onDragOver = { [weak self] place, info in self?.dragOver(place?.path, info) ?? [] }
         sidebar.onDrop = { [weak self] place, info in self?.dropped(on: place.path, info) ?? false }
         sidebar.onDragLeft = { [weak self] in self?.dragLeft() }
+        sidebar.canPin = { [weak self] in self?.canPin($0) ?? false }
+        sidebar.onPin = { [weak self] in self?.pin($0, before: $1) ?? false }
+        sidebar.onMovePin = { [weak self] in self?.movePin($0, before: $1) }
         tabs.onDragOver = { [weak self] i, info in self.flatMap { me in i.map { me.dragOver(me.panes[$0].folder, info, as: .tab($0)) } ?? me.dragOver(nil, info) } ?? [] }
         tabs.onDrop = { [weak self] i, info in self.map { $0.dropped(on: $0.panes[i].folder, info) } ?? false }
         tabs.onDragLeft = { [weak self] in self?.dragLeft() }
