@@ -20,7 +20,7 @@ let a = CommandLine.arguments
 guard a.count > 7, let step = Int(a[4]) else { exit(64) }
 let root = a[1], paths = Array(a[8...])
 nonisolated(unsafe) var count = 0
-@Sendable func next() { count += 1; if count == step { kill(getpid(), SIGKILL) } }
+@Sendable func next() { count += 1; if count == step { kill(getpid(), SIGKILL); while true { pause() } } }
 let worker = Worker(journal: a[2], trash: Trash(folder: a[3]), name: "test") { $0.hasPrefix(root + "/") }
 worker.hand.beforeChange = { _ in next() }
 worker.journal.beforeNote = { next() }

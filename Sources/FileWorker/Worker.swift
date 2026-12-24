@@ -309,7 +309,10 @@ public final class Worker: @unchecked Sendable {
             }
         }
         var s = statfs()
-        if room > 0, fstatfs(target.descriptor, &s) == 0, Int64(s.f_bavail) * Int64(s.f_bsize) < room { throw Trouble.full }
+        guard room > 0, fstatfs(target.descriptor, &s) == 0, Int64(s.f_bavail) * Int64(s.f_bsize) < room else { return }
+        // macOS makes room by itself, for example from its own copies of things in iCloud.
+        let more = try? URL(fileURLWithPath: target.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+        if more ?? 0 < room { throw Trouble.full }
     }
 
     /// `isMerging`: it was said for the folder it is in that the two become one, so that holds for the folders in it too.
@@ -481,8 +484,8 @@ public final class Worker: @unchecked Sendable {
             try hand.relocate(source, name, to: leaving, name)
             // Also when the power fails now, the copy is on its disk. That can take a while, so only then a last look at the original.
             try hand.writeOut(target)
-            reached.lastLook = Worker.now()
-            guard try hand.fingerprint(leaving, name) == before else { throw Trouble.originalStays }
+            reached.seen = [:]
+            guard try hand.fingerprint(leaving, name, { reached.see($0, $1) }) == before else { throw Trouble.originalStays }
             try journal.add(.removing)
             reached.isRemoving = true
         }
@@ -545,7 +548,10 @@ public final class Worker: @unchecked Sendable {
         try item(Plan(kind: .remove, source: source.path(name), target: twin ?? "", leaving: work.path(name), mark: Mark(facts), sourceDisk: source.volume, sourceFolder: source.number), source) { reached in
             try hand.relocate(source, name, to: work, name)
             guard try Mark(facts).fits(work.facts(name)) else { throw Trouble.changedMeanwhile }
-            if let print, try hand.fingerprint(work, name) != print { throw Trouble.changedSince }
+            if let print {
+                reached.seen = [:]
+                guard try hand.fingerprint(work, name, { reached.see($0, $1) }) == print else { throw Trouble.changedSince }
+            }
             try journal.add(.removing)
             reached.isRemoving = true
         }

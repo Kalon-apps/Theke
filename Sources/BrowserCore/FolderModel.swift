@@ -10,12 +10,8 @@ public final class FolderModel {
     public private(set) var selectedCount = 0
     /// The row that keys act on.
     public private(set) var cursor: Int?
-    /// The item under the cursor has gone by itself. The cursor keeps the place, but nobody has chosen what is there now.
-    public private(set) var isAdrift = false
     /// What a change of our own is taking away. After it the next row is chosen, so that the same key can go on.
     public var leaving: Set<String> = []
-    /// The rows that a command is meant for: the selected ones, or else the one under the cursor.
-    public var chosenRows: [Int] { selectedCount > 0 ? selectedRows : isAdrift ? [] : cursor.map { [$0] } ?? [] }
     /// Where a selection with Shift begins.
     private var anchor: Int?
 
@@ -121,7 +117,6 @@ public final class FolderModel {
 
     /// Moves the cursor and selects its row, or everything from the anchor to it.
     public func setCursor(_ row: Int?, extending: Bool = false) {
-        isAdrift = false
         guard let row, !rows.isEmpty else { cursor = nil; anchor = nil; deselect(); return }
         let to = min(max(0, row), rows.count - 1)
         if extending, let start = anchor ?? cursor {
@@ -137,7 +132,6 @@ public final class FolderModel {
     /// Moves the cursor and leaves the selection as it is.
     public func setCursorAlone(_ row: Int) {
         guard !rows.isEmpty else { return }
-        isAdrift = false
         cursor = min(max(0, row), rows.count - 1)
         anchor = cursor
     }
@@ -152,7 +146,6 @@ public final class FolderModel {
     public func toggle(_ row: Int) {
         guard rows.indices.contains(row) else { return }
         mark(row, !isSelected(row))
-        isAdrift = false
         cursor = row
         anchor = row
     }
@@ -163,7 +156,6 @@ public final class FolderModel {
     /// Selects exactly these rows, for example those under a dragged area.
     public func select(rows wanted: IndexRange) {
         select(wanted)
-        isAdrift = false
         cursor = min(wanted.upperBound, rows.count - 1)
         anchor = max(0, wanted.lowerBound)
     }
@@ -226,7 +218,8 @@ public final class FolderModel {
                     let next = rows[cursor...].indices.lazy.compactMap(now).first ?? rows[..<cursor].indices.reversed().lazy.compactMap(now).first
                     m.cursor = next ?? (m.rows.isEmpty ? nil : 0)
                     let isOwn = m.leaving.contains(old.relativePath(Int(rows[cursor])))
-                    if m.selectedCount == 0, let row = m.cursor { if isOwn { m.mark(row, true) } else { m.isAdrift = true } }
+                    // If it went by itself, nobody has chosen the next one.
+                    if isOwn, m.selectedCount == 0, let row = m.cursor { m.mark(row, true) }
                 }
             }
             if m.anchor == nil { m.anchor = m.cursor }

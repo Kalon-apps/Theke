@@ -109,9 +109,7 @@ import FileWorker
         sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
         sidebar.onDragOver = { [weak self] place, info in self.map { $0.drop($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? [] }
         sidebar.onDrop = { [weak self] place, info in
-            guard let self else { return false }
-            let paths = app.outside.files(on: info.draggingPasteboard)
-            return dropped(paths, on: place.path, drop(paths, on: place.path, info.draggingSourceOperationMask))
+            self.map { $0.dropped($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? false
         }
         sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0) }
@@ -425,9 +423,9 @@ import FileWorker
     /// Folders open here, files with their program.
     private func openChosen() {
         let shown = pane.shown
-        // What was under the cursor has gone by itself: first show what is there now, the next Return opens it.
-        if shown.isAdrift, shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
-        let rows = pane.chosenRows
+        // Nothing is selected: first show where the cursor is, the next Return opens it.
+        if shown.selectedCount == 0, let row = shown.cursor { shown.setCursor(row); return moved() }
+        let rows = shown.selectedRows
         if rows.count == 1, shown.entry(rows[0]).opensAsFolder { enter(rows[0]); return }
         guard !isTooMuch(rows.count) else { return }
         for row in rows {
@@ -450,7 +448,7 @@ import FileWorker
         app.outside.open(url, with: program, done: done)
     }
     func openChosen(with program: URL) {
-        let rows = pane.chosenRows.filter { !pane.shown.entry($0).opensAsFolder }
+        let rows = pane.shown.selectedRows.filter { !pane.shown.entry($0).opensAsFolder }
         guard !isTooMuch(rows.count) else { return }
         for row in rows { openFile(pane.path(row), pane.shown.entry(row), with: program) }
     }

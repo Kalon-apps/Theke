@@ -116,7 +116,7 @@ extension BrowserController {
     /// The programs that can open the selected files, the usual one first.
     func openWithMenu() -> NSMenu {
         // Asked by the ending, so that a disk that doesn't answer can't hold up the menu.
-        let shown = pane.shown, types = Array(Set(pane.chosenRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
+        let shown = pane.shown, types = Array(Set(shown.selectedRows.prefix(2000).map { UTType(filenameExtension: shown.listing.fileExtension(Int(shown.rows[$0]))) ?? .plainText }))
         guard let first = types.first else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
         let usual = types.count == 1 ? NSWorkspace.shared.urlForApplication(toOpen: first) : nil
         var programs = NSWorkspace.shared.urlsForApplications(toOpen: first)

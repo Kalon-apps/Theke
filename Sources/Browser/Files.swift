@@ -268,9 +268,23 @@ extension BrowserController {
         if offered.contains(.generic), !offered.contains(.copy) { return .move }
         return offered.contains(.copy) ? .copy : []
     }
-    func dropped(_ paths: [String], on folder: String, _ operation: NSDragOperation) -> Bool {
+    func dropped(_ paths: [String], on folder: String, _ offered: NSDragOperation) -> Bool {
+        let operation = drop(paths, on: folder, offered)
         guard operation != [] else { return false }
-        if folder == app.surroundings.home + "/.Trash" { start(.trash(paths)) } else { start(operation == .copy ? .copy(paths, to: folder) : .move(paths, to: folder)) }
+        if folder == app.surroundings.home + "/.Trash" { start(.trash(paths)) }
+        else if operation == .copy { start(.copy(paths, to: folder)) }
+        else if !offered.contains(.copy) { start(.move(paths, to: folder)) }
+        else {
+            // Nobody has asked for moving, and a folder may be a link to another disk; only the disks know.
+            Work.begin()
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let isSameDisk = AskDisk.areOnOneDisk(paths, folder)
+                DispatchQueue.main.async {
+                    Work.end()
+                    MainActor.assumeIsolated { self?.start(isSameDisk ? .move(paths, to: folder) : .copy(paths, to: folder)) }
+                }
+            }
+        }
         return true
     }
 
@@ -295,8 +309,7 @@ extension BrowserController {
     }
     func rows(_ view: RowsView, dropAt row: Int?, _ info: NSDraggingInfo) -> Bool {
         guard let folder = folder(in: view, at: row) else { return false }
-        let paths = app.outside.files(on: info.draggingPasteboard)
-        return dropped(paths, on: folder, drop(paths, on: folder, info.draggingSourceOperationMask))
+        return dropped(app.outside.files(on: info.draggingPasteboard), on: folder, info.draggingSourceOperationMask)
     }
     /// The Trash in the Dock leaves the work to the program that the files come from.
     func rows(_ view: RowsView, draggedToTrash paths: [String]) { if look.settings.fileChanges { start(.trash(paths)) } }

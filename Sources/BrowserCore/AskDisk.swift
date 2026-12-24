@@ -21,6 +21,17 @@ public enum AskDisk {
         return String(cString: real)
     }
 
+    /// Whether these items are on the disk that a folder leads to. Not known is no.
+    public static func areOnOneDisk(_ paths: [String], _ folder: String) -> Bool {
+        func disk(_ path: String) -> dev_t? {
+            Fence.check(path)
+            var s = stat()
+            return stat(path, &s) == 0 ? s.st_dev : nil
+        }
+        guard let goal = disk(folder) else { return false }
+        return Set(paths.compactMap(Paths.parent)).allSatisfy { disk($0) == goal }
+    }
+
     /// The nearest folder above that is still there.
     public static func nearestFolder(above path: String) -> String {
         var folder = path

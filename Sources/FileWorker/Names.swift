@@ -4,7 +4,7 @@ public enum Names {
     /// A name macOS accepts, or nil.
     /// The Finder shows ":" as "/", so a new one would look strange there. A name that has one already may keep it.
     public static func check(_ name: String, was old: String = "") -> Trouble? {
-        if !isPossible(name) { return .badName }
+        if !isPossible(name) || name != old && name.allSatisfy(\.isWhitespace) { return .badName }
         if name.utf8.contains(58), !old.utf8.contains(58) { return .colon }
         return name.utf16.count > 255 ? .tooLong : nil
     }
