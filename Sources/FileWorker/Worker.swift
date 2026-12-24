@@ -110,7 +110,8 @@ public final class Worker: @unchecked Sendable {
 
     /// Sorts out what a crash has left. Returns the titles of the changes that were interrupted. Called once at the start.
     public func recover() -> [String] {
-        (try? withLock {
+        guard journal.exists else { return [] }
+        return (try? withLock {
             journal.unended.compactMap { number in
                 guard (try? journal.goOn(number)) != nil else { return nil }
                 defer { journal.end() }
@@ -168,7 +169,7 @@ public final class Worker: @unchecked Sendable {
     }
 
     private static func isFinal(_ change: Change) -> Bool { if case .deleteForGood = change { return true }; return false }
-    static func title(_ change: Change) -> String {
+    public static func title(_ change: Change) -> String {
         func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(name(paths[0]))”" : "\(paths.count) items" }
         switch change {
         case .copy(let paths, let to): return "Copy \(what(paths)) to “\(name(to))”"

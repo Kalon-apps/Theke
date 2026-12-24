@@ -27,7 +27,7 @@ public enum Trouble: Error, Equatable, Sendable {
     case busy
     case other(Int32)
 
-    init(_ number: Int32) {
+    public init(_ number: Int32) {
         switch number {
         case ENOENT, ENOTDIR, ENXIO, ENODEV: self = .notThere
         case EEXIST, ENOTEMPTY: self = .taken

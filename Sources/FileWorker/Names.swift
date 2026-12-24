@@ -17,7 +17,7 @@ public enum Names {
         return short + added + ending
     }
     /// The ending is what follows the last dot, or the last two for ".tar.gz" and the like.
-    static func split(_ name: String, isFolder: Bool) -> (stem: String, ending: String) {
+    public static func split(_ name: String, isFolder: Bool) -> (stem: String, ending: String) {
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex, name.distance(from: dot, to: name.endIndex) <= 16, !name[dot...].contains(" ") else { return (name, "") }
         if isFolder, !["app", "bundle", "framework", "pages", "numbers", "key", "rtfd"].contains(name[name.index(after: dot)...].lowercased()) { return (name, "") }
         if let before = name[..<dot].lastIndex(of: "."), before != name.startIndex, name[before..<dot].lowercased() == ".tar" { return (String(name[..<before]), String(name[before...])) }

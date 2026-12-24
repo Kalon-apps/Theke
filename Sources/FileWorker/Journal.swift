@@ -79,6 +79,8 @@ final class Journal {
 
     private func path(_ number: Int) -> String { folder + "/\(number).jsonl" }
 
+    var exists: Bool { access(folder, F_OK) == 0 }
+
     /// Only one program changes files at a time.
     func takeLock() throws {
         guard lock < 0 else { return }
