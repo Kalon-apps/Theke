@@ -155,7 +155,7 @@ import Testing
         b.folder.link("shortcut", to: b.p("in/dir/deep"))
         #expect(b.worker.perform(.move([b.p("in/dir")], to: b.p("shortcut"))).problems.first?.trouble == .intoItself, "also through a link")
         #expect(b.worker.perform(.move([b.p("in/a.txt")], to: b.p("in"))).skipped == 1)
-        for bad in ["", ".", "..", "a/b", "a\0b"] { #expect(b.worker.perform(.rename(b.p("in/a.txt"), to: bad)).problems.first?.trouble == .badName) }
+        for bad in ["", ".", "..", "a/b", "a\0b"] { #expect(b.worker.perform(.rename(b.p("in/a.txt"), to: bad)).problems.first?.trouble == (bad.contains("/") ? .slash : .badName)) }
         #expect(b.worker.perform(.rename(b.p("in/a.txt"), to: String(repeating: "x", count: 256))).problems.first?.trouble == .tooLong)
         ok(b.worker.perform(.rename(b.p("in/a.txt"), to: String(repeating: "x", count: 255))))
         ok(b.worker.undo())
