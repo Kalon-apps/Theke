@@ -1,0 +1,72 @@
+import Foundation
+
+/// What was changed with the mouse or a key, together with the setting it was changed from. When that
+/// line of config.toml changes later, the file wins again.
+public struct Kept<Value: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
+    var value: Value
+    var instead: Value
+}
+
+/// What the program remembers by itself between two starts.
+public struct Remembered: Codable, Equatable, Sendable {
+    public struct Frame: Codable, Equatable, Sendable {
+        public var x, y, width, height: Double
+        public init(x: Double, y: Double, width: Double, height: Double) { (self.x, self.y, self.width, self.height) = (x, y, width, height) }
+    }
+
+    public var frame: Frame?
+    /// Folders of the tabs of the window that was closed last, and which one was in front.
+    public var tabs: [String] = []
+    public var frontTab = 0
+
+    private var sidebar: Kept<Bool>?
+    private var preview: Kept<Bool>?
+    private var hidden: Kept<Bool>?
+    private var view: Kept<Settings.View>?
+    private var sort: Kept<Sort>?
+    private var numbers: [String: Kept<Double>] = [:]
+
+    public init() {}
+
+    /// The settings with everything on top that was changed by hand since.
+    public func apply(to settings: Settings) -> Settings {
+        func now<T>(_ kept: Kept<T>?, _ setting: T) -> T { kept?.instead == setting ? kept!.value : setting }
+        var s = settings
+        s.sidebar = now(sidebar, s.sidebar)
+        s.preview = now(preview, s.preview)
+        s.showHidden = now(hidden, s.showHidden)
+        s.view = now(view, s.view)
+        let sort = now(self.sort, s.sort)
+        s.sortBy = sort.key
+        s.sortReversed = sort.reversed
+        s.sidebarWidth = now(numbers["sidebar"], s.sidebarWidth)
+        s.previewWidth = now(numbers["preview"], s.previewWidth)
+        s.millerWidth = now(numbers["columns"], s.millerWidth)
+        for (column, width) in s.widths { s.widths[column] = now(numbers[column.rawValue], width) }
+        return s
+    }
+
+    /// Keeps the differences between what is on show and what the file says.
+    public mutating func keep(_ shown: Settings, over file: Settings) {
+        func kept<T>(_ value: T, _ setting: T) -> Kept<T>? { value == setting ? nil : Kept(value: value, instead: setting) }
+        sidebar = kept(shown.sidebar, file.sidebar)
+        preview = kept(shown.preview, file.preview)
+        hidden = kept(shown.showHidden, file.showHidden)
+        view = kept(shown.view, file.view)
+        sort = kept(shown.sort, file.sort)
+        numbers = [:]
+        numbers["sidebar"] = kept(shown.sidebarWidth, file.sidebarWidth)
+        numbers["preview"] = kept(shown.previewWidth, file.previewWidth)
+        numbers["columns"] = kept(shown.millerWidth, file.millerWidth)
+        for (column, width) in shown.widths { numbers[column.rawValue] = kept(width, file.widths[column] ?? width) }
+    }
+
+    /// A damaged file is as good as none.
+    public static func load(_ data: Data?) -> Remembered { data.flatMap { try? JSONDecoder().decode(Remembered.self, from: $0) } ?? Remembered() }
+
+    public func data() -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(self)) ?? Data()
+    }
+}
