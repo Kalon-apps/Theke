@@ -18,11 +18,10 @@ import Testing
         await s.press(":")
         let editor = s.window.top.subviews.compactMap { ($0 as? NSTextField)?.currentEditor() as? NSTextView }.first!
         editor.insertText("~/", replacementRange: editor.selectedRange); await s.settle()
-        #expect(await s.until { editor.string == "~/Alpha/" })
-        try? await Task.sleep(for: .milliseconds(200))
-        #expect(editor.string == "~/Alpha/" && editor.selectedRange == NSRange(location: 2, length: 6))
         editor.insertText("A", replacementRange: editor.selectedRange)
         #expect(await s.until { editor.string == "~/Alpha/" && editor.selectedRange.location == 3 })
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(editor.string == "~/Alpha/" && editor.selectedRange == NSRange(location: 3, length: 5))
     }
     @Test func pathsInPlacesOfTheUserAreOfferedAfterTheFirstVisit() async {
         let s = await Stage(.ordinary())

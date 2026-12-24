@@ -98,7 +98,7 @@ import Testing
         // These wait for the disk. They belong into BrowserCore, where they are called away from the main thread.
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/Browser")
         // The program's own files in Home, which are small, and what is only called in the background.
-        let allowed = ["App.swift": ["contents(atPath", "fileExists("], "Check.swift": ["contents(atPath"], "Terminal.swift": ["fileExists("], "PreviewLoader.swift": ["stat("], "Inside.swift": ["stat("]]
+        let allowed = ["App.swift": ["contents(atPath", "fileExists("], "Check.swift": ["contents(atPath"], "Terminal.swift": ["fileExists("], "PreviewLoader.swift": ["stat("], "Inside.swift": ["stat("], "MeasureCopy.swift": ["fileExists(", "contentsOfDirectory"]]
         for file in try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil) {
             let text = try String(contentsOf: file, encoding: .utf8)
             for word in ["stat(", "realpath(", "contents(atPath", "fileExists(", "contentsOfDirectory", "forFile: pane", "resourceValues", "attributesOfItem"] where text.replacingOccurrences(of: "fstat(", with: "").contains(word) {

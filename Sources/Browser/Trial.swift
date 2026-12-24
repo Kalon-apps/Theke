@@ -2,6 +2,7 @@
 #if MEASURING
 import AppKit
 import BrowserCore
+import Quartz
 
 /// `--trial FOLDER [PARTS]`: the program uses its own window like a person and writes down every frame. It never takes the keyboard,
 /// can't change files, and ends itself. Strokes of a real trackpad can't be made here; try them by hand. scripts/measure-window.sh makes the folders and starts it.
@@ -196,6 +197,53 @@ import BrowserCore
             }
             window.window.setFrame(begun, display: true)
         }
+        if wants("grid") {
+            for (name, folder) in [("pictures never seen before", "photos"), ("10,000 names", "10000")] {
+                window.go(root + "/" + folder)
+                await settled()
+                await time("to the grid, \(name)", { window.run(.view_grid) }, until: { true })
+                await pause(0.5)
+                if let rows = window.active?.scroll {
+                    await scroll("grid, \(name), first time", rows, 2.5, speed: 45)
+                    await scroll("grid, \(name), back", rows, 2.5, up: true, speed: 45)
+                }
+                say(String(format: "    memory %.1f MB", Trial.footprint()))
+                await time("to columns", { window.run(.view_columns) }, until: { true })
+                await time("to the list", { window.run(.view_list) }, until: { true })
+            }
+        }
+        if wants("idle") {
+            window.go(root + "/100")
+            await settled()
+            await pause(2)
+            link?.isPaused = true
+            let before = Trial.processor()
+            await pause(10)
+            say(String(format: "at rest for 10 seconds: %.1f ms of the processor", (Trial.processor() - before) * 1000))
+            link?.isPaused = false
+        }
+        if wants("ten") {
+            let before = Trial.footprint()
+            for folder in ["100", "1000", "10000", "preview", "kinds", "100", "1000", "10000", "preview"] { window.run(.new_tab); window.go(root + "/" + folder); await settled(); await pause(0.2) }
+            say(String(format: "memory with one tab %.1f MB, with %d tabs %.1f MB", before, window.panes.count, Trial.footprint()))
+            await frames("from tab to tab", 2) { n in if n % 20 == 0 { self.window.run(.next_tab) }; return true }
+            while window.panes.count > 1 { window.run(.close_tab) }
+            await pause(2)
+            say(String(format: "memory after closing nine %.1f MB", Trial.footprint()))
+        }
+        if only.contains("look") {
+            window.go(root + "/preview")
+            await settled()
+            window.run(.quick_preview)
+            await pause(1.5)
+            say("Quick Look is open: \(QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible), item \(QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared().currentPreviewItem?.previewItemURL?.lastPathComponent ?? "none" : "none")")
+            key(125, Trial.down, [.function, .numericPad])
+            await pause(0.7)
+            say("    after one row down: \(QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared().currentPreviewItem?.previewItemURL?.lastPathComponent ?? "none" : "none"), the cursor is on \(window.pane.cursorPath.map(Paths.name) ?? "none")")
+            window.run(.quick_preview)
+            await pause(0.7)
+            say("Quick Look is closed: \(!QLPreviewPanel.sharedPreviewPanelExists() || !QLPreviewPanel.shared().isVisible)")
+        }
         if wants("tabs") {
             let before = Trial.footprint()
             await time("new tab", { window.run(.new_tab) }, until: { [self] in window.pane.state == .ready })
@@ -221,6 +269,11 @@ import BrowserCore
         var info = proc_bsdinfo()
         proc_pidinfo(getpid(), PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
         return (Date().timeIntervalSince1970 - Double(info.pbi_start_tvsec) - Double(info.pbi_start_tvusec) / 1e6) * 1000
+    }
+    private static func processor() -> Double {
+        var u = rusage()
+        getrusage(RUSAGE_SELF, &u)
+        return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
     }
     private static func footprint() -> Double {
         var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)

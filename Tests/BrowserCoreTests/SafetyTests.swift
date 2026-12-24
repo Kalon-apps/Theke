@@ -48,13 +48,22 @@ import Testing
     static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Running.swift": ["Process("], "Snapshot.swift": [".write(to"],
                           "Hand.swift": ["O_WRONLY", "O_CREAT", "renameat", "clonefile", "setxattr", "removexattr"], "Copying.swift": ["O_RDWR", "O_CREAT", "clonefile", "copyfile(", "chmod(", "chflags(", "symlink(", "symlinkat(", "truncate("],
                           "Tidying.swift": ["symlinkat(", "writeBookmarkData"],
-                          "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
+                          "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("],
+                          // Not in the program that people get, see below.
+                          "MeasureCopy.swift": ["createDirectory"]]
 
     /// Pictures of the window are for making the program. The one that people get can't write them.
     @Test func picturesOnlyInADebugBuildAndNeverOverAFile() throws {
         let text = try #require(repository("Sources/Browser/Snapshot.swift"))
         #expect(text.hasPrefix("#if DEBUG\n") && text.hasSuffix("#endif\n") && text.contains(".withoutOverwriting"))
         #expect(text.components(separatedBy: "#endif").count == 2)
+    }
+
+    @Test func measuringIsOnlyInABuildMadeForIt() throws {
+        for name in ["MeasureCopy", "Trial"] {
+            let text = try #require(repository("Sources/Browser/\(name).swift")).split(separator: "\n").filter { !$0.hasPrefix("//") }
+            #expect(text.first == "#if MEASURING" && text.last == "#endif" && text.filter { $0 == "#endif" }.count == 1)
+        }
     }
 
     @Test func noPartOfTheProgramCanChangeAFile() throws {
