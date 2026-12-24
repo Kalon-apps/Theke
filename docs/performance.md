@@ -106,6 +106,10 @@ Memory, both versions by turns in the same minute and the same way:
 | One tab after nine folders, quiet | 42 MB | |
 | Nine tabs more, quiet | 43 MB | |
 
+Later that night the window got pictures with 8 instead of 16 bits for each colour, which macOS takes by itself on a screen like this one. The same
+build with and without it, by turns, two runs each: 23 instead of 31 MB at the first picture, 49 instead of 56 MB after visiting folders, 44 instead of
+62 MB ten seconds after the list of commands was open. Frames as before, none late in the list, the columns and the grid (one of about 2,400 was).
+
 While something moves, macOS keeps pictures of the window for the screen, about 90 MB, and takes them back after a few seconds; so 130 to 160 MB
 right after scrolling are not what the program keeps. A tab that is not seen costs about 0.2 MB. In ten seconds at rest the program uses the
 processor for 1 to 5 thousandths of a second. The first visit of 100,000 files waits for the disk, in every version alike.

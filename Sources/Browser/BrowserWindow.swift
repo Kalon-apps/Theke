@@ -12,6 +12,8 @@ import QuickLookUI
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
+        // macOS would take twice the memory for each picture of the window, for shades that nothing here has.
+        depthLimit = .twentyfourBitRGB
         minSize = NSSize(width: 460, height: 320)
         tabbingMode = .disallowed
         collectionBehavior = .fullScreenPrimary

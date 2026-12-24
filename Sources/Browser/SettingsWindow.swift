@@ -11,6 +11,8 @@ import BrowserCore
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
+        // macOS would take twice the memory for each picture of the window, for shades that nothing here has.
+        depthLimit = .twentyfourBitRGB
         minSize = NSSize(width: 480, height: 400)
         tabbingMode = .disallowed
         isRestorable = false
