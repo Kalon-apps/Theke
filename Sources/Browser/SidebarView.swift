@@ -52,6 +52,11 @@ import BrowserCore
         scroll.automaticallyAdjustsContentInsets = false
     }
     required init?(coder: NSCoder) { nil }
+    /// Out of the window for good. The two hold each other, so without this neither would ever leave the memory.
+    func leave() {
+        scroll.removeFromSuperview()
+        scroll.documentView = nil
+    }
 
     private var frames: (rows: [CGRect], heads: [(Section, CGFloat)], height: CGFloat) {
         var y: CGFloat = 4, all: [CGRect] = [], heads: [(Section, CGFloat)] = []

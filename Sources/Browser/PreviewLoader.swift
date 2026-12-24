@@ -13,6 +13,8 @@ import QuickLookThumbnailing
         let ending: String
         /// false for a folder about which macOS would ask the user.
         let mayLook: Bool
+        /// The archive it is in.
+        var archive: String?
     }
     private var stop: StopSign?
     private var request: QLThumbnailGenerator.Request?
@@ -36,13 +38,13 @@ import QuickLookThumbnailing
             // Someone who runs down a list wants the names, not every preview on the way.
             usleep(30_000)
             guard !stop.isUp else { return Work.endLater() }
-            let preview = PreviewLoader.read(item, settings)
+            let preview = item.archive.map { Inside.preview(item, in: $0, settings, side: side) { !stop.isUp } } ?? PreviewLoader.read(item, settings)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     Work.end()
                     guard !stop.isUp else { return }
                     let wantsPicture = settings.previewPictures && preview.text == nil && item.entry.isReadableFile || item.entry.flags.contains(.package)
-                    guard wantsPicture, settings.previewPictures else { return show(preview) }
+                    guard wantsPicture, settings.previewPictures, item.archive == nil else { return show(preview) }
                     self.picture(item, side: side, stop, preview, show)
                 }
             }
@@ -99,7 +101,7 @@ import QuickLookThumbnailing
         if !e.flags.contains(.package) { p.facts.append(("Size", wording.size(e.size))) }
         if e.flags.contains(.onlyInCloud) { p.note = "Only in iCloud, so there is no preview."; p.facts += dates(e, wording); return p }
         if e.isReadableFile {
-            if item.kind.family == .picture { p.facts += pictureFacts(item.path) }
+            if item.kind.family == .picture, let pixels = pixels(item.path) { p.facts.append(("Pixels", pixels)) }
             if item.kind.family == .pdf, let pages = CGPDFDocument(URL(fileURLWithPath: item.path, isDirectory: false) as CFURL)?.numberOfPages { p.facts.append(("Pages", Wording.grouped(pages))) }
             if settings.previewText, mayBeText(item), let text = TextReader.lines(item.path) {
                 p.text = text
@@ -111,7 +113,7 @@ import QuickLookThumbnailing
     }
 
     /// Documents of office programs are not texts, even if one happens to look like it.
-    private nonisolated static func mayBeText(_ item: Item) -> Bool {
+    nonisolated static func mayBeText(_ item: Item) -> Bool {
         switch item.kind.family {
         case .text: return !["doc", "docx", "odt", "pages", "rtfd", "epub", "mobi"].contains(item.ending)
         case .table: return ["csv", "tsv"].contains(item.ending)
@@ -126,14 +128,15 @@ import QuickLookThumbnailing
         [("Changed", wording.exactDate(e.modified)), ("Created", wording.exactDate(e.created))]
     }
 
-    /// Reads only the head of the file, not the picture.
-    private nonisolated static func pictureFacts(_ path: String) -> [(String, String)] {
+    /// Width and height. Reads only the head of the file, not the picture.
+    nonisolated static func pixels(_ path: String) -> String? {
+        Fence.check(path)
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let wide = all[kCGImagePropertyPixelWidth] as? Int, let high = all[kCGImagePropertyPixelHeight] as? Int else { return [] }
+              let wide = all[kCGImagePropertyPixelWidth] as? Int, let high = all[kCGImagePropertyPixelHeight] as? Int else { return nil }
         // Cameras turn the picture with a mark instead of its pixels; 5 to 8 lie on their side.
         let lies = (all[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
-        return [("Pixels", lies ? "\(high) × \(wide)" : "\(wide) × \(high)")]
+        return lies ? "\(high) × \(wide)" : "\(wide) × \(high)"
     }
 }
 

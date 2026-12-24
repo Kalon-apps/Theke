@@ -86,7 +86,7 @@ import TestFolders
 
     // MARK: Finding commands
 
-    @Test(arguments: [("delet", Command.trash), ("remove", .trash), ("bin", .trash), ("find", .filter), ("preferences", .open_settings), ("info", .toggle_preview), ("full", .full_screen), ("directory", .new_folder), ("reload", .refresh), ("shortcuts", .show_keys)])
+    @Test(arguments: [("delet", Command.trash), ("remove", .trash), ("bin", .trash), ("find", .filter), ("preferences", .open_settings), ("info", .show_info), ("full", .full_screen), ("directory", .new_folder), ("reload", .refresh), ("shortcuts", .show_keys)])
     func otherWordsFindIt(word: String, command: Command) async {
         let s = await stage()
         await s.press("cmd+shift+p"); await s.press(word)

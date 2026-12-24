@@ -179,9 +179,12 @@ import Testing
     @Test func veryManyThings() {
         var tar = MadeTar()
         for i in 0..<20_000 { tar.add("d\(i % 100)/\(i)", "x") }
-        let began = Date(), (outcome, tree, _) = take(tar.whole)
-        #expect(outcome.problems == [] && tree.count == 20_101)
-        #expect(Date().timeIntervalSince(began) < 60)
+        let b = Bench()
+        b.folder.folder("out"); b.folder.data("x.tar", tar.whole)
+        let began = Date(), outcome = b.worker.perform(.extract([b.p("x.tar")], to: b.p("out"))), took = Date().timeIntervalSince(began)
+        #expect(outcome.problems == [] && b.tree("out").count == 20_102)
+        print("20,000 files took \(took) seconds")
+        #expect(took < 60)
     }
 
     /// Good archives with random damage. Whatever comes of it, nothing else is touched, nothing hidden stays, and undo works.

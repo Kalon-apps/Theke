@@ -66,6 +66,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | | Keys | More with `keys = "vim"` | Name in the settings |
 | --- | --- | --- | --- |
 | Quick preview | `space` `cmd+y` |  | `quick_preview` |
+| Info | `cmd+i` | `I` | `show_info` |
 | Preview at the side | `cmd+alt+p` `f8` | `i` | `toggle_preview` |
 | Sidebar | `cmd+b` `cmd+alt+s` `f9` | `b` | `toggle_sidebar` |
 | Hidden files | `cmd+shift+.` | `.` | `toggle_hidden` |
@@ -73,6 +74,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | View as columns | `cmd+shift+2` `cmd+alt+2` | `z c` | `view_columns` |
 | View as grid | `cmd+alt+3` | `z g` | `view_grid` |
 | Two folders side by side | `f3` | `z 2` | `two_panes` |
+| Measure the folders |  | `z s` | `folder_sizes` |
 | Full screen | `cmd+ctrl+f` |  | `full_screen` |
 | Bigger | `cmd++` `cmd+=` |  | `bigger` |
 | Smaller | `cmd+-` |  | `smaller` |
@@ -125,7 +127,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | | Keys | More with `keys = "vim"` | Name in the settings |
 | --- | --- | --- | --- |
 | Open with… |  | `O` | `open_with` |
-| Look inside a package |  | `L` | `look_inside` |
+| Look inside |  | `L` | `look_inside` |
 | Share |  | `S` | `share` |
 | Show in Finder | `cmd+alt+r` | `g f` | `show_in_finder` |
 | Terminal here | `ctrl+`` `f4` | `!` | `open_terminal` |
@@ -153,7 +155,9 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | New folder with the selection | `cmd+ctrl+n` | `c a` | `folder_with_selection` |
 | New empty file | `cmd+alt+n` | `A` | `new_file` |
 | Compress | `cmd+alt+z` | `c z` | `compress` |
+| Compress as… |  | `c Z` | `compress_as` |
 | Extract here | `cmd+alt+x` | `c x` | `extract` |
+| Extract to… |  | `c X` | `extract_to` |
 | Tags |  | `c t` | `edit_tags` |
 | Move to the Trash | `cmd+backspace` | `d d` | `trash` |
 | Put back |  | `d p` | `put_back` |

@@ -16,8 +16,8 @@ public struct Sort: Equatable, Codable, Sendable {
 }
 
 extension Sort {
-    /// Positions of the items of `listing` in this order.
-    public func order(_ listing: Listing) -> [Int32] {
+    /// Positions of the items of `listing` in this order. `folderSizes` has one for each item, if any were measured.
+    public func order(_ listing: Listing, _ folderSizes: [Int64] = []) -> [Int32] {
         var order = Sort.byName(listing)
         // Kinds are compared by the place of their name in the alphabet.
         let kinds: [Int64] = key == .kind ? Sort.kindRanks(listing) : []
@@ -26,8 +26,8 @@ extension Sort {
             switch key {
             case .name: return 0
             case .kind: return kinds[Int(i)]
-            // Folders have no size of their own here; they stay in the order of their names.
-            case .size: return e.flags.contains(.folder) ? -1 : e.size
+            // Folders that were not measured stay in the order of their names.
+            case .size: return e.flags.contains(.folder) ? folderSizes.isEmpty ? -1 : folderSizes[Int(i)] : e.size
             case .changed: return Int64(e.modified)
             case .created: return Int64(e.created)
             case .added: return Int64(e.added)

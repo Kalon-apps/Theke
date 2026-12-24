@@ -163,11 +163,11 @@ import Testing
     }
 
     @Test func aSlashIsFoundUnderAnAccent() {
-        #expect(Names.check("sub/\u{301}y") == .badName)
+        #expect(Names.check("sub/\u{301}y") == .slash)
         #expect(Names.check("a:b") == .colon && Names.check("a:b", was: "12:24") == nil)
         let b = Bench()
         b.folder.folder("in/sub"); b.folder.file("in/x", "x")
-        #expect(b.worker.perform(.rename(b.p("in/x"), to: "sub/\u{301}y")).problems.first?.trouble == .badName && b.folder.text("in/x") == "x")
+        #expect(b.worker.perform(.rename(b.p("in/x"), to: "sub/\u{301}y")).problems.first?.trouble == .slash && b.folder.text("in/x") == "x")
     }
 }
 

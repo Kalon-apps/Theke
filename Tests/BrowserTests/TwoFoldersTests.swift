@@ -121,6 +121,43 @@ import Testing
         s.window.layout()
         #expect(s.window.otherArea != nil && s.window.otherArea!.list.model === s.pane.beside!.shown)
     }
+    @Test func ejectingADiskLeavesItOnBothSides() async {
+        let s = await two()
+        await s.press("cmd+up")
+        s.window.eject(s.home.path + "/Downloads", "Stick"); await s.settle()
+        #expect(s.folder == "" && other(s) == "")
+    }
+    @Test func theSideThatShowsHomeIsCalledHome() async {
+        let s = await two()
+        await s.press("cmd+up")
+        #expect(s.window.area.name.title == "Home" && s.window.otherArea!.name.title == "~/Downloads")
+        await s.press("tab")
+        #expect(s.window.area.name.title == "~/Downloads" && s.window.otherArea!.name.title == "Home")
+    }
+    @Test func aNameIsChangedOnTheSideInUse() async throws {
+        let s = await two(changing: true)
+        await s.press("tab down f2")
+        let field = try #require(s.window.renaming?.field)
+        #expect(s.pane.onRight && field.isDescendant(of: s.window.list.scroll))
+        await s.press("zz return")
+        #expect(s.has("Downloads/zz.jpg") && !s.has("Downloads/three.jpg"))
+        #expect(await s.until { s.pane.beside!.shown.row(named: "zz.jpg") != nil })
+        await s.press("f2")
+        s.window.rows(s.window.otherArea!.list, pressed: 0, [])
+        #expect(s.window.renaming == nil && !s.pane.onRight)
+    }
+    @Test(arguments: [0, 24]) func thePreviewMayStandAtTheLeft(spacing: Int) async {
+        for dark in [true, false] {
+            let config = "[preview]\nside = \"left\"\n[look]\nspacing = \(spacing)\n"
+            let s = await Stage(.ordinary(), config: config, at: "Downloads", size: size, dark: dark, vim: false)
+            await s.press("f3 tab cmd+up down")
+            let left = s.window.otherArea!.list.scroll.frame, right = s.window.list.scroll.frame
+            #expect(s.pane.onRight && s.window.preview.frame.minX == 0 && s.window.preview.frame.maxX <= left.minX)
+            #expect(left.maxX < right.minX && right.maxX <= s.window.card.bounds.maxX && abs(left.width - right.width) <= 1)
+            #expect(s.window.card.frame.maxX == size.width - CGFloat(spacing))
+            s.picture("two-preview-left-\(spacing)-\(dark ? "dark" : "light")")
+        }
+    }
     @Test func picturesOfTheTwo() async {
         for dark in [true, false] {
             let s = await two(changing: true, dark: dark)

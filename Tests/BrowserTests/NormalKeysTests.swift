@@ -123,7 +123,7 @@ import TestFolders
     @Test func typingFindsAndReturnRuns() async {
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         await s.press("cmd+shift+p"); await s.press("size")
-        #expect(s.window.palette?.shown == [.sort_size, .group_size])
+        #expect(s.window.palette?.shown == [.sort_size, .group_size, .folder_sizes], "what is found by its title comes first")
         await s.press("return")
         #expect(s.window.palette == nil && s.pane.shown.sort.key == .size && s.pane.finding == nil)
         await s.press("cmd+shift+p"); await s.press("ta b")

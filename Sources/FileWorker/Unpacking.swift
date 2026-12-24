@@ -63,11 +63,7 @@ final class Unpacker {
 
     // MARK: One item
 
-    /// Its way below the folder. Nil if it leads out.
-    private func parts(_ path: String) -> [String]? {
-        let parts = path.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) }.filter { $0 != "." }
-        return parts.isEmpty || parts.contains("..") ? nil : parts
-    }
+    private func parts(_ path: String) -> [String]? { ArchiveReader.Item.parts(path) }
     /// What of the way is wanted, from the chosen item on. Nil if it wasn't chosen.
     private func chosen(_ parts: [String]) -> [String]? {
         guard let only else { return parts }
@@ -76,17 +72,13 @@ final class Unpacker {
 
     private func take(_ item: ArchiveReader.Item, _ reader: ArchiveReader) throws {
         guard course.goOn() else { throw Trouble.stopped }
-        // The folder itself, as "./" in many archives.
-        if item.kind == .folder, item.path.utf8.allSatisfy({ $0 == 46 || $0 == 47 }), !item.path.contains("..") { return }
-        guard var parts = parts(item.path) else { return leaveOut(item.path, .leadsOut) }
-        let isAside = parts[0] == "__MACOSX"
-        if isAside, item.kind == .folder { return }
-        let isNote = parts.last!.hasPrefix("._") && parts.last!.utf8.count > 2 && item.kind == .file && (item.size ?? 0) <= Unpacker.mostMarks
-        if isNote { if isAside, parts.count > 1 { parts.removeFirst() }; parts[parts.count - 1].removeFirst(2) }
+        if item.isFrame { return }
+        let noted = (item.size ?? 0) <= Unpacker.mostMarks ? item.noted : nil
+        guard let parts = noted ?? parts(item.path) else { return leaveOut(item.path, .leadsOut) }
         guard let path = chosen(parts) else { return }
         course.name = path.last!
         do {
-            if isNote { return try takeNote(path, reader) }
+            if noted != nil { return try takeNote(path, reader) }
             switch item.kind {
             case .folder:
                 hand.mark(try enter(path, isMaking: true).descriptor, early.removeValue(forKey: path) ?? [])

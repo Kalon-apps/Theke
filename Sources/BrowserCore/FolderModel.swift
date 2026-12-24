@@ -22,6 +22,10 @@ public final class FolderModel {
     public private(set) var grouping = Grouping.none
     /// The headings of what is on show, each with the row it begins at; empty without groups.
     public private(set) var headings: [(title: String, row: Int)] = []
+    /// How much was found in folders, by their path here, and when each was changed last at that time.
+    private var measured: [String: (bytes: Int64, modified: UInt32)] = [:]
+    /// The same for each item, -1 where nobody knows; empty until something was measured.
+    private var folderSizes: [Int64] = []
     private var groups: (titles: [String], of: [Int32]) = ([], [])
 
     public init(sort: Sort = Sort(), showHidden: Bool = false) {
@@ -36,6 +40,7 @@ public final class FolderModel {
     /// The same folder for another place on the screen, without the filter and the selection.
     public func copy() -> FolderModel {
         let new = FolderModel(sort: sort, showHidden: showHidden)
+        new.measured = measured
         new.replace(listing, order: grouping == .none ? order : nil)
         if let cursor { new.setCursor(new.row(named: relativePath(cursor))) }
         return new
@@ -50,8 +55,14 @@ public final class FolderModel {
     public func isSelected(_ row: Int) -> Bool { isSelected[Int(rows[row])] }
     public func row(named name: String) -> Int? { rows.indices.first { relativePath($0) == name } }
     public var selectedRows: [Int] { selectedCount == 0 ? [] : rows.indices.filter { isSelected($0) } }
-    /// Bytes of all selected files. Folders count nothing, since their size is not known.
-    public var selectedSize: Int64 { selectedRows.reduce(0) { $0 + (entry($1).flags.contains(.folder) ? 0 : entry($1).size) } }
+    /// Bytes of a file, or of a folder that was measured.
+    public func size(_ row: Int) -> Int64? {
+        let entry = entry(row)
+        if entry.flags.contains(.folder) { return folderSizes.isEmpty || folderSizes[Int(rows[row])] < 0 ? nil : folderSizes[Int(rows[row])] }
+        return entry.flags.contains(.linkToFolder) ? nil : entry.size
+    }
+    /// Bytes of all selected items whose size is known.
+    public var selectedSize: Int64 { selectedRows.reduce(0) { $0 + (size($1) ?? 0) } }
 
     // MARK: Changing what is shown
 
@@ -61,7 +72,10 @@ public final class FolderModel {
         let marks = Marks(self)
         listing = new
         groups = grouping.groups(new)
-        sorted = newOrder ?? sort.order(new)
+        placeSizes()
+        // An order from elsewhere knows nothing of measured folders.
+        let made = sort.key == .size && !folderSizes.isEmpty ? nil : newOrder
+        sorted = made ?? sort.order(new, folderSizes)
         order = grouped(sorted)
         isSelected = [Bool](repeating: false, count: new.count)
         selectedCount = 0
@@ -73,8 +87,40 @@ public final class FolderModel {
         guard new != sort else { return }
         sort = new
         keepingItems {
-            sorted = new.order(listing)
+            sorted = new.order(listing, folderSizes)
             order = grouped(sorted)
+        }
+    }
+
+    /// Folders that were measured, by their path here. `sorts` puts them in their place, if the order is by size.
+    public func addSizes(_ sizes: [String: Int64], sorts: Bool) {
+        for item in listing.entries.indices where listing.entries[item].flags.contains(.folder) {
+            let path = listing.relativePath(item)
+            if let bytes = sizes[path] { measured[path] = (bytes, listing.entries[item].modified) }
+        }
+        placeSizes()
+        if sorts { sortBySize() }
+    }
+    private func sortBySize() {
+        guard sort.key == .size else { return }
+        keepingItems {
+            sorted = sort.order(listing, folderSizes)
+            order = grouped(sorted)
+        }
+    }
+    /// False if there were none.
+    public func forgetSizes() -> Bool {
+        guard !measured.isEmpty else { return false }
+        (measured, folderSizes) = ([:], [])
+        sortBySize()
+        return true
+    }
+    /// A folder that was changed since is no longer known.
+    private func placeSizes() {
+        folderSizes = measured.isEmpty ? [] : listing.entries.indices.map { item in
+            let entry = listing.entries[item]
+            guard entry.flags.contains(.folder), let found = measured[listing.relativePath(item)], found.modified == entry.modified else { return -1 }
+            return found.bytes
         }
     }
 

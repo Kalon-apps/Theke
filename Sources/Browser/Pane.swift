@@ -13,7 +13,8 @@ import Foundation
 /// One tab: a folder, its history, and the filter or search in it. It has no views of its own.
 @MainActor final class Pane {
     enum State: Equatable { case reading, ready, failed(ReadError) }
-    enum Change { case folder, rows, selection }
+    /// With `nothing` the folder was read again and has the same items; what else is known of them may be old.
+    enum Change { case folder, rows, selection, nothing }
     enum Finding { case filter, search }
 
     weak var owner: PaneOwner?
@@ -22,6 +23,7 @@ import Foundation
     /// The other folder of the tab while two are side by side; only the one in use knows of the other.
     var beside: Pane?
     var onRight = false
+    var sides: [Pane] { [self] + (beside.map { [$0] } ?? []) }
     /// A tab from the last time is read when it first comes to the front.
     var isUnread: Bool { state == .reading && reading == nil }
     private(set) var history: History
@@ -47,6 +49,8 @@ import Foundation
     /// The view puts its scroll position here before the tab leaves the screen, and takes it from here.
     var scroll = 0.0
 
+    /// While folders are being measured: what was found so far.
+    var measuring: (stop: StopSign, bytes: Int64)?
     private var reading: StopSign?
     private var searchStop: StopSign?
     private var watcher: FolderWatcher?
@@ -69,6 +73,8 @@ import Foundation
     }
 
     var folder: String { history.current.folder }
+    /// The archive this folder is in, if it is in one.
+    var archive: String? { if case .failed(.archive(let path, _)) = state { path } else { model.listing.archive } }
     var title: String { folder == home ? "Home" : folder == home + "/.Trash" ? "Trash" : Paths.name(folder) }
     /// What the views show: the folder, or the finds.
     var shown: FolderModel { found ?? model }
@@ -168,6 +174,7 @@ import Foundation
         if state != .reading { reading?.raise(); reading = nil }
         dropFinding()
         let from = folder
+        stopMeasuring()
         history = next
         model = new
         show(folderView(folder), from: from)
@@ -199,7 +206,7 @@ import Foundation
     // MARK: Staying up to date
 
     private func watch() {
-        watcher = FolderWatcher([folder]) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
+        watcher = FolderWatcher([archive.flatMap(Paths.parent) ?? folder]) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
     }
 
     /// A folder that changes all the time, or is slow to read, is not read all the time.
@@ -216,6 +223,10 @@ import Foundation
     /// `selecting` are the names of new items, which get the selection.
     func refresh(asked: Bool = false, selecting: [String] = []) {
         if !selecting.isEmpty { wanted = selecting }
+        if asked {
+            stopMeasuring()
+            if [model, found].filter({ $0?.forgetSizes() == true }).count > 0 { owner?.pane(self, changed: .rows) }
+        }
         guard reading == nil else { isStale = true; return }
         let wanted = wanted
         self.wanted = []
@@ -232,7 +243,7 @@ import Foundation
             switch result {
             case .success(let new):
                 let isSame = new.listing == self.model.listing
-                guard !isSame || !wanted.isEmpty else { return }
+                guard !isSame || !wanted.isEmpty else { self.owner?.pane(self, changed: .nothing); return }
                 if !isSame { self.model.replace(new.listing, order: self.model.sort == sort ? new.order : nil) }
                 self.select(wanted)
                 self.owner?.pane(self, changed: .rows)
@@ -262,6 +273,11 @@ import Foundation
                 MainActor.assumeIsolated { if let self, self.folder == gone { self.go(parent) } }
             }
         }
+    }
+
+    func stopMeasuring() {
+        measuring?.stop.raise()
+        measuring = nil
     }
 
     // MARK: Order, hidden files
@@ -312,6 +328,7 @@ import Foundation
         reading = nil
         watcher = nil
         dropFinding()
+        stopMeasuring()
     }
 
     private func dropFinding() {
@@ -326,7 +343,7 @@ import Foundation
 
     /// `again` looks for the same once more: the finds stay until all is done, with cursor and selection.
     private func search(_ text: String, again: Bool = false) {
-        let stop = StopSign(), folder = folder, sort = model.sort, began = DispatchTime.now()
+        let stop = StopSign(), folder = folder, isInside = archive != nil, sort = model.sort, began = DispatchTime.now()
         searchStop = stop
         isSearching = true
         let results = again ? found! : FolderModel(sort: sort, showHidden: true)
@@ -356,7 +373,7 @@ import Foundation
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
             var shown = DispatchTime.now()
-            let result = TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
+            let result = isInside ? Inside.search(folder, NameTest(words: text), options) { !stop.isUp } : TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
                 guard !again, seconds(since: shown) > 0.12, result.found.count > 0 else { return }
                 shown = .now()
                 show(result, isLast: false)

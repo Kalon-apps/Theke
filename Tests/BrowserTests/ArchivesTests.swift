@@ -46,6 +46,54 @@ import Testing
         #expect(s.rows == ["Notes", "plan.txt"] && !s.has("Documents/Notes.zip"))
     }
 
+    @Test func theKindAndTheNameAreAsked() async {
+        let s = await Stage.changing(at: "Documents")
+        s.window.go(s.home.path + "/Documents", item: "Notes"); await s.settle()
+        await s.press("c Z")
+        #expect(s.question == ["Compress “Notes”"] && s.window.question?.typed == "Notes")
+        await s.press("tab return")
+        #expect(s.selected == ["Notes.tar.gz"], "\(s.rows) \(s.status)")
+        #expect(runTool("/usr/bin/bsdtar", ["-tf", "Notes.tar.gz"], in: s.home.path + "/Documents").contains("Notes/a.md"))
+        s.window.go(s.home.path + "/Documents", item: "Notes"); await s.settle()
+        await s.press("c Z tab return")
+        #expect(s.window.question?.complaint == "There is already “Notes.tar.gz” here")
+        // An ending that is typed is the kind, whatever is marked.
+        s.window.question?.subviews.compactMap { $0 as? NSTextField }.first?.stringValue = ""
+        await s.press("return")
+        #expect(s.window.question?.complaint == "It needs a name")
+        await s.press("small.tar.xz return")
+        #expect(s.selected == ["small.tar.xz"], "\(s.rows) \(s.status)")
+        #expect(FileManager.default.contents(atPath: s.home.path + "/Documents/small.tar.xz")?.starts(with: [0xfd, 0x37, 0x7a, 0x58, 0x5a]) == true)
+    }
+    /// An archive can be put into another one, and then its own ending says nothing.
+    @Test func anArchiveInAnArchive() async {
+        let s = await Stage.changing(at: "Downloads")
+        s.window.go(s.home.path + "/Downloads", item: "two.zip"); await s.settle()
+        await s.press("c Z return")
+        #expect(s.selected == ["two.zip.zip"], "\(s.rows) \(s.window.question?.complaint ?? "")")
+        s.window.go(s.home.path + "/Downloads", item: "two.zip"); await s.settle()
+        await s.press("c Z tab return")
+        #expect(s.selected == ["two.zip.tar.gz"], "\(s.rows)")
+    }
+    @Test func extractSomewhereElse() async {
+        let s = await Stage.changing(at: "Documents")
+        s.window.go(s.home.path + "/Documents", item: "Notes"); await s.settle()
+        await s.press("c z c X")
+        #expect(s.window.palette?.found.contains { $0.title == "Downloads" } == true && s.window.palette?.found.contains { $0.title == "Trash" } == false, "\(s.window.palette?.found.map(\.title) ?? [])")
+        await s.press("downl return")
+        #expect(s.has("Downloads/Notes/a.md") && s.status == "Extracted “Notes.zip” to “Downloads”", "\(s.status)")
+        // A path, which is completed.
+        await s.press("c X ~/Em")
+        #expect(s.window.palette?.found.map(\.title) == ["~/Empty"], "\(s.window.palette?.found.map(\.title) ?? [])")
+        await s.press("return")
+        #expect(s.has("Empty/Notes/a.md"), "\(s.status)")
+        await s.press("c X ~/nowhere")
+        #expect(s.window.palette?.found.isEmpty == true)
+        await s.press("return escape")
+        s.window.extract([s.home.path + "/Documents/Notes.zip"], to: s.home.path + "/nowhere"); await s.settle()
+        #expect(s.status == "Not done. “nowhere”: it is no longer where it was", "\(s.status) \(s.question ?? [])")
+    }
+
     /// Asked again while it is wrong. What was typed is not to be seen, and nothing is left when nobody knows it.
     @Test func aPassword() async throws {
         let s = await Stage.changing(at: "Documents", vim: false)
@@ -86,5 +134,14 @@ import Testing
         await s.press("cmd+alt+x x"); s.picture("password-" + end)
         await s.press("return"); s.picture("password-wrong-" + end)
         await s.press("escape cmd+a cmd+alt+z"); s.picture("compressed-" + end)
+        await s.press("cmd+shift+p compress")
+        await s.press("escape")
+        s.window.archive(.compress_as); await s.settle(); s.picture("compress-as-" + end)
+        await s.press("tab tab"); s.picture("compress-as-xz-" + end)
+        await s.press("return escape")
+        s.pane.refresh(selecting: ["Archive.zip"]); await s.settle()
+        s.window.archive(.extract_to); await s.settle(); s.picture("extract-to-" + end)
+        await s.press("~/Do"); s.picture("extract-to-path-" + end)
+        await s.press("escape")
     }
 }

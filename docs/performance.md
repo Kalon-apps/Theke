@@ -31,6 +31,18 @@ to 12), 14 starts of each by turns, the best and the middle one. Reading a setti
 | Start, 100,000 files | 298, 354 ms | 296, 375 ms | 300, 360 ms |
 | Memory, 10,000 and 100,000 files | 26, 39 MB | 23, 36 MB | 24, 34 MB |
 
+With everything of the third version (grid, two sides, archives, tags and so on), on the same evening by turns with the first
+version (902bf14), the best of three; other builds were running:
+
+| | First version | Third version |
+| --- | --- | --- |
+| Start, 10,000 and 100,000 files | 78, 301 ms | 77, 289 ms |
+| Small scroll, far jump, 100,000 files | 0.22, 0.50 ms | 0.23, 0.48 ms |
+| Cursor down, whole window drawn | 1.55 ms | 1.52 ms |
+| Memory with the picture, 10,000 and 100,000 files | 37, 50 MB | 34, 53 MB |
+
+The third version groups the files three times before its memory is read, which the first one could not do.
+
 ## In a real window
 
 `scripts/measure-window.sh` shows a window for about a minute, lets it scroll, and looks at every frame. On 24 December 2026,

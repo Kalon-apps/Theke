@@ -15,7 +15,8 @@ enum Reading {
 
     static func read(_ path: String, _ sort: Sort, goOn: () -> Bool = { true }) -> Result {
         do {
-            let listing = try FolderReader.read(path) { _ in goOn() }
+            let listing: Listing
+            do { listing = try FolderReader.read(path) { _ in goOn() } } catch ReadError.notAFolder { listing = try Inside.read(path, goOn: goOn) }
             return .success((listing, sort.order(listing)))
         } catch { return .failure(error as? ReadError ?? .other(0)) }
     }

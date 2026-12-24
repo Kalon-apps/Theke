@@ -24,6 +24,7 @@ public enum TreeSearch {
         public var reachedLimit = false
         /// Folders that were not read because `mayLook` said no.
         public var leftOut: [String] = []
+        public init() {}
     }
 
     /// Goes level by level, so that what is near is found first. `progress` gets the findings so far

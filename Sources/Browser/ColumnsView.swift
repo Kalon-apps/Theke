@@ -44,6 +44,10 @@ import BrowserCore
         addSubview(scroll)
     }
     required init?(coder: NSCoder) { nil }
+    func leave() {
+        columns.forEach { $0.rows.leave() }
+        removeFromSuperview()
+    }
     override var isFlipped: Bool { true }
 
     var onResize: (Double) -> Void {
@@ -104,6 +108,7 @@ import BrowserCore
             guard let model else { read(path); continue }
             let part: RowsView.Part = path == pane.folder ? .column : i < trail.count ? .trail : .peek
             let rows = columns.first { $0.path == path }?.rows ?? RowsView(look, part, model)
+            rows.dots.folder = path
             if rows.model !== model { rows.model = model }
             rows.part = part
             rows.isActive = isActive && part == .column
@@ -116,7 +121,7 @@ import BrowserCore
         }
         // While the next folder is being read, the one before it stays instead of leaving a gap.
         if let peek, !next.contains(where: { $0.path == peek }), let old = columns.last, old.rows.part == .peek, !next.contains(where: { $0.path == old.path }) { next.append(old) }
-        for old in columns where !next.contains(where: { $0.rows === old.rows }) { old.rows.scroll.removeFromSuperview() }
+        for old in columns where !next.contains(where: { $0.rows === old.rows }) { old.rows.leave() }
         let added = next.filter { $0.rows.scroll.superview == nil }
         columns = next
         added.forEach { content.addSubview($0.rows.scroll) }
@@ -173,6 +178,7 @@ import BrowserCore
     private func readAgain() {
         for column in columns where column.path != pane?.folder {
             Reading.start(column.path, column.rows.model.sort) { [weak self] result in
+                column.rows.dots.lookAgain()
                 guard let self, self.columns.contains(where: { $0.rows === column.rows }), case .success(let new) = result, new.listing != column.rows.model.listing else { return }
                 column.rows.model.replace(new.listing, order: new.order)
                 column.rows.relayout()

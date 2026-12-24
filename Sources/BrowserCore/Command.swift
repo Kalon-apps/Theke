@@ -18,7 +18,6 @@ public enum Command: String, CaseIterable, Sendable {
 
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
     static let unfinished: Set<Command> = [
-        .compress_as, .extract_to, .show_info, .folder_sizes,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -121,7 +120,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .switch_area: return ("Between sidebar and files", .tabs, ["tab", "shift+tab"], [])
 
         case .open_with: return ("Open with…", .files, [], ["O"])
-        case .look_inside: return ("Look inside a package", .files, [], ["L"])
+        case .look_inside: return ("Look inside", .files, [], ["L"])
         case .share: return ("Share", .files, [], ["S"])
         case .show_in_finder: return ("Show in Finder", .files, ["cmd+alt+r"], ["g f"])
         case .open_terminal: return ("Terminal here", .files, ["ctrl+`", "f4"], ["!"])
@@ -180,7 +179,9 @@ public enum Command: String, CaseIterable, Sendable {
         case .filter, .search: return ["Find"]
         case .open_settings: return ["Preferences", "Options", "Colours", "Theme"]
         case .open_settings_file: return ["config.toml", "Edit"]
-        case .toggle_preview: return ["Info", "Inspector"]
+        case .toggle_preview: return ["Pane"]
+        case .folder_sizes: return ["Calculate", "Disk usage"]
+        case .show_info: return ["Get Info", "Inspector", "Permissions", "Properties", "Checksum", "Lock"]
         case .new_folder: return ["Directory", "Create"]
         case .new_file: return ["Create"]
         case .refresh: return ["Reload", "Update"]

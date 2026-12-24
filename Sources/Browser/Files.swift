@@ -86,7 +86,9 @@ extension BrowserController {
                 }
                 finished(outcome, command == .redo ? "Done again: " : "Undone: ", isAlone: acts == self.acts, since: began)
             }
-        case .stop_change: if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
+        case .stop_change:
+            if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
+            else if pane.measuring != nil { pane.stopMeasuring(); say("Stopped. Folders without a size were not measured") }
         default: break
         }
     }
@@ -128,7 +130,7 @@ extension BrowserController {
 
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
     func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime, hint: String = "") {
-        app.windows.forEach { $0.pane.refresh(); $0.pane.beside?.refresh() }
+        app.windows.forEach { $0.pane.sides.forEach { $0.refresh() }; $0.info?.read() }
         if isAlone {
             let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
             // What was just made is always seen, also when it doesn't fit what is being looked for.
@@ -284,7 +286,7 @@ extension BrowserController {
 
     /// Where something that is dropped would go, and what would happen to it.
     func drop(_ paths: [String], on folder: String?, _ offered: NSDragOperation) -> NSDragOperation {
-        guard look.settings.fileChanges, let folder, !paths.isEmpty, !paths.contains(where: { Paths.isInside(folder, $0) }) else { return [] }
+        guard look.settings.fileChanges, let folder, !isInArchive(folder), !paths.isEmpty, !paths.contains(where: { Paths.isInside(folder, $0) }) else { return [] }
         if folder == app.surroundings.home + "/.Trash" { return paths.contains(where: isInTrash) ? [] : offered.contains(.move) ? .move : offered.contains(.generic) ? .generic : [] }
         // With Option macOS offers only copying, with Command only moving.
         let isHere = paths.allSatisfy { Paths.parent($0) == folder }
@@ -331,13 +333,13 @@ extension BrowserController {
             rows = pane.shown.selectedRows
             paths = pane.chosenPaths
         } else { rows = [row]; paths = [Paths.join(columns.folder(of: view) ?? pane.folder, view.model.name(row))] }
+        guard !isInArchive(paths[0]) else { return sayTakeOut() }
         app.outside.drag(paths, view.pictures(rows), event, view)
     }
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard), folder = folder(in: view, at: row)
         // Only a folder in a row can open, not the one that is shown.
-        let beside = side(of: view).pane !== pane
-        spring.over(row == nil ? nil : folder.map { .folder($0, beside: beside) }, dragging: paths)
+        spring.over(row == nil ? nil : folder.map(Spring.Target.folder), dragging: paths, in: side(of: view).pane)
         return drop(paths, on: folder, info.draggingSourceOperationMask)
     }
     func rowsDragLeft() { dragLeft() }

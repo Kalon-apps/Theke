@@ -13,6 +13,16 @@ import FileWorker
         /// Gets the question, unless it was never seen.
         let action: (QuestionView?) -> Void
     }
+    /// One way to do what is asked: a kind of archive, or a template to begin with.
+    struct Way {
+        let title: String
+        /// What the chosen one is good for.
+        var note = ""
+        /// The name it puts into the field, unless one of the user's own is there.
+        var name: String?
+        /// What the answer needs to know of it.
+        var value: String?
+    }
     struct Content {
         var title: String
         /// Pairs such as ("Here", "12 KB, yesterday"); without the first one a plain line.
@@ -23,6 +33,8 @@ import FileWorker
         var field: (text: String, hint: String)?
         /// What is typed isn't shown.
         var isSecret = false
+        /// Ways to do it, below the field.
+        var ways: [Way] = []
         /// "The same for all that follow", if more may follow.
         var forAll = false
         /// It belongs to a change that is under way, and goes when that is stopped.
@@ -36,26 +48,29 @@ import FileWorker
     private func give(_ answer: Answer?) { if let answer, answer.check(self) { onAnswer(answer) } }
     let content: Content
     private(set) var isForAll = false
+    /// Some are known only a moment after the question shows. Tab and the arrows go from one to the next.
+    var ways: [Way] { didSet { rebuild() } }
+    private(set) var way = 0
+    var chosen: Way? { ways.indices.contains(way) ? ways[way] : nil }
     private let field: NSTextField
-    /// Things to begin with, under the field; the arrows of the field go through them.
-    var choices: [(title: String, value: String?)] = [] { didSet { rebuild() } }
-    private(set) var chosen = 0
-    var choice: String? { choices.indices.contains(chosen) ? choices[chosen].value : nil }
-    /// A chosen one gives its name, unless a name of one's own was typed.
     private func choose(_ i: Int) {
-        let before = choices[chosen].value == nil ? "" : choices[chosen].title
-        chosen = i
-        complaint = nil
-        guard typed.isEmpty || typed == before else { return }
-        field.stringValue = choices[i].value == nil ? "" : choices[i].title
-        (field.currentEditor() as? NSTextView)?.selectedRange = NSRange(location: 0, length: (Names.split(field.stringValue, isFolder: false).stem as NSString).length)
+        let before = chosen?.name
+        way = i
+        if let name = ways[i].name, typed.isEmpty || typed == before {
+            field.stringValue = name
+            (field.currentEditor() as? NSTextView)?.selectedRange = NSRange(location: 0, length: (Names.split(name, isFolder: false).stem as NSString).length)
+            complaint = nil
+        }
+        rebuild()
     }
+    private func step(by d: Int) { choose((way + d + ways.count) % ways.count) }
     var typed: String { field.stringValue }
     /// What is wrong with what was typed.
     var complaint: String? { didSet { rebuild() } }
 
     init(_ look: Look, _ content: Content) {
         self.content = content
+        ways = content.ways
         field = .plain(look, content.field?.text ?? "", hint: content.field?.hint ?? "", isSecret: content.isSecret)
         super.init(look)
         guard content.field != nil else { return }
@@ -69,13 +84,17 @@ import FileWorker
         guard content.field != nil else { window?.makeFirstResponder(nil); return }
         field.takeKeys(look)
     }
-    func controlTextDidChange(_ notification: Notification) { if complaint != nil { complaint = nil } }
+    func controlTextDidChange(_ notification: Notification) {
+        if complaint != nil { complaint = nil }
+        // An ending that is typed chooses, too.
+        if let i = ways.firstIndex(where: { $0.name == nil && typed.lowercased().hasSuffix("." + $0.title) }), i != way { choose(i) }
+    }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(insertNewline(_:)): give(content.answers.first)
         case #selector(cancelOperation(_:)): give(content.answers.first { $0.key == "escape" })
-        case #selector(moveDown(_:)) where !choices.isEmpty, #selector(insertTab(_:)) where !choices.isEmpty: choose((chosen + 1) % choices.count)
-        case #selector(moveUp(_:)) where !choices.isEmpty, #selector(insertBacktab(_:)) where !choices.isEmpty: choose((chosen + choices.count - 1) % choices.count)
+        case #selector(insertTab(_:)) where !ways.isEmpty, #selector(moveDown(_:)) where !ways.isEmpty: step(by: 1)
+        case #selector(insertBacktab(_:)) where !ways.isEmpty, #selector(moveUp(_:)) where !ways.isEmpty: step(by: -1)
         default: return false
         }
         return true
@@ -105,7 +124,7 @@ import FileWorker
     private var rest: CGFloat {
         var height = 24 + 26 + 20 + 32 + 20 + rowsAbove
         if content.field != nil { height += 44 }
-        height += choicesHeight
+        height += waysHeight
         if content.forAll { height += 32 }
         if complaint != nil { height += step }
         return height
@@ -125,20 +144,21 @@ import FileWorker
         let height = rest + CGFloat(lines.count) * step
         return CGRect(x: ((bounds.width - width) / 2).rounded(), y: max(top, ((bounds.height - height) * 0.42).rounded()), width: width, height: height)
     }
-    private func choiceWidth(_ title: String) -> CGFloat { min(width - 48, look.lines.line(title, .init(font: .normal, role: .text)).width + 24) }
+    private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
+    private func wayWidth(_ title: String) -> CGFloat { min(width - 48, look.lines.line(title, .init(font: .normal, role: .text)).width + 24) }
     /// From the left, in as many rows as they need.
-    private var choicePlaces: [(x: CGFloat, row: Int, width: CGFloat)] {
+    private var wayPlaces: [(x: CGFloat, row: Int, width: CGFloat)] {
         var x: CGFloat = 0, row = 0
-        return choices.map { c in
-            let wide = choiceWidth(c.title)
+        return ways.map { way in
+            let wide = wayWidth(way.title)
             if x > 0, x + wide > width - 48 { (x, row) = (0, row + 1) }
             defer { x += wide + 8 }
             return (x, row, wide)
         }
     }
-    private var choicesHeight: CGFloat { choicePlaces.last.map { CGFloat($0.row + 1) * 34 + 4 } ?? 0 }
-    private var choiceRects: [CGRect] { choicePlaces.map { CGRect(x: box.minX + 24 + $0.x, y: fieldBox.maxY + 12 + CGFloat($0.row) * 34, width: $0.width, height: 28) } }
-    private var fieldBox: CGRect { CGRect(x: box.minX + 24, y: box.minY + 58 + CGFloat(lines.count) * step, width: box.width - 48, height: 32) }
+    /// The rows of the ways and the line below them.
+    private var waysHeight: CGFloat { wayPlaces.last.map { CGFloat($0.row + 1) * 34 + 10 + step } ?? 0 }
+    private var wayRects: [CGRect] { wayPlaces.map { CGRect(x: box.minX + 24 + $0.x, y: fieldBox.maxY + 12 + CGFloat($0.row) * 34, width: $0.width, height: 28) } }
     private func answerWidth(_ a: Answer) -> CGFloat { look.lines.line(a.title, .init(font: .strong, role: .text)).width + 28 + keyWidth(a) }
     private func keyWidth(_ a: Answer) -> CGFloat { sign(a).isEmpty ? 0 : look.lines.line(sign(a), .init(font: .small, role: .text)).width + 8 }
     /// Its key. Return gives the first one, whatever its own key is.
@@ -158,7 +178,7 @@ import FileWorker
     override func makeZones() -> [Zone] {
         field.place(in: fieldBox.insetBy(dx: 10, dy: 0))
         var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: { [weak self] in self?.give(a) }) }
-        zones += zip(choices, choiceRects).enumerated().map { i, pair in Zone(rect: pair.1, name: pair.0.title, isOn: i == chosen, action: { [weak self] in self?.choose(i) }) }
+        zones += zip(ways, wayRects).enumerated().map { i, pair in Zone(rect: pair.1, name: pair.0.title, isOn: i == way, tip: pair.0.note.isEmpty ? nil : pair.0.note, action: { [weak self] in self?.choose(i) }) }
         if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
         return zones
     }
@@ -179,13 +199,18 @@ import FileWorker
         }
         if content.field != nil {
             p.fill(fieldBox, .field, radius: look.radius * 0.7)
-            for (i, (choice, rect)) in zip(choices, choiceRects).enumerated() {
-                let isLit = hovered.map { zones[$0].rect == rect } ?? false
-                p.fill(rect, i == chosen ? .selection : isLit ? .line : .field, radius: look.radius * 0.7)
-                if i == chosen { p.frame(rect, .accent, radius: look.radius * 0.7) }
-                p.text(choice.title, .normal, i == chosen ? .on_selection : .text, x: rect.minX + 12, middle: rect.midY, width: rect.width - 24, cutMiddle: true)
-            }
-            if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + choicesHeight + 16, width: width) }
+            if let complaint { p.text(complaint, .normal, .warning, x: left, middle: fieldBox.maxY + waysHeight + 16, width: width) }
+        }
+        for (i, (each, rect)) in zip(ways, wayRects).enumerated() {
+            let isOn = i == way
+            p.fill(rect, isOn ? .selection : hovered == answers.count + i ? .line : .field, radius: look.radius * 0.7)
+            if isOn { p.frame(rect, .accent, radius: look.radius * 0.7) }
+            p.text(each.title, .normal, isOn ? .on_selection : .text, x: rect.minX + 12, middle: rect.midY, width: rect.width - 24, cutMiddle: true)
+        }
+        if let last = wayRects.last {
+            let middle = last.maxY + 8 + step / 2
+            p.text(chosen?.note ?? "", .small, .muted, x: left, middle: middle, width: width - 90)
+            p.text("tab changes", .small, .muted, x: box.maxX - 24, middle: middle, fromRight: true)
         }
         if content.forAll {
             let mark = CGRect(x: forAll.minX + 4, y: forAll.midY - 8, width: 16, height: 16)

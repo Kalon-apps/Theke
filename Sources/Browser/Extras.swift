@@ -10,7 +10,9 @@ extension BrowserController {
         case .share:
             guard let view = active, !pane.chosenPaths.isEmpty else { return say("Nothing is selected") }
             app.outside.share(pane.chosenPaths, at: pane.shown.cursor.map(view.rect) ?? view.visibleRect, in: view)
+        case .show_info: showInfo()
         case .edit_tags: chosen().map { editTags(of: $0) }
+        case .folder_sizes: measureFolders()
         case .go_applications: go(app.outside.programFolders[0])
         case .connect_server: show(servers())
         case .eject:
@@ -24,6 +26,30 @@ extension BrowserController {
 
     /// For what was chosen a moment ago: does nothing if the folder has changed since.
     func ifStillChosen(_ paths: [String], _ work: () -> Void) { if pane.chosenPaths == paths { work() } else { say("This folder has just changed, so nothing was done") } }
+
+    // MARK: Info
+
+    /// Of the selected items, or of the folder itself if none is.
+    func showInfo() {
+        if isInSidebar, let row = sidebar.cursor.map({ sidebar.rows[$0] }), row.isFolder { return showInfo(ofFolder: row.place.path, row.place.title) }
+        let shown = pane.shown, rows = shown.selectedRows, paths = pane.chosenPaths
+        guard let first = rows.first else { return showInfo(ofFolder: pane.folder, pane.title) }
+        let places = Set(paths.compactMap(Paths.parent)), isOne = rows.count == 1, kind = shown.kind(first)
+        show(.init(paths: paths, folders: zip(rows, paths).filter { shown.entry($0.0).flags.contains(.folder) }.map(\.1), title: isOne ? shown.name(first) : Wording.count(rows.count, "item"),
+                   kind: isOne ? kind.name : "", symbol: isOne ? kind.symbol : "square.on.square", isPicture: isOne && kind.family == .picture,
+                   place: places.count == 1 ? Paths.short(places.first!, home: app.surroundings.home) : "\(Wording.count(places.count, "folder"))"))
+    }
+    func showInfo(ofFolder path: String, _ title: String) {
+        show(.init(paths: [path], folders: [path], title: title, kind: "Folder", symbol: "folder.fill", isPicture: false, place: Paths.short(Paths.parent(path) ?? path, home: app.surroundings.home)))
+    }
+    private func show(_ subject: InfoView.Subject) {
+        let view = InfoView(look, subject, mayLook: app.placesToLook)
+        view.change = { [weak self] in if let self, mayChange() { start(.attributes(subject.paths, $0)) } }
+        view.editTags = { [weak self] in self?.editTags(of: subject.paths) { self?.show(subject) } }
+        view.copy = { [weak self] in self?.app.outside.copy($0); self?.say("Copied the checksum") }
+        view.clipboard = { [weak self] in self?.app.outside.clipboardText }
+        show(view)
+    }
 
     // MARK: Programs
 
@@ -104,7 +130,7 @@ extension BrowserController {
         app.outside.eject(path) { [weak self] isOut in
             guard let self else { return }
             guard isOut else { return say("“\(name)” is still in use and was not ejected") }
-            for pane in app.windows.flatMap(\.panes) where Paths.isInside(pane.folder, path) { pane.go(app.surroundings.home) }
+            for pane in app.windows.flatMap(\.panes).flatMap(\.sides) where Paths.isInside(pane.folder, path) { pane.go(app.surroundings.home) }
             say("“\(name)” can be taken out")
         }
     }

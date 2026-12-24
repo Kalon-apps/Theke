@@ -141,11 +141,16 @@ extension BrowserController {
         let looking = all(.show_info, .quick_preview)
         if isInTrash { return .make("", app.whyOff + all(.put_back, .delete_for_good, nil) + looking + all(.copy_files, .copy_path, nil, .empty_trash)) }
 
+        if pane.archive != nil {
+            let isFolder = rows.count == 1 && shown.entry(rows[0]).opensAsFolder
+            return .make("", app.whyOff + (isFolder ? all(.open, .open_in_tab, nil) : []) + all(.extract, .extract_to, nil, .copy_path, .copy_name))
+        }
+
         let one = rows.count == 1 ? shown.entry(rows[0]) : nil, isFolder = one?.opensAsFolder == true, isPackage = one?.flags.contains(.package) == true
         let areArchives = rows.allSatisfy { shown.kind($0).family == .archive }
         var items = all(.open)
         if isFolder { items += all(.open_in_tab, .open_in_window) } else { items.append(NSMenu.line("Open with", openWithMenu())) }
-        if isPackage { items.append(line(.look_inside, "Look inside")) }
+        if isPackage || areArchives && one != nil { items.append(line(.look_inside)) }
         if pane.found != nil, one != nil, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         items += [nil] + app.whyOff + all(.trash, .delete_for_good, nil) + looking + all(one == nil ? .rename_many : .rename, .duplicate, .make_alias) + (one == nil ? all(.folder_with_selection) : [])
         items += all(nil, .compress, .compress_as) + (areArchives ? all(.extract, .extract_to) : [])
@@ -164,10 +169,14 @@ extension BrowserController {
     /// For the folder itself.
     func menuForFolder() -> NSMenu {
         func all(_ commands: Command?...) -> [NSMenuItem?] { commands.map { $0.map { MenuLine($0, app, isOn: isOn($0)) } } }
+        if pane.archive != nil {
+            return .make("", app.whyOff + all(.extract, .extract_to) + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + all(.toggle_hidden, nil, .select_all))
+        }
         let changes = isInTrash ? all(.empty_trash) : all(.new_folder, .new_file, .paste, .move_here)
         return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + (app.hasOwnView(pane.folder) ? all(.forget_view) : []) + all(.toggle_hidden, .folder_sizes, nil) + [
             MenuLine(.open_terminal, app), MenuLine("Copy the path of this folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
-            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } }] + all(nil, .select_all, .refresh)
+            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } },
+            MenuLine(.show_info, app, title: "Info about this folder") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh)
             + (app.ownCommands.isEmpty ? [] : [NSMenu.line("More", .make("", ownLines(for: [])))]))
     }
 
@@ -200,7 +209,8 @@ extension BrowserController {
         let path = row.place.path
         var items: [NSMenuItem?] = [MenuLine("Open") { [weak self] in self?.go(path) }, MenuLine("Open in a new tab") { [weak self] in self?.openTab(path) },
                                     MenuLine("Open in a new window") { [weak app] in app?.openWindow([path]) }, nil,
-                                    MenuLine(.show_in_finder, app) { [weak app] in app?.outside.reveal([path]) }, MenuLine(.copy_path, app) { [weak self] in self?.copy([path], "path") }]
+                                    MenuLine(.show_in_finder, app) { [weak app] in app?.outside.reveal([path]) }, MenuLine(.copy_path, app) { [weak self] in self?.copy([path], "path") },
+                                    MenuLine(.show_info, app) { [weak self] in self?.showInfo(ofFolder: path, row.place.title) }]
         if path == app.surroundings.home + "/.Trash" { items += [nil, MenuLine(.empty_trash, app)] }
         if row.section == .pins { items += [nil, MenuLine("Unpin") { [weak self] in self?.togglePin(path) }] }
         if row.disk?.canEject == true { items += [nil, MenuLine("Eject") { [weak self] in self?.eject(path, row.place.title) }] }

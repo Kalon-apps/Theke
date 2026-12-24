@@ -65,7 +65,7 @@ extension BrowserController {
     func showBeside(moved: Bool) {
         guard let other = pane.beside, let area = otherArea else { return }
         area.show(other, noRows(other))
-        area.name.title = Paths.short(other.folder, home: app.surroundings.home)
+        area.name.title = sideName(other)
         area.showSelection(other, isActive: false)
         guard moved else { return }
         layout()
@@ -74,6 +74,8 @@ extension BrowserController {
             other.shown.cursor.map(view.reveal)
         }
     }
+
+    private func sideName(_ pane: Pane) -> String { pane.folder == app.surroundings.home ? "Home" : Paths.short(pane.folder, home: app.surroundings.home) }
 
     /// Puts the side in use, and the other one if there is room for it, into the space for the files.
     func placeSides(_ files: CGRect) {
@@ -84,9 +86,10 @@ extension BrowserController {
             let width = ((files.width - 1) / 2).rounded(.down)
             let left = CGRect(x: files.minX, y: files.minY, width: width, height: files.height)
             let right = CGRect(x: left.maxX + 1, y: files.minY, width: files.width - width - 1, height: files.height)
-            area.name.title = Paths.short(pane.folder, home: app.surroundings.home)
+            area.name.title = sideName(pane)
             area.name.isInUse = true
             otherArea!.name.isInUse = false
+            otherArea!.name.title = sideName(other)
             area.name.isHidden = false
             otherArea!.name.isHidden = false
             area.place(pane, in: pane.onRight ? right : left)
@@ -154,6 +157,7 @@ extension BrowserController {
         guard let other = pane.beside else { return say("There is no other side. \(app.keyMap.keys(for: .two_panes).first?.symbols ?? "The View menu") shows two folders") }
         guard question == nil, !isKeyHeld, let paths = chosen() else { return }
         guard other.folder != pane.folder else { return say("Both sides show the same folder") }
+        guard other.archive == nil else { return say("The other side shows an archive, and nothing can be put into it") }
         guard other.state == .ready else { return say("The other folder can't be opened") }
         start(command == .copy_to_other ? .copy(paths, to: other.folder) : .move(paths, to: other.folder))
     }
