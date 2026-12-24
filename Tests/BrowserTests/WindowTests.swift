@@ -299,6 +299,52 @@ import Testing
             for zone in top.zones where zone.name == "Notes" { #expect(top.pathRect.contains(zone.rect)) }
         }
     }
+    /// The title bar of macOS lies above our top row; clicks must still reach both.
+    @Test func clicksInTheTopRowReachTheRightView() async {
+        let s = await Stage(.ordinary()), window = s.window.window, frame = window.contentView!.superview!
+        func hit(_ view: NSView, _ rect: CGRect) -> NSView? { frame.hitTest(frame.convert(CGPoint(x: rect.midX, y: rect.midY), from: view)) }
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            let button = window.standardWindowButton(kind)!
+            #expect(hit(button, button.bounds) === button)
+        }
+        let top = s.window.top
+        for zone in top.zones { #expect(hit(top, zone.rect) === top, "\(zone.name)") }
+        #expect(hit(top, CGRect(x: 180, y: 26, width: 1, height: 1)) === top)
+    }
+    /// Real events of the mouse.
+    @Test func clicking() async {
+        let s = await Stage(.ordinary()), window = s.window.window
+        func click(_ view: NSView, _ rect: CGRect, _ times: Int = 1) async {
+            // A window that isn't shown takes no mouse events, so they go to the view that it would give them to.
+            let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil), frame = window.contentView!.superview!
+            func event(_ type: NSEvent.EventType, _ n: Int) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: n, pressure: 1)!
+            }
+            guard let target = frame.hitTest(frame.convert(point, from: nil)) else { return }
+            for n in 1...times { target.mouseDown(with: event(.leftMouseDown, n)); target.mouseUp(with: event(.leftMouseUp, n)) }
+            await s.settle()
+        }
+        func click(_ view: ZonedView, _ name: String) async {
+            guard let zone = view.zones.first(where: { $0.name == name }) else { Issue.record("no \(name)"); return }
+            await click(view, zone.rect)
+        }
+        await click(s.window.list, s.window.list.rect(1))
+        #expect(s.cursor == "Downloads" && s.folder == "")
+        await click(s.window.list, s.window.list.rect(1), 2)
+        #expect(s.folder == "/Downloads")
+        await click(s.window.header, "Sort by size")
+        #expect(s.rows.first == "three.jpg")
+        await click(s.window.sidebar, "Documents")
+        #expect(s.folder == "/Documents")
+        await click(s.window.top, "Home")
+        #expect(s.folder == "")
+        await click(s.window.top, "Columns")
+        #expect(s.pane.view == .columns)
+        await click(s.window.tabs, s.window.tabs.zones.last!.rect)
+        #expect(s.window.panes.count == 2)
+        await click(s.window.top, "Filter this folder")
+        #expect(s.window.top.editing == .find)
+    }
     @Test func thePreviewShowsText() async {
         let s = await Stage(.ordinary(), at: "Documents/Notes")
         #expect(s.window.preview.preview?.name == "a.md")
