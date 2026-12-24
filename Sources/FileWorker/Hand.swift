@@ -111,6 +111,13 @@ final class Folder {
         }
     }
 
+    /// Where a link leads, letter by letter as it stands there.
+    func goal(ofLink name: String) throws -> [CChar] {
+        var goal = [CChar](repeating: 0, count: Int(MAXPATHLEN) + 1)
+        guard readlinkat(descriptor, name, &goal, Int(MAXPATHLEN)) >= 0 else { throw Trouble(errno) }
+        return goal
+    }
+
     /// Which disk it is on, also after the disk was away. A folder without its disk looks like an empty folder.
     var volume: String {
         var s = statfs(), list = attrlist(), answer = (UInt32(0), uuid_t(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
@@ -168,6 +175,9 @@ final class Hand: @unchecked Sendable {
 
     /// The way down to the item that ended the last work on a whole folder.
     var culprit: [String] = []
+
+    /// What a small archive may at most turn into. Tests take less.
+    var mostFromSmall: Int64 = 16 << 30
 
     init(mayTouch: @escaping @Sendable (String) -> Bool) { self.mayTouch = mayTouch }
 

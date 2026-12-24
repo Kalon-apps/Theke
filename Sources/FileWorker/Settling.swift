@@ -6,6 +6,8 @@ extension Worker {
     /// How far one item had come.
     struct Reached {
         var placing: (mark: Mark, print: UInt64)?
+        /// Of something new.
+        var name: String?
         var isRemoving = false
         var holding: (path: String, from: String)?
         /// When the original was compared for the last time. What is written into it later must not go. Not known after a crash.
@@ -51,6 +53,7 @@ extension Worker {
             if plan.mark.fits(try places.source()?.facts()) { return [] }
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
         case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
+        case .make: return try settleMaking(places, reached)
         case .move where plan.old == nil: return try settleRenaming(places, reached)
         case .move, .copy, .cross:
             do { _ = try places.target() } catch {
@@ -90,6 +93,7 @@ extension Worker {
             for (planned, find) in [(plan.source, places.source), (plan.target, places.target), (plan.work ?? "", places.work), (plan.leaving ?? "", places.leaving)] where Worker.split(planned).folder == folder {
                 return try find().map { Spot(folder: $0.folder, name: name) }
             }
+            if plan.kind == .make, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
             return nil
         }
         if try place(holding.from)?.facts() != nil, let held = try place(holding.path) { try hand.removeHolder(held.name, in: held.folder) }

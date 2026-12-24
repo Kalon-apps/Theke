@@ -23,7 +23,7 @@ public enum Change: Equatable, Sendable {
     case emptyTrash
     case compress([String], to: String, ArchiveKind)
     /// `only`: names inside of the archive, or everything.
-    case extract(String, to: String, only: [String]?)
+    case extract([String], to: String, only: [String]? = nil, password: String? = nil)
     case attributes([String], Attributes)
 }
 public struct Renaming: Equatable, Sendable {
@@ -154,8 +154,8 @@ public final class Worker: @unchecked Sendable {
             case .alias(let paths, let folder), .link(let paths, let folder): try self.link(paths, folder, isAlias: { if case .alias = change { return true }; return false }(), &outcome)
             case .putBack(let paths): try self.putBack(paths, &outcome)
             case .emptyTrash: try self.emptyTrash(&outcome)
-            case .compress(let paths, let goal, let kind): try self.compress(Worker.roots(paths), goal, kind, &answers, &outcome)
-            case .extract(let archive, let folder, let only): try self.extract(archive, folder, only, &answers, &outcome)
+            case .compress(let paths, let goal, let kind): try self.compress(Worker.roots(paths), goal, kind, &outcome)
+            case .extract(let archives, let folder, let only, let password): try self.extract(archives, folder, only, password, &outcome)
             case .attributes(let paths, let attributes): try self.set(attributes, paths, &outcome)
             case .newFolder(let folder, let name), .newFile(let folder, let name): try self.each([Worker.join(folder, name)], &outcome) { path in
                 if let trouble = Names.check(name) { throw trouble }
@@ -244,7 +244,7 @@ public final class Worker: @unchecked Sendable {
         case .putBack(let paths): return "Put \(what(paths)) back"
         case .emptyTrash: return "Empty the Trash"
         case .compress(let paths, let goal, _): return "Compress \(what(paths)) to “\(name(goal))”"
-        case .extract(let archive, let folder, _): return "Extract “\(name(archive))” to “\(name(folder))”"
+        case .extract(let archives, let folder, let only, _): return "Extract \(only.map(what).map { $0 + " from " } ?? "")\(what(archives)) to “\(name(folder))”"
         case .attributes(let paths, let a): return "Change the \(a.tags != nil ? "tags" : a.mode != nil ? "permissions" : "lock") of \(what(paths))"
         }
     }
@@ -393,7 +393,7 @@ public final class Worker: @unchecked Sendable {
     // MARK: One item
 
     /// Does one item. If it fails on the way, the same code that helps after a crash finishes it or takes it back.
-    @discardableResult private func item(_ plan: Plan, _ source: Folder, _ target: Folder? = nil, _ work: (inout Reached) throws -> Void) throws -> [Step] {
+    @discardableResult func item(_ plan: Plan, _ source: Folder, _ target: Folder? = nil, _ work: (inout Reached) throws -> Void) throws -> [Step] {
         var reached = Reached()
         held[Worker.split(plan.source).folder] = source
         if let target { held[Worker.split(plan.target).folder] = target }
