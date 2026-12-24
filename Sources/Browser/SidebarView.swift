@@ -22,8 +22,9 @@ import BrowserCore
     var onOpenTab: (Place) -> Void = { _ in }
     var onFold: () -> Void = {}
     /// What would happen to something that is dropped on a place, and the drop itself.
-    var onDragOver: (Place, NSDraggingInfo) -> NSDragOperation = { _, _ in [] }
+    var onDragOver: (Place?, NSDraggingInfo) -> NSDragOperation = { _, _ in [] }
     var onDrop: (Place, NSDraggingInfo) -> Bool = { _, _ in false }
+    var onDragLeft: () -> Void = {}
     private var goal: Int? { didSet { if goal != oldValue { needsDisplay = true } } }
     var onEject: (Place) -> Void = { _ in }
     var onMenu: (Row) -> NSMenu? = { _ in nil }
@@ -114,11 +115,14 @@ import BrowserCore
     }
     override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
     override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
-        let i = place(info), operation = i.map { onDragOver(rows[$0].place, info) } ?? []
+        let i = place(info), operation = onDragOver(i.map { rows[$0].place }, info)
         goal = operation == [] ? nil : i
         return operation
     }
-    override func draggingExited(_ info: NSDraggingInfo?) { goal = nil }
+    override func draggingExited(_ info: NSDraggingInfo?) {
+        goal = nil
+        onDragLeft()
+    }
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
         defer { goal = nil }
         return place(info).map { onDrop(rows[$0].place, info) } ?? false

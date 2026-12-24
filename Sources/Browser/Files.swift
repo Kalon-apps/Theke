@@ -271,6 +271,7 @@ extension BrowserController {
     func dropped(_ paths: [String], on folder: String, _ offered: NSDragOperation) -> Bool {
         let operation = drop(paths, on: folder, offered)
         guard operation != [] else { return false }
+        spring.dropped()
         if folder == app.surroundings.home + "/.Trash" { start(.trash(paths)) }
         else if operation == .copy { start(.copy(paths, to: folder)) }
         else if !offered.contains(.copy) { start(.move(paths, to: folder)) }
@@ -305,8 +306,12 @@ extension BrowserController {
         app.outside.drag(paths, view.pictures(rows), event, view)
     }
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
-        drop(app.outside.files(on: info.draggingPasteboard), on: folder(in: view, at: row), info.draggingSourceOperationMask)
+        let paths = app.outside.files(on: info.draggingPasteboard), folder = folder(in: view, at: row)
+        // Only a folder in a row can open, not the one that is shown.
+        spring.over(row == nil ? nil : folder.map(Spring.Target.folder), dragging: paths)
+        return drop(paths, on: folder, info.draggingSourceOperationMask)
     }
+    func rowsDragLeft() { dragLeft() }
     func rows(_ view: RowsView, dropAt row: Int?, _ info: NSDraggingInfo) -> Bool {
         guard let folder = folder(in: view, at: row) else { return false }
         return dropped(app.outside.files(on: info.draggingPasteboard), on: folder, info.draggingSourceOperationMask)

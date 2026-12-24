@@ -30,6 +30,7 @@ import FileWorker
     private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
     let quickLook = QuickLook()
+    private(set) lazy var spring = Spring(self)
     private let previewLoader = PreviewLoader()
 
     /// This window's own; new windows begin with what was chosen last.
@@ -111,10 +112,15 @@ import FileWorker
         suggestions.onChoose = { [weak self] in self?.leftField(.path, $0, .enter) }
         sidebar.onOpen = { [weak self] in self?.isInSidebar = false; self?.go($0.path) }
         sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
-        sidebar.onDragOver = { [weak self] place, info in self.map { $0.drop($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? [] }
-        sidebar.onDrop = { [weak self] place, info in
-            self.map { $0.dropped($0.app.outside.files(on: info.draggingPasteboard), on: place.path, info.draggingSourceOperationMask) } ?? false
-        }
+        sidebar.onDragOver = { [weak self] place, info in self?.dragOver(place?.path, info) ?? [] }
+        sidebar.onDrop = { [weak self] place, info in self?.dropped(on: place.path, info) ?? false }
+        sidebar.onDragLeft = { [weak self] in self?.dragLeft() }
+        tabs.onDragOver = { [weak self] i, info in self.flatMap { me in i.map { me.dragOver(me.panes[$0].folder, info, as: .tab($0)) } ?? me.dragOver(nil, info) } ?? [] }
+        tabs.onDrop = { [weak self] i, info in self.map { $0.dropped(on: $0.panes[i].folder, info) } ?? false }
+        tabs.onDragLeft = { [weak self] in self?.dragLeft() }
+        top.onDragOver = { [weak self] in self?.dragOver($0, $1) ?? [] }
+        top.onDrop = { [weak self] in self?.dropped(on: $0, $1) ?? false }
+        top.onDragLeft = { [weak self] in self?.dragLeft() }
         sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0) }
         sidebar.onMenu = { [weak self] in self?.menu(for: $0) }
@@ -1071,6 +1077,7 @@ import FileWorker
     func windowShouldClose(_ sender: NSWindow) -> Bool { changes.job(of: self) == nil || app.mayEnd() }
     func windowWillClose(_ notification: Notification) {
         isClosed = true
+        spring.stop()
         changes.stop(self)
         dropQuestions()
         saidTimer?.invalidate()
