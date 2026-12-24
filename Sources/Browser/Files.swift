@@ -108,7 +108,7 @@ extension BrowserController {
 
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
     private func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime) {
-        app.windows.forEach { $0.pane.refresh() }
+        app.windows.forEach { $0.pane.refresh(); $0.info?.read() }
         if isAlone {
             let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
             // What was just made is always seen, also when it doesn't fit what is being looked for.

@@ -159,7 +159,8 @@ extension BrowserController {
         let changes = isInTrash ? all(.empty_trash) : all(.new_folder, .new_file, .paste, .move_here)
         return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + all(.toggle_hidden, .folder_sizes, nil) + [
             MenuLine(.open_terminal, app), MenuLine("Copy the path of this folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
-            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } }] + all(nil, .select_all, .refresh))
+            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } },
+            MenuLine(.show_info, app, title: "Info about this folder") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh))
     }
 
     /// The programs that can open the selected files, the usual one first.
@@ -191,7 +192,8 @@ extension BrowserController {
         let path = row.place.path
         var items: [NSMenuItem?] = [MenuLine("Open") { [weak self] in self?.go(path) }, MenuLine("Open in a new tab") { [weak self] in self?.openTab(path) },
                                     MenuLine("Open in a new window") { [weak app] in app?.openWindow([path]) }, nil,
-                                    MenuLine(.show_in_finder, app) { [weak app] in app?.outside.reveal([path]) }, MenuLine(.copy_path, app) { [weak self] in self?.copy([path], "path") }]
+                                    MenuLine(.show_in_finder, app) { [weak app] in app?.outside.reveal([path]) }, MenuLine(.copy_path, app) { [weak self] in self?.copy([path], "path") },
+                                    MenuLine(.show_info, app) { [weak self] in self?.showInfo(ofFolder: path, row.place.title) }]
         if path == app.surroundings.home + "/.Trash" { items += [nil, MenuLine(.empty_trash, app)] }
         if row.section == .pins { items += [nil, MenuLine("Unpin") { [weak self] in self?.togglePin(path) }] }
         if row.disk?.canEject == true { items += [nil, MenuLine("Eject") { [weak self] in self?.eject(path, row.place.title) }] }

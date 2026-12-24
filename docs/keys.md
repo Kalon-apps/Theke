@@ -64,6 +64,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | | Keys | More with `keys = "vim"` | Name in the settings |
 | --- | --- | --- | --- |
 | Quick preview | `space` `cmd+y` |  | `quick_preview` |
+| Info | `cmd+i` | `I` | `show_info` |
 | Preview at the side | `cmd+alt+p` `f8` | `i` | `toggle_preview` |
 | Sidebar | `cmd+b` `cmd+alt+s` `f9` | `b` | `toggle_sidebar` |
 | Hidden files | `cmd+shift+.` | `.` | `toggle_hidden` |

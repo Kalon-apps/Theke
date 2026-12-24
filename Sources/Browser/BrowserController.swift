@@ -29,6 +29,7 @@ import FileWorker
     private(set) var keysView: KeysView?
     private(set) var palette: ChoiceView?
     private(set) var about: AboutView?
+    private(set) var info: InfoView?
     let quickLook = QuickLook()
     private let previewLoader = PreviewLoader()
 
@@ -188,6 +189,7 @@ import FileWorker
         keysView?.frame = root.bounds
         palette?.frame = root.bounds
         about?.frame = root.bounds
+        info?.frame = root.bounds
         question?.frame = root.bounds
         placeNameField()
     }
@@ -662,8 +664,12 @@ import FileWorker
             }
             return chords.contains(where: question.press)
         }
-        guard keysView != nil || about != nil || palette != nil else { return nil }
+        guard keysView != nil || about != nil || palette != nil || info != nil else { return nil }
         let command = command(chords)
+        if let info {
+            guard let command else { chords.first.map(info.press); return true }
+            if [.undo, .redo, .stop_change].contains(command) { run(command); return true }
+        }
         if palette != nil {
             guard let command else { return false }
             if command.yieldsToText { return leaveToText(event, command) }
@@ -671,7 +677,7 @@ import FileWorker
             keysKey(keysView, chord)
             return true
         }
-        let isAgain = command == .command_palette && palette != nil
+        let isAgain = command == .command_palette && palette != nil || command == .show_info && info != nil
         closeOverlays()
         if let command, !isAgain { run(command) }
         return true
@@ -735,8 +741,18 @@ import FileWorker
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()
         palette?.removeFromSuperview()
+        info?.stop()
+        info?.removeFromSuperview()
         if palette != nil { window.makeFirstResponder(nil) }
-        (keysView, about, palette) = (nil, nil, nil)
+        (keysView, about, palette, info) = (nil, nil, nil, nil)
+    }
+    func show(_ view: InfoView) {
+        closeOverlays()
+        top.stopEditing()
+        view.onClose = { [weak self] in self?.closeOverlays() }
+        root.addSubview(view)
+        info = view
+        view.frame = root.bounds
     }
 
     private func showAbout() {

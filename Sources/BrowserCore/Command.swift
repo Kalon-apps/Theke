@@ -20,7 +20,7 @@ public enum Command: String, CaseIterable, Sendable {
     static let unfinished: Set<Command> = [
         .compress, .compress_as, .extract, .extract_to,
         .rename_many, .put_back, .empty_trash, .go_trash,
-        .show_info, .folder_sizes,
+        .folder_sizes,
         .two_panes, .copy_to_other, .move_to_other, .recent_places,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
@@ -182,7 +182,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .filter, .search: return ["Find"]
         case .open_settings: return ["Preferences", "Options", "Colours", "Theme"]
         case .open_settings_file: return ["config.toml", "Edit"]
-        case .toggle_preview: return ["Info", "Inspector"]
+        case .toggle_preview: return ["Pane"]
+        case .show_info: return ["Get Info", "Inspector", "Permissions", "Properties", "Checksum", "Lock"]
         case .new_folder: return ["Directory", "Create"]
         case .new_file: return ["Create"]
         case .refresh: return ["Reload", "Update"]

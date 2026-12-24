@@ -4,7 +4,8 @@ import FileWorker
 
 /// The tags of files: a list in which each one is switched on and off.
 extension BrowserController {
-    func editTags(of paths: [String]) {
+    /// `then` is done when the list is closed.
+    func editTags(of paths: [String], then: (() -> Void)? = nil) {
         guard mayChange() else { return }
         let acts = acts
         findTags(of: paths) { [weak self] tags in
@@ -21,6 +22,7 @@ extension BrowserController {
                 }
             }
             show(list)
+            if let then { list.onClose = { [weak self] in self?.closeOverlays(); then() } }
         }
     }
     private func findTags(of paths: [String], _ then: @escaping @MainActor ([(tag: Tag, howMany: FileInfo.HowMany)]) -> Void) {
