@@ -104,6 +104,11 @@ import BrowserCore
         registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { nil }
+    /// Out of the window for good. The two hold each other, so without this neither would ever leave the memory.
+    func leave() {
+        scroll.removeFromSuperview()
+        scroll.documentView = nil
+    }
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     /// macOS goes back to wide scroll bars when a mouse is connected; they would cover the last column.

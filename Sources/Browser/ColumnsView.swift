@@ -44,6 +44,10 @@ import BrowserCore
         addSubview(scroll)
     }
     required init?(coder: NSCoder) { nil }
+    func leave() {
+        columns.forEach { $0.rows.leave() }
+        removeFromSuperview()
+    }
     override var isFlipped: Bool { true }
 
     var onResize: (Double) -> Void {
@@ -116,7 +120,7 @@ import BrowserCore
         }
         // While the next folder is being read, the one before it stays instead of leaving a gap.
         if let peek, !next.contains(where: { $0.path == peek }), let old = columns.last, old.rows.part == .peek, !next.contains(where: { $0.path == old.path }) { next.append(old) }
-        for old in columns where !next.contains(where: { $0.rows === old.rows }) { old.rows.scroll.removeFromSuperview() }
+        for old in columns where !next.contains(where: { $0.rows === old.rows }) { old.rows.leave() }
         let added = next.filter { $0.rows.scroll.superview == nil }
         columns = next
         added.forEach { content.addSubview($0.rows.scroll) }

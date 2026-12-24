@@ -1128,5 +1128,8 @@ import FileWorker
         previewLoader.cancel()
         app.closed(self)
         panes.forEach { $0.close() }
+        area.remove()
+        otherArea?.remove()
+        sidebar.leave()
     }
 }

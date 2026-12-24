@@ -77,7 +77,7 @@ import BrowserCore
 
     private func dropGrid() {
         grid?.hidePictures()
-        grid?.scroll.removeFromSuperview()
+        grid?.leave()
         grid = nil
     }
 
@@ -148,7 +148,9 @@ import BrowserCore
     func remove() {
         dropGrid()
         list.hidePictures()
-        for view in [header, list.scroll, columns, message, name] as [NSView] { view.removeFromSuperview() }
+        list.leave()
+        columns.leave()
+        for view in [header, message, name] as [NSView] { view.removeFromSuperview() }
     }
 }
 
