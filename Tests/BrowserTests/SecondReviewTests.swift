@@ -100,7 +100,7 @@ import Testing
         let s = await Stage(.ordinary(), at: "Downloads")
         await s.press("cmd+a")
         s.pane.shown.invert()
-        #expect(s.pane.shown.selectedCount == 0 && s.window.openWithMenu().items.first?.title != "Nothing is selected")
+        #expect(s.pane.shown.selectedCount == 0 && s.window.openWithMenu().items.first?.title == "Nothing is selected")
     }
 
     @Test func theTabInFrontAndTheButtonAreAlwaysThere() async {

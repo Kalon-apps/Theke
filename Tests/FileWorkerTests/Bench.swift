@@ -40,3 +40,7 @@ final class Bench {
     func p(_ name: String) -> String { path + "/" + name }
     var leftovers: [String] { Bench.tree(path).keys.filter { $0.contains("/.test-") } }
 }
+
+extension SmallDisk {
+    convenience init(_ b: Bench, _ system: String, megabytes: Int = 40) { self.init(b.folder, system, megabytes: megabytes) }
+}

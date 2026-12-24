@@ -76,15 +76,7 @@ import BrowserCore
     private var width: CGFloat { min(bounds.width - 32, max(460, content.answers.reduce(40) { $0 + answerWidth($1) + 8 })) }
     /// The lines as they are drawn: long ones without a name go on in the next one.
     private var lines: [(name: String, text: String)] {
-        content.lines.flatMap { line in line.name.isEmpty ? wrapped(line.text).map { ("", $0) } : [line] }
-    }
-    private func wrapped(_ text: String) -> [String] {
-        var all: [String] = [], here = ""
-        for word in text.split(separator: " ", omittingEmptySubsequences: false) {
-            let longer = here.isEmpty ? String(word) : here + " " + word
-            if !here.isEmpty, look.lines.line(longer, .init(font: .normal, role: .muted)).width > width - 48 { all.append(here); here = String(word) } else { here = longer }
-        }
-        return all + [here]
+        content.lines.flatMap { line in line.name.isEmpty ? look.lines.wrapped(line.text, .init(font: .normal, role: .muted), width: width - 48).map { ("", $0) } : [line] }
     }
     /// The answers from the right, the first one at the outer end; what has no room there goes into a row above.
     private var places: [(right: CGFloat, row: Int)] {

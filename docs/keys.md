@@ -66,7 +66,11 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Hidden files | `cmd+shift+.` | `.` | `toggle_hidden` |
 | View as list | `cmd+shift+1` `cmd+alt+1` | `z l` | `view_list` |
 | View as columns | `cmd+shift+2` `cmd+alt+2` | `z c` | `view_columns` |
+| View as grid | `cmd+alt+3` | `z g` | `view_grid` |
 | Full screen | `cmd+ctrl+f` |  | `full_screen` |
+| Bigger | `cmd++` `cmd+=` |  | `bigger` |
+| Smaller | `cmd+-` |  | `smaller` |
+| Usual zoom | `cmd+0` |  | `usual_zoom` |
 
 ## Sorting
 
@@ -79,6 +83,10 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Sort by date created |  | `, b` | `sort_created` |
 | Sort by date added |  | `, a` | `sort_added` |
 | Turn the order around |  | `, r` | `reverse_sort` |
+| Without groups |  | `, N` | `group_none` |
+| Group by kind |  | `, K` | `group_kind` |
+| Group by date changed |  | `, C` | `group_changed` |
+| Group by size |  | `, S` | `group_size` |
 
 ## Tabs and windows
 
@@ -146,6 +154,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | --- | --- | --- | --- |
 | All commands | `cmd+shift+p` |  | `command_palette` |
 | All keys | `cmd+/` `f1` | `?` | `show_keys` |
-| Settings file | `cmd+,` |  | `open_settings` |
+| Settings | `cmd+,` |  | `open_settings` |
+| Settings file | `cmd+alt+,` |  | `open_settings_file` |
 | About Theke |  |  | `about` |
 | Quit | `cmd+q` |  | `quit` |

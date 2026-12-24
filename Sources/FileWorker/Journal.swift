@@ -187,7 +187,7 @@ final class Journal {
         let number = (numbers.last ?? 0) + 1
         file = open(path(number), O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw Trouble(errno) }
-        try add(.change(note))
+        do { try add(.change(note)) } catch { end(); unlink(path(number)); throw error }
         self.number = number
         load()
         return number

@@ -90,3 +90,27 @@ import Testing
         for map in [KeyMap(), KeyMap(vim: true)] { for (k, c) in all { #expect(map.command(for: seq(k)) == c, "\(k)") } }
     }
 }
+
+/// Keys that are chosen by pressing them.
+@Suite struct ChosenKeyTests {
+    @Test func everyKeyIsWrittenAsItIsRead() {
+        for command in Command.allCases { for text in command.info.keys + command.info.vim { #expect(KeySequence(keys: text)!.written == text.replacingOccurrences(of: "ctrl+cmd", with: "cmd+ctrl")) } }
+        for text in ["cmd++", "+", "\"", "\\", "cmd+shift+forwarddelete"] { #expect(KeySequence(keys: KeySequence(keys: text)!.written) == KeySequence(keys: text)) }
+    }
+    @Test func noUsualKeyBelongsToSomebodyElse() {
+        for command in Command.allCases { for text in command.info.keys + command.info.vim { for chord in KeySequence(keys: text)! { #expect(chord.takenBy == nil, "\(text)") } } }
+        for text in ["alt+j", "alt+shift+j", "cmd+tab", "cmd+space", "cmd+h", "cmd+shift+4", "ctrl+left"] { #expect(KeyChord(text)!.takenBy != nil, "\(text)") }
+        #expect(KeyChord("cmd+alt+j")!.takenBy == nil)
+    }
+    @Test func aPressIsCalledByItsKeyOrByWhatItWrites() {
+        #expect(KeyChord.chosen(KeyChord.possible(named: nil, typed: "!", plain: "1", modifiers: [.command, .shift]))?.written == "cmd+shift+1")
+        #expect(KeyChord.chosen(KeyChord.possible(named: nil, typed: "?", plain: "/", modifiers: .shift))?.written == "?")
+        #expect(KeyChord.chosen(KeyChord.possible(named: nil, typed: "T", plain: "t", modifiers: [.command, .shift]))?.written == "cmd+shift+t")
+        #expect(KeyChord.chosen(KeyChord.possible(named: "return", typed: "", plain: "", modifiers: []))?.written == "return")
+    }
+    @Test func whoLosesAKey() {
+        let map = KeyMap(vim: true)
+        #expect(map.commands(collidingWith: KeySequence(keys: "cmd+t")!) == [.new_tab])
+        #expect(map.commands(collidingWith: KeySequence(keys: "g")!).contains(.first) && map.commands(collidingWith: KeySequence(keys: "cmd+j")!).isEmpty)
+    }
+}

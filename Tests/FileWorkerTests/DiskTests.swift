@@ -4,44 +4,6 @@ import TestFolders
 import Testing
 @testable import FileWorker
 
-/// A small made-up disk in the test's folder. It is not shown anywhere and is taken away at the end.
-final class SmallDisk: @unchecked Sendable {
-    let path: String
-    private var device = ""
-    static let areWanted = ProcessInfo.processInfo.environment["BROWSER_TEST_DISKS"] != nil
-
-    convenience init(_ b: Bench, _ system: String, megabytes: Int = 40) {
-        let image = b.p("disk.dmg")
-        _ = SmallDisk.hdiutil(["create", "-size", "\(megabytes)m", "-fs", system, "-volname", "test", "-quiet", image])
-        self.init(image: image, at: b.folder.folder("disk"))
-        mkdir(path + "/trash", 0o755)
-    }
-    init(image: String, at path: String) {
-        self.path = path
-        let said = SmallDisk.hdiutil(["attach", "-nobrowse", "-noverify", "-noautoopen", "-noautofsck", "-mountpoint", path, image])
-        device = said.split(separator: "\n").first?.split(separator: " ").first.map(String.init) ?? ""
-        precondition(device.hasPrefix("/dev/disk"), "no disk: \(said)")
-    }
-    func takeAway(force: Bool = false) {
-        guard !device.isEmpty else { return }
-        for _ in 0..<5 { if SmallDisk.hdiutil(["detach", device] + (force ? ["-force"] : [])).contains("ejected") { break }; usleep(200_000) }
-        device = ""
-    }
-    deinit { takeAway(force: true) }
-
-    @discardableResult private static func hdiutil(_ arguments: [String]) -> String {
-        let p = Process(), pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        p.arguments = arguments
-        p.standardOutput = pipe
-        p.standardError = pipe
-        try! p.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
-    }
-}
-
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct DiskTests {
     static let systems = ["APFS", "Case-sensitive APFS", "ExFAT", "HFS+", "MS-DOS FAT32"]
 
