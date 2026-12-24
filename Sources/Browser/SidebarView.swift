@@ -1,0 +1,99 @@
+import AppKit
+import BrowserCore
+
+/// Places, pinned folders and disks.
+@MainActor final class SidebarView: ZonedView {
+    enum Section: String { case places = "Places", pins = "Pinned", disks = "Disks" }
+    struct Row: Equatable {
+        let section: Section
+        let place: Place
+        var disk: Disk?
+    }
+    var rows: [Row] = [] { didSet { if rows != oldValue { relayout() } } }
+    /// The folder of the tab in front.
+    var folder = "" { didSet { if folder != oldValue { rebuild() } } }
+    /// The row under the cursor while the keys go to the sidebar.
+    var cursor: Int? { didSet { if cursor != oldValue { rebuild(); cursor.map(reveal) } } }
+    var onOpen: (Place) -> Void = { _ in }
+    var onOpenTab: (Place) -> Void = { _ in }
+    var onEject: (Place) -> Void = { _ in }
+    var onMenu: (Row) -> NSMenu? = { _ in nil }
+    let scroll = NSScrollView()
+    private static let rowHeight: CGFloat = 32, diskHeight: CGFloat = 40, headHeight: CGFloat = 32
+
+    override init(_ look: Look) {
+        super.init(look)
+        scroll.documentView = self
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
+        scroll.automaticallyAdjustsContentInsets = false
+    }
+    required init?(coder: NSCoder) { nil }
+
+    private var frames: (rows: [CGRect], heads: [(Section, CGFloat)], height: CGFloat) {
+        var y: CGFloat = 4, all: [CGRect] = [], heads: [(Section, CGFloat)] = []
+        for (i, row) in rows.enumerated() {
+            if i == 0 || rows[i - 1].section != row.section {
+                if i > 0 { y += 10 }
+                heads.append((row.section, y + SidebarView.headHeight / 2))
+                y += SidebarView.headHeight
+            }
+            let h = row.disk == nil || row.disk?.total == 0 ? SidebarView.rowHeight : SidebarView.diskHeight
+            all.append(CGRect(x: 10, y: y, width: bounds.width - 20, height: h))
+            y += h
+        }
+        return (all, heads, y + 8)
+    }
+
+    func relayout() {
+        let clip = scroll.contentSize
+        setFrameSize(NSSize(width: clip.width, height: max(clip.height, frames.height)))
+        rebuild()
+    }
+    private func reveal(_ row: Int) { if rows.indices.contains(row) { scrollToVisible(frames.rows[row].insetBy(dx: 0, dy: -20)) } }
+
+    /// The place one is in: the one with the longest path that holds the folder, but only itself or a pin, so that Home isn't lit everywhere.
+    private var here: Int? { rows.firstIndex { $0.place.path == folder && $0.disk == nil } ?? rows.firstIndex { $0.place.path == folder } }
+
+    override func makeZones() -> [Zone] {
+        let here = here
+        let frames = frames.rows
+        let all = zip(rows, frames).enumerated().map { i, pair in
+            let (row, rect) = pair
+            let tip = row.disk.flatMap { $0.total == 0 ? nil : $0 }.map { "\(look.settings.wording.size($0.free)) free of \(look.settings.wording.size($0.total))" } ?? row.place.path
+            return Zone(rect: rect, name: row.place.title, isOn: i == here, tip: tip, action: { [weak self] in self?.onOpen(row.place) },
+                        other: { [weak self] in self?.onOpenTab(row.place) }, menu: { [weak self] in self?.onMenu(row) })
+        }
+        return all + zip(rows, frames).filter { $0.0.disk?.canEject == true }.map { row, rect in
+            Zone(rect: eject(rect), name: "Eject \(row.place.title)", action: { [weak self] in self?.onEject(row.place) })
+        }
+    }
+    private func eject(_ row: CGRect) -> CGRect { CGRect(x: row.maxX - 30, y: row.minY + 3, width: 26, height: 24) }
+
+    override func paint(_ p: Painter) {
+        let frames = frames, here = here
+        for (section, y) in frames.heads { p.text(section.rawValue, .small, .muted, x: 20, middle: y) }
+        for (i, row) in rows.enumerated() {
+            let rect = frames.rows[i], isHere = i == here
+            let canEject = row.disk?.canEject == true && hovered.map { zones[$0].rect.intersects(rect) } == true
+            let hasBar = rect.height > SidebarView.rowHeight
+            let box = !hasBar ? rect : CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - 4)
+            if isHere { p.fill(box, .accent, radius: look.radius * 0.7) } else if hovered == i || canEject { p.fill(box, .field, radius: look.radius * 0.7) }
+            if cursor == i { p.frame(box.insetBy(dx: isHere ? 2 : 0, dy: isHere ? 2 : 0), isHere ? .on_accent : .accent, radius: look.radius * 0.6, width: 1.5) }
+            let role: Palette.Role = isHere ? .on_accent : .text
+            let middle = !hasBar ? rect.midY : rect.minY + 15
+            p.symbol(row.place.symbol, role, at: CGPoint(x: rect.minX + 20, y: middle), size: 13)
+            p.text(row.place.title, .normal, role, x: rect.minX + 38, middle: middle, width: rect.width - (canEject ? 72 : 48), cutMiddle: true)
+            if canEject { p.symbol("eject.fill", isHere ? .on_accent : .muted, at: CGPoint(x: eject(rect).midX, y: middle), size: 10) }
+            if let disk = row.disk, disk.total > 0 {
+                let bar = CGRect(x: rect.minX + 38, y: rect.minY + 27, width: rect.width - 50, height: 3)
+                p.fill(bar, isHere ? .on_accent : .line, radius: 1.5, opacity: isHere ? 0.35 : 1)
+                p.fill(CGRect(x: bar.minX, y: bar.minY, width: max(3, bar.width * disk.used), height: 3), isHere ? .on_accent : disk.used >= 0.9 ? .warning : .accent, radius: 1.5)
+            }
+        }
+    }
+    override func pressedNothing(_ event: NSEvent) { TopBar.moveWindow(window, event) }
+}

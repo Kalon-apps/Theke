@@ -1,0 +1,275 @@
+import BrowserCore
+import Foundation
+
+@MainActor protocol PaneOwner: AnyObject {
+    func pane(_ pane: Pane, changed what: Pane.Change)
+    /// One sentence for the line at the bottom.
+    func pane(_ pane: Pane, says message: String)
+}
+
+/// One tab: a folder, its history, and the filter or search in it. It has no views of its own.
+@MainActor final class Pane {
+    enum State: Equatable { case reading, ready, failed(ReadError) }
+    enum Change { case folder, rows, selection }
+    enum Finding { case filter, search }
+
+    weak var owner: PaneOwner?
+    /// A tab from the last time is read when it first comes to the front.
+    var isUnread: Bool { state == .reading && reading == nil }
+    private(set) var history: History
+    private(set) var state = State.reading
+    /// The items of the folder.
+    private(set) var model: FolderModel
+    /// The finds of a search, if there is one.
+    private(set) var found: FolderModel?
+    private(set) var finding: (kind: Finding, text: String)?
+    private(set) var isSearching = false
+    private(set) var searchReachedLimit = false
+    /// What moving does to the selection: takes it along, makes it longer, or leaves it alone.
+    enum Moving { case plain, range, marks }
+    var moving = Moving.plain
+    var view: Settings.View
+    /// The view puts its scroll position here before the tab leaves the screen, and takes it from here.
+    var scroll = 0.0
+
+    private var reading: StopSign?
+    private var searchStop: StopSign?
+    private var watcher: FolderWatcher?
+    private var lastReadTook = 0.0
+    private var refreshIsPlanned = false
+    private let home: String
+    private let searchLimit: Int
+
+    init(_ folder: String, _ settings: Settings, home: String) {
+        history = History(folder)
+        model = FolderModel(sort: settings.sort, showHidden: settings.showHidden)
+        view = settings.view
+        self.home = home
+        searchLimit = Int(settings.searchLimit)
+    }
+
+    var folder: String { history.current.folder }
+    var title: String { folder == home ? "Home" : Paths.name(folder) }
+    /// What the views show: the folder, or the finds.
+    var shown: FolderModel { found ?? model }
+
+    func path(_ row: Int) -> String { Paths.join(folder, shown.relativePath(row)) }
+    var cursorPath: String? { shown.cursor.map(path) }
+    var selectedPaths: [String] { shown.selectedRows.map(path) }
+    /// The selected items, or else the one under the cursor.
+    var chosenPaths: [String] { shown.selectedCount > 0 ? selectedPaths : cursorPath.map { [$0] } ?? [] }
+
+    // MARK: Going somewhere
+
+    /// Opens a folder. `item` gets the cursor, or else the first one. `ready` is a reading that is already there.
+    func go(_ folder: String, item: String? = nil, ready: FolderModel? = nil) {
+        var next = left()
+        next.go(to: .init(folder, item: item))
+        travel(next, ready: ready)
+    }
+
+    func back() { step(-1) }
+    func forward() { step(1) }
+    private func step(_ step: Int) {
+        var next = left()
+        if (step < 0 ? next.back() : next.forward()) != nil { travel(next, step: step) }
+    }
+
+    /// One folder up, with the cursor on the folder one came from.
+    func goUp(ready: FolderModel? = nil) {
+        guard let parent = Paths.parent(folder) else { return }
+        go(parent, item: Paths.name(folder), ready: ready)
+    }
+
+    private func left() -> History {
+        var h = history
+        h.leave(item: model.cursor.map(model.name), scroll: scroll)
+        return h
+    }
+
+    /// The old folder stays on the screen until the new one is read, but not longer than a moment.
+    private func travel(_ next: History, ready: FolderModel? = nil, step: Int = 0) {
+        reading?.raise()
+        let visit = next.current
+        if let ready {
+            arrive(next, ready, .ready)
+            refresh()
+            return
+        }
+        var hasArrived = false
+        let fresh = FolderModel(sort: model.sort, showHidden: model.showHidden)
+        let began = DispatchTime.now()
+        let stop = Reading.start(visit.folder, model.sort) { [weak self] result in
+            guard let self else { return }
+            self.lastReadTook = seconds(since: began)
+            switch result {
+            case .success(let new):
+                fresh.replace(new.listing, order: new.order)
+                self.arrive(hasArrived ? self.history : next, fresh, .ready)
+            case .failure(.missing), .failure(.notAFolder):
+                if hasArrived { self.arrive(self.history, fresh, .failed(.missing)); return }
+                self.reading = nil
+                self.owner?.pane(self, says: "There is no folder \(Paths.short(visit.folder, home: self.home))")
+                // On the way back a folder that is gone is passed over.
+                if step != 0 { self.history.forget(visit.folder); self.step(step) }
+            case .failure(let error):
+                self.arrive(hasArrived ? self.history : next, fresh, .failed(error))
+            }
+        }
+        reading = stop
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self, self.reading === stop else { return }
+            hasArrived = true
+            self.arrive(next, fresh, .reading)
+        }
+    }
+
+    private func arrive(_ next: History, _ new: FolderModel, _ state: State) {
+        if state != .reading { reading?.raise(); reading = nil }
+        dropFinding()
+        history = next
+        model = new
+        self.state = state
+        moving = .plain
+        scroll = next.current.scroll
+        if state == .ready {
+            model.setCursor(next.current.item.flatMap(model.row(named:)) ?? 0)
+            watch()
+        } else { watcher = nil }
+        owner?.pane(self, changed: .folder)
+    }
+
+    // MARK: Staying up to date
+
+    private func watch() {
+        watcher = FolderWatcher([folder]) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
+    }
+
+    /// A folder that changes all the time, or is slow to read, is not read all the time.
+    private func planRefresh() {
+        guard !refreshIsPlanned else { return }
+        refreshIsPlanned = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(5, max(0.05, lastReadTook * 5))) { [weak self] in
+            self?.refreshIsPlanned = false
+            self?.refresh()
+        }
+    }
+
+    /// Reads the folder again; cursor, selection and scroll position stay.
+    func refresh() {
+        guard reading == nil else { return }
+        let folder = folder, began = DispatchTime.now()
+        if state != .ready { travel(history); return }
+        reading = Reading.start(folder, model.sort) { [weak self] result in
+            guard let self else { return }
+            self.reading = nil
+            self.lastReadTook = seconds(since: began)
+            switch result {
+            case .success(let new):
+                guard new.listing != self.model.listing else { return }
+                self.model.replace(new.listing, order: new.order)
+                self.owner?.pane(self, changed: .rows)
+            case .failure(.missing), .failure(.notAFolder): self.leaveMissingFolder()
+            case .failure(let error): self.arrive(self.history, FolderModel(sort: self.model.sort, showHidden: self.model.showHidden), .failed(error))
+            }
+        }
+    }
+
+    private func leaveMissingFolder() {
+        var parent = folder
+        var s = stat()
+        while let up = Paths.parent(parent) {
+            parent = up
+            if stat(parent, &s) == 0 { break }
+        }
+        owner?.pane(self, says: "“\(title)” is no longer there")
+        go(parent)
+    }
+
+    // MARK: Order, hidden files
+
+    func setSort(_ sort: Sort) {
+        model.setSort(sort)
+        found?.setSort(sort)
+        owner?.pane(self, changed: .rows)
+    }
+
+    func setShowHidden(_ show: Bool) {
+        model.setShowHidden(show)
+        if model.cursor == nil { model.setCursor(0) }
+        if let finding, finding.kind == .search { find(.search, finding.text) } else { owner?.pane(self, changed: .rows) }
+    }
+
+    // MARK: Filter and search
+
+    func find(_ kind: Finding, _ text: String) {
+        searchStop?.raise()
+        searchStop = nil
+        isSearching = false
+        searchReachedLimit = false
+        finding = (kind, text)
+        switch kind {
+        case .filter:
+            found = nil
+            model.setFilter(text)
+        case .search:
+            model.setFilter("")
+            if NameTest(words: text).acceptsAll { found = nil } else { search(text) }
+        }
+        owner?.pane(self, changed: .rows)
+    }
+
+    func stopFinding() {
+        guard finding != nil else { return }
+        dropFinding()
+        owner?.pane(self, changed: .rows)
+    }
+
+    private func dropFinding() {
+        searchStop?.raise()
+        searchStop = nil
+        isSearching = false
+        searchReachedLimit = false
+        finding = nil
+        found = nil
+        model.setFilter("")
+    }
+
+    private func search(_ text: String) {
+        let stop = StopSign(), folder = folder
+        searchStop = stop
+        isSearching = true
+        let results = FolderModel(sort: model.sort, showHidden: true)
+        // The finds before stay on the screen until there are new ones.
+        if found == nil { found = results }
+        let options = TreeSearch.Options(showHidden: model.showHidden, limit: searchLimit)
+        @Sendable func show(_ result: TreeSearch.Result, isLast: Bool) {
+            let listing = result.found, limited = result.reachedLimit
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { [weak self] in
+                    if isLast { Work.end() }
+                    guard let self, !stop.isUp else { return }
+                    // In the order of the finding, so that nothing jumps while more come in.
+                    results.replace(listing, order: results.sort == self.model.sort ? Array(0..<Int32(listing.count)) : nil)
+                    if results.cursor == nil { results.setCursor(0) }
+                    self.found = results
+                    self.isSearching = !isLast
+                    self.searchReachedLimit = limited
+                    self.owner?.pane(self, changed: .rows)
+                }
+            }
+        }
+        Work.begin()
+        DispatchQueue.global(qos: .userInitiated).async {
+            var shown = DispatchTime.now()
+            let result = TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
+                guard seconds(since: shown) > 0.12, result.found.count > 0 else { return }
+                shown = .now()
+                show(result, isLast: false)
+            }
+            show(result, isLast: true)
+        }
+    }
+}
+
+func seconds(since start: DispatchTime) -> Double { Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9 }

@@ -1,0 +1,90 @@
+import AppKit
+import BrowserCore
+
+/// The row of tabs above the files.
+@MainActor final class TabsView: ZonedView {
+    static let height: CGFloat = 44
+    struct Item: Equatable { let title: String, path: String }
+    var items: [Item] = [] { didSet { if items != oldValue { rebuild() } } }
+    var front = 0 { didSet { if front != oldValue { rebuild() } } }
+    var onSelect: (Int) -> Void = { _ in }
+    var onClose: (Int) -> Void = { _ in }
+    var onNew: () -> Void = {}
+    var onMove: (Int, Int) -> Void = { _, _ in }
+    private var dragged: (index: Int, start: CGFloat, moved: Bool)?
+    private static let high: CGFloat = 28
+
+    /// Each tab as wide as its name, all narrower alike when there are many.
+    private var tabs: [CGRect] {
+        let room = bounds.width - 14 - 40
+        let wanted = items.map { min(220, look.lines.line($0.title, .init(font: .strong, role: .text)).width + 44) }
+        let total = wanted.reduce(0) { $0 + $1 + 4 }
+        let most = total <= room ? 220 : max(44, room / CGFloat(max(1, items.count)) - 4)
+        var x: CGFloat = 14
+        return wanted.map { w in
+            defer { x += min(w, most) + 4 }
+            return CGRect(x: x, y: 10, width: min(w, most), height: TabsView.high)
+        }
+    }
+
+    override func makeZones() -> [Zone] {
+        var all: [Zone] = []
+        let tabs = tabs
+        for (i, rect) in tabs.enumerated() {
+            all.append(Zone(rect: rect, name: items[i].title, isOn: i == front, tip: items[i].path, action: { [weak self] in self?.onSelect(i) }, other: { [weak self] in self?.onClose(i) }))
+        }
+        for (i, rect) in tabs.enumerated() where items.count > 1 && rect.width >= 60 {
+            all.append(Zone(rect: cross(rect), name: "Close \(items[i].title)", action: { [weak self] in self?.onClose(i) }))
+        }
+        all.append(Zone(rect: CGRect(x: (tabs.last?.maxX ?? 10) + 6, y: 10, width: 28, height: TabsView.high), name: "New tab", action: { [weak self] in self?.onNew() }))
+        return all
+    }
+    private func cross(_ tab: CGRect) -> CGRect { CGRect(x: tab.maxX - 24, y: tab.midY - 9, width: 18, height: 18) }
+
+    override func paint(_ p: Painter) {
+        for (i, rect) in tabs.enumerated() {
+            let isFront = i == front, isLit = hovered.map { zones[$0].rect.intersects(rect) } ?? false
+            if isFront { p.fill(rect, .field, radius: look.radius * 0.7) } else if isLit { p.fill(rect, .field, radius: look.radius * 0.7, opacity: 0.5) }
+            let hasCross = items.count > 1 && isLit && rect.width >= 60
+            let room = rect.width - 24
+            let width = min(look.lines.line(items[i].title, .init(font: isFront ? .strong : .normal, role: .text)).width, room)
+            let x = hasCross && width > rect.width - 44 ? rect.minX + 12 : rect.midX - width / 2
+            p.text(items[i].title, isFront ? .strong : .normal, isFront ? .text : .muted, x: max(rect.minX + 12, x), middle: rect.midY, width: hasCross ? rect.width - 38 : room, cutMiddle: true)
+            if hasCross {
+                let c = cross(rect)
+                if hovered.map({ zones[$0].rect == c }) == true { p.fill(c, .line, radius: 5) }
+                p.symbol("xmark", .muted, at: CGPoint(x: c.midX, y: c.midY), size: 8, bold: true)
+            }
+        }
+        if let plus = zones.last?.rect {
+            if hovered == zones.count - 1 { p.fill(plus, .field, radius: look.radius * 0.7, opacity: 0.5) }
+            p.symbol("plus", .muted, at: CGPoint(x: plus.midX, y: plus.midY), size: 12)
+        }
+    }
+
+    // MARK: Dragging a tab to another place
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        let at = convert(event.locationInWindow, from: nil)
+        if let z = zone(at: at), z < items.count { dragged = (z, at.x, false) }
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let d = dragged else { return }
+        let x = convert(event.locationInWindow, from: nil).x
+        guard d.moved || abs(x - d.start) > 6 else { return }
+        dragged!.moved = true
+        guard let to = tabs.firstIndex(where: { x >= $0.minX && x <= $0.maxX }), to != d.index else { return }
+        // Only when the pointer would also be on the tab after the change; otherwise two tabs of different width would swap back and forth.
+        let target = tabs[to], own = tabs[d.index].width
+        guard to > d.index ? x > target.maxX - own : x < target.minX + own else { return }
+        onMove(d.index, to)
+        dragged!.index = to
+    }
+    override func mouseUp(with event: NSEvent) {
+        let moved = dragged?.moved == true
+        dragged = nil
+        if !moved { super.mouseUp(with: event) }
+    }
+    override func pressedNothing(_ event: NSEvent) { TopBar.moveWindow(window, event) }
+}

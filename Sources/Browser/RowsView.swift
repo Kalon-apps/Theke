@@ -1,0 +1,306 @@
+import AppKit
+import BrowserCore
+
+@MainActor protocol RowsOwner: AnyObject {
+    func rows(_ view: RowsView, pressed row: Int, _ modifiers: NSEvent.ModifierFlags)
+    /// The press ended on the same row without a drag.
+    func rows(_ view: RowsView, released row: Int, _ modifiers: NSEvent.ModifierFlags)
+    func rows(_ view: RowsView, opened row: Int)
+    func rows(_ view: RowsView, middleClicked row: Int)
+    /// A drag over free space; nil when nothing is under it.
+    func rows(_ view: RowsView, dragged over: ClosedRange<Int>?)
+    func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu?
+}
+
+/// Where the parts of a row stand, for the list and for its headings.
+@MainActor struct RowLayout {
+    enum Content: Equatable { case place, column(Settings.Column) }
+    static let inset: CGFloat = 8
+    static let gap: CGFloat = 14
+    var icon: CGRect = .zero
+    var name: ClosedRange<CGFloat> = 0...0
+    var others: [(content: Content, x: CGFloat, width: CGFloat)] = []
+
+    /// The name gets what is left. If that is too little, columns are left out: first the kind, which the icon tells as well, then from the right.
+    init(width: CGFloat, height: CGFloat, iconSize: CGFloat, _ settings: Settings, columns: Bool, places: Bool) {
+        let left = RowLayout.inset + 10, right = width - RowLayout.inset - 10
+        icon = CGRect(x: left, y: (height - iconSize) / 2, width: iconSize, height: iconSize)
+        let start = icon.maxX + 10
+        var wanted: [(Content, CGFloat)] = columns ? settings.columns.map { (.column($0), CGFloat(settings.widths[$0] ?? 100)) } : []
+        if places {
+            wanted.removeAll { $0.0 == .column(.kind) }
+            wanted.insert((.place, max(120, (right - start) * 0.32)), at: 0)
+        }
+        func room() -> CGFloat { right - start - wanted.reduce(0) { $0 + $1.1 + RowLayout.gap } }
+        while room() < 170, wanted.count > (places ? 1 : 0) { wanted.remove(at: wanted.firstIndex { $0.0 == .column(.kind) } ?? wanted.count - 1) }
+        name = start...(start + max(20, room()))
+        var x = name.upperBound + RowLayout.gap
+        for (content, width) in wanted {
+            others.append((content, x, width))
+            x += width + RowLayout.gap
+        }
+    }
+}
+
+/// The rows of one folder, drawn by ourselves: only what is on the screen costs anything.
+@MainActor final class RowsView: NSView {
+    /// The list, the column one is in, a column further left, or the one that only shows what is inside.
+    enum Part { case list, column, trail, peek }
+
+    weak var owner: RowsOwner?
+    var look: Look { didSet { relayout() } }
+    var part: Part { didSet { if part != oldValue { needsDisplay = true } } }
+    var model: FolderModel { didSet { relayout() } }
+    var showsPlaces = false { didSet { if showsPlaces != oldValue { relayout() } } }
+    /// The keys go to this view.
+    var isActive = true { didSet { if isActive != oldValue { needsDisplay = true } } }
+    let scroll = NSScrollView()
+    private(set) var layout: RowLayout
+    private var area: CGRect?
+    private var areaStart: CGPoint?
+    private var pressedRow: Int?
+    private var now = 0
+    private static let top: CGFloat = 6
+
+    init(_ look: Look, _ part: Part, _ model: FolderModel) {
+        self.look = look
+        self.part = part
+        self.model = model
+        layout = RowLayout(width: 100, height: 20, iconSize: 10, look.settings, columns: false, places: false)
+        super.init(frame: .zero)
+        scroll.documentView = self
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.verticalScrollElasticity = .allowed
+        scroll.horizontalScrollElasticity = .none
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollerChanged), name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+    /// macOS goes back to wide scroll bars when a mouse is connected; they would cover the last column.
+    @objc private func scrollerChanged() { scroll.scrollerStyle = .overlay }
+
+    // MARK: Measures
+
+    var rowHeight: CGFloat { part == .list ? look.settings.rowHeight : look.settings.millerRowHeight }
+    private var iconSize: CGFloat { min(look.settings.iconSize, rowHeight - 4) }
+
+    func rect(_ row: Int) -> CGRect { CGRect(x: 0, y: RowsView.top + CGFloat(row) * rowHeight, width: bounds.width, height: rowHeight) }
+    /// A row under the point, but not in the narrow strips at the sides, where an area can be drawn.
+    func row(at point: CGPoint, strips: Bool = false) -> Int? {
+        let row = Int(((point.y - RowsView.top) / rowHeight).rounded(.down))
+        guard point.y >= RowsView.top, row < model.count, strips || (point.x >= RowLayout.inset && point.x <= bounds.width - RowLayout.inset) else { return nil }
+        return row
+    }
+
+    /// To be called when rows, size or settings changed.
+    func relayout() {
+        let clip = scroll.contentSize
+        let height = max(clip.height, CGFloat(model.count) * rowHeight + 2 * RowsView.top)
+        layout = RowLayout(width: clip.width, height: rowHeight, iconSize: iconSize, look.settings, columns: part == .list, places: showsPlaces)
+        if frame.size != CGSize(width: clip.width, height: height) { setFrameSize(NSSize(width: clip.width, height: height)) }
+        needsDisplay = true
+    }
+
+    /// Scrolls just as far as needed, with one more row in view so that one sees what comes next.
+    func reveal(_ row: Int) {
+        let visible = scroll.contentView.bounds, r = rect(row)
+        let margin = min(rowHeight, max(0, (visible.height - rowHeight) / 2))
+        var y = visible.minY
+        if r.minY - margin < y { y = r.minY - margin } else if r.maxY + margin > visible.maxY { y = r.maxY + margin - visible.height }
+        scrollTo(y)
+    }
+
+    func scrollTo(_ y: CGFloat) {
+        let to = max(0, min(y, frame.height - scroll.contentView.bounds.height))
+        guard to != scroll.contentView.bounds.minY else { return }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: to))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    var rowsOnScreen: Int { max(1, Int(scroll.contentView.bounds.height / rowHeight)) }
+
+    /// macOS prepares several screens above and below while idle. One half is enough for smooth scrolling and saves memory.
+    override func prepareContent(in rect: NSRect) {
+        let v = visibleRect
+        super.prepareContent(in: rect.intersection(v.insetBy(dx: 0, dy: -v.height / 2)))
+    }
+
+    // MARK: Drawing
+
+    override func draw(_ dirty: NSRect) {
+        guard let p = Painter(look) else { return }
+        p.fill(dirty, .panel)
+        let first = max(0, Int((dirty.minY - RowsView.top) / rowHeight)), last = min(model.count - 1, Int((dirty.maxY - RowsView.top) / rowHeight))
+        if first <= last {
+            now = Int(Date().timeIntervalSince1970)
+            for row in first...last { draw(row, p) }
+        }
+        if let area {
+            p.fill(area, .accent, radius: 3, opacity: 0.15)
+            p.frame(area, .accent, radius: 3)
+        }
+    }
+
+    private func draw(_ row: Int, _ p: Painter) {
+        let r = rect(row).insetBy(dx: RowLayout.inset, dy: 0), entry = model.entry(row), middle = r.midY
+        let isSelected = model.isSelected(row), isCursor = model.cursor == row
+        // In columns the way one came is marked softly, and the item one is on strongly.
+        let strong = part == .column && isCursor && isSelected && isActive
+        var textRole = Palette.Role.text
+        if isSelected {
+            let above = row > 0 && model.isSelected(row - 1), below = row + 1 < model.count && model.isSelected(row + 1)
+            if strong { p.fill(r.insetBy(dx: 0, dy: 1), .accent, radius: look.radius * 0.7) } else { block(r, joinsAbove: above, joinsBelow: below, p) }
+            textRole = strong ? .on_accent : .on_selection
+        }
+        if isCursor, !strong, isActive, part != .trail, part != .peek { p.frame(r.insetBy(dx: 0, dy: 1), .accent, radius: look.radius * 0.7, width: 1.5) }
+
+        let faded = entry.flags.contains(.hidden) || entry.flags.contains(.onlyInCloud)
+        if faded { p.context.saveGState(); p.context.setAlpha(0.6) }
+        drawIcon(row, entry, CGRect(x: layout.icon.minX, y: r.minY + layout.icon.minY, width: layout.icon.width, height: layout.icon.height), strong ? .on_accent : nil, p)
+        var width = layout.name.upperBound - layout.name.lowerBound
+        if part != .list, entry.opensAsFolder {
+            width -= 16
+            p.symbol("chevron.right", strong ? .on_accent : isSelected ? .on_selection : .muted, at: CGPoint(x: r.maxX - 14, y: middle), size: 9, bold: true)
+        }
+        p.text(model.name(row), .normal, textRole, x: layout.name.lowerBound, middle: middle, width: width, cutMiddle: look.settings.longNames == .middle)
+        for other in layout.others {
+            let text: String
+            switch other.content {
+            case .place: text = Paths.parent("/" + model.relativePath(row)).map { $0 == "/" ? "here" : String($0.dropFirst()) } ?? ""
+            case .column(let column): text = value(column, row, entry)
+            }
+            p.text(text, .normal, isSelected ? .on_selection : .muted, x: other.x, middle: middle, width: other.width, cutMiddle: other.content == .place)
+        }
+        if faded { p.context.restoreGState() }
+    }
+
+    /// Selected rows that touch become one block.
+    private func block(_ r: CGRect, joinsAbove: Bool, joinsBelow: Bool, _ p: Painter) {
+        var r = r
+        if !joinsAbove { r.origin.y += 1; r.size.height -= 1 }
+        if !joinsBelow { r.size.height -= 1 }
+        let radius = look.radius * 0.7
+        p.fill(r, .selection, radius: radius)
+        if joinsAbove { p.fill(CGRect(x: r.minX, y: r.minY, width: r.width, height: min(radius, r.height / 2)), .selection) }
+        if joinsBelow { p.fill(CGRect(x: r.minX, y: r.maxY - min(radius, r.height / 2), width: r.width, height: min(radius, r.height / 2)), .selection) }
+    }
+
+    private func drawIcon(_ row: Int, _ entry: Entry, _ rect: CGRect, _ role: Palette.Role?, _ p: Painter) {
+        let index = Int(model.rows[row])
+        if look.settings.icons == .system || entry.flags.contains(.package) {
+            let own = entry.flags.contains(.package) ? iconFromMac?(row) : nil
+            if let image = own ?? look.symbols.icon(ending: model.listing.fileExtension(index), isFolder: entry.opensAsFolder, size: rect.width) { return p.image(image, rect) }
+        }
+        let kind = model.kind(row)
+        p.symbol(kind.symbol, role ?? kind.role, at: CGPoint(x: rect.midX, y: rect.midY), size: rect.width * 0.78)
+        if entry.flags.contains(.link), kind.family != .link {
+            p.symbol("arrow.up.right", role ?? .muted, at: CGPoint(x: rect.maxX + 3, y: rect.minY + 3), size: 6.5, bold: true)
+        }
+    }
+    /// The own icon of a program; the owner knows the path.
+    var iconFromMac: ((Int) -> CGImage?)?
+
+    func value(_ column: Settings.Column, _ row: Int, _ entry: Entry) -> String {
+        let w = look.settings.wording
+        switch column {
+        case .kind: return model.kind(row).name
+        case .size: return entry.flags.contains(.folder) || entry.flags.contains(.linkToFolder) ? "–" : w.size(entry.size)
+        case .changed: return w.date(entry.modified, now: now)
+        case .created: return w.date(entry.created, now: now)
+        case .added: return w.date(entry.added, now: now)
+        }
+    }
+
+    // MARK: Mouse
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let row = row(at: point) else {
+            areaStart = point
+            pressedRow = nil
+            owner?.rows(self, dragged: nil)
+            return
+        }
+        pressedRow = row
+        if event.clickCount == 2, event.modifierFlags.isDisjoint(with: [.command, .shift]) { owner?.rows(self, opened: row) } else { owner?.rows(self, pressed: row, event.modifierFlags) }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = areaStart else { return }
+        autoscroll(with: event)
+        let to = convert(event.locationInWindow, from: nil)
+        area = CGRect(x: min(start.x, to.x), y: min(start.y, to.y), width: abs(to.x - start.x), height: abs(to.y - start.y))
+        let first = Int(((area!.minY - RowsView.top) / rowHeight).rounded(.down)), last = Int(((area!.maxY - RowsView.top) / rowHeight).rounded(.down))
+        let touches = area!.maxX >= RowLayout.inset && area!.minX <= bounds.width - RowLayout.inset && last >= 0 && first < model.count
+        owner?.rows(self, dragged: touches ? max(0, first)...min(model.count - 1, max(0, last)) : nil)
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        areaStart = nil
+        if area != nil { area = nil; needsDisplay = true }
+        let point = convert(event.locationInWindow, from: nil)
+        if let row = pressedRow, row == self.row(at: point), event.clickCount == 1 { owner?.rows(self, released: row, event.modifierFlags) }
+        pressedRow = nil
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard event.buttonNumber == 2, let row = row(at: convert(event.locationInWindow, from: nil)) else { return super.otherMouseUp(with: event) }
+        owner?.rows(self, middleClicked: row)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? { owner?.rows(self, menuFor: row(at: convert(event.locationInWindow, from: nil))) }
+
+    // MARK: Screen readers
+
+    private var elements: [Int: RowElement] = [:]
+    var spokenName = "Files"
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .list }
+    override func accessibilityLabel() -> String? { spokenName }
+    /// Only the rows on the screen and the one under the cursor; a folder may have 100,000.
+    override func accessibilityChildren() -> [Any]? {
+        let v = visibleRect
+        let first = max(0, Int((v.minY - RowsView.top) / rowHeight)), last = min(model.count - 1, Int((v.maxY - RowsView.top) / rowHeight))
+        var rows = first <= last ? Array(first...last) : []
+        if let c = model.cursor, !rows.contains(c) { rows.append(c); rows.sort() }
+        elements = elements.filter { rows.contains($0.key) }
+        return rows.map(element)
+    }
+    override func accessibilitySelectedChildren() -> [Any]? { (accessibilityChildren() as? [RowElement])?.filter { model.isSelected($0.row) } }
+    private func element(_ row: Int) -> RowElement {
+        let e = elements[row] ?? RowElement(row)
+        elements[row] = e
+        now = Int(Date().timeIntervalSince1970)
+        let entry = model.entry(row), r = rect(row)
+        let details = part == .list ? look.settings.columns.map { value($0, row, entry) } : [model.kind(row).name]
+        e.press = { [weak self] in self.map { $0.owner?.rows($0, opened: row) } }
+        e.setAccessibilityParent(self)
+        e.setAccessibilityRole(.staticText)
+        e.setAccessibilityLabel(([model.name(row)] + details).joined(separator: ", "))
+        e.setAccessibilitySelected(model.isSelected(row))
+        e.setAccessibilityFocused(model.cursor == row)
+        e.setAccessibilityFrameInParentSpace(CGRect(x: 0, y: bounds.height - r.maxY, width: r.width, height: r.height))
+        return e
+    }
+    func tellScreenReader() {
+        guard NSWorkspace.shared.isVoiceOverEnabled, let c = model.cursor, isActive else { return }
+        NSAccessibility.post(element: element(c), notification: .focusedUIElementChanged)
+        NSAccessibility.post(element: self, notification: .selectedChildrenChanged)
+    }
+}
+
+@MainActor final class RowElement: NSAccessibilityElement {
+    let row: Int
+    var press: (() -> Void)?
+    init(_ row: Int) { self.row = row }
+    override func accessibilityPerformPress() -> Bool { press?(); return true }
+}

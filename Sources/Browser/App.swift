@@ -1,0 +1,252 @@
+import AppKit
+import BrowserCore
+
+/// The program: its settings, colours, pins and disks, and all its windows.
+@MainActor final class App: NSObject, NSApplicationDelegate {
+    let surroundings: Surroundings
+    private let own: OwnFiles
+    /// As config.toml says.
+    private var file = Settings()
+    /// With everything on top that was changed by hand.
+    private(set) var settings = Settings()
+    private var colorsFile = ColorChoice()
+    private(set) var keyMap = KeyMap()
+    private(set) var look: Look
+    private(set) var pins = Pins()
+    private(set) var disks: [Disk] = []
+    /// The mistake in config.toml or colors.toml, until it is mended.
+    private(set) var warning: String?
+    private(set) var windows: [BrowserController] = []
+    var closedTabs: [History.Visit] = [] { didSet { if closedTabs.count > 16 { closedTabs.removeFirst() } } }
+    private var remembered = Remembered()
+    private var watcher: FolderWatcher?
+    private var saveTimer: Timer?
+    /// Pictures and measurements leave nothing behind.
+    private let keepsState: Bool
+    let outside: Outside
+    /// For pictures: light or dark, whatever macOS is set to.
+    private let forcedDark: Bool?
+
+    init(_ surroundings: Surroundings, _ outside: Outside, keepsState: Bool = true, forcedDark: Bool? = nil) {
+        self.surroundings = surroundings
+        self.outside = outside
+        self.keepsState = keepsState
+        self.forcedDark = forcedDark
+        own = OwnFiles(surroundings)
+        look = Look(Settings(), .dark)
+        super.init()
+        if keepsState { remembered = Remembered.load(own.read(.state)) }
+        readFiles()
+    }
+
+    // MARK: Start and end
+
+    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.mainMenu = makeMainMenu() }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if windows.isEmpty { openFirstWindow() }
+        NSApp.activate()
+        watchFiles()
+        readDisks()
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(disksChanged), name: name, object: nil)
+        }
+    }
+
+    /// Where a new window begins without being asked for a folder.
+    func openFirstWindow() {
+        switch settings.startIn {
+        case "last" where !remembered.tabs.isEmpty: openWindow(remembered.tabs, front: remembered.frontTab)
+        case "home", "last": openWindow([surroundings.home])
+        default: openWindow([Paths.expand(settings.startIn, from: surroundings.home, home: surroundings.home)])
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) {
+        if let last = windows.last { keepTabs(last) }
+        save()
+    }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { windows.first?.window.makeKeyAndOrderFront(nil) }
+        return false
+    }
+    /// Folders and files from other programs, or from a second start with a path.
+    func application(_ application: NSApplication, open urls: [URL]) { urls.filter(\.isFileURL).forEach { open($0.path) } }
+
+    func open(_ path: String) {
+        var s = stat()
+        let isFile = stat(path, &s) == 0 && s.st_mode & S_IFMT != S_IFDIR
+        if isFile, let folder = Paths.parent(path) { openWindow([folder], item: Paths.name(path)) } else { openWindow([Paths.clean(path)]) }
+    }
+
+    // MARK: Windows
+
+    @discardableResult func openWindow(_ folders: [String], front: Int = 0, item: String? = nil, size: NSSize? = nil) -> BrowserController {
+        let frame = remembered.frame.map { NSRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
+        let before = windows.last?.window.frame
+        let controller = BrowserController(self, folders: folders, front: front, item: item, size: size ?? before?.size ?? frame?.size ?? NSSize(width: 1120, height: 700))
+        windows.append(controller)
+        guard outside.showsWindows else { return controller }
+        if let before { controller.window.setFrameTopLeftPoint(NSPoint(x: before.minX + 24, y: before.maxY - 24)) }
+        else if let frame, NSScreen.screens.contains(where: { $0.visibleFrame.intersection(frame).width > 200 && $0.visibleFrame.intersection(frame).height > 100 }) { controller.window.setFrame(frame, display: false) }
+        else { controller.window.center() }
+        controller.window.makeKeyAndOrderFront(nil)
+        return controller
+    }
+
+    func closed(_ controller: BrowserController) {
+        keepTabs(controller)
+        windows.removeAll { $0 === controller }
+        saveSoon()
+    }
+
+    /// The window in front, for the menus.
+    var frontWindow: BrowserController? { windows.first { $0.window.isKeyWindow } ?? windows.first { $0.window.isMainWindow } ?? windows.last }
+    func run(_ command: Command) { frontWindow?.run(command) }
+
+    // MARK: Settings, colours and pins
+
+    private func text(_ path: String) -> String? { FileManager.default.contents(atPath: path).map { String(decoding: $0, as: UTF8.self) } }
+
+    /// Reads all three files. One with a mistake keeps what it said before.
+    private func readFiles() {
+        warning = nil
+        do { file = try Settings.parse(text(surroundings.configFile) ?? "") } catch { warning = "config.toml, \(error)" }
+        do { colorsFile = try ColorChoice.parse(text(surroundings.colorsFile) ?? "") } catch {
+            warning = warning ?? "colors.toml, \(error)"
+        }
+        pins = Pins(text(surroundings.pinsFile) ?? "")
+        settings = remembered.apply(to: file)
+        keyMap = settings.keyMap
+        look = makeLook()
+    }
+
+    private func makeLook() -> Look {
+        let isDark: Bool
+        switch settings.appearance {
+        case .light: isDark = false
+        case .dark: isDark = true
+        case .auto: isDark = forcedDark ?? colorsFile.isDark ?? (NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        }
+        return Look(settings, settings.colors.apply(to: colorsFile.apply(to: isDark ? .dark : .light, dark: isDark), dark: isDark))
+    }
+
+    /// Reads the files again and shows what is different.
+    func filesChanged() {
+        let before = (settings, look.palette, pins, warning, file.keys)
+        readFiles()
+        if before.0 == settings, before.1 == look.palette, before.4 == file.keys {
+            if before.2 != pins { windows.forEach { $0.updatePlaces() } }
+            if before.3 != warning { windows.forEach { $0.layout(); $0.showStatus() } }
+            return
+        }
+        NSApp.mainMenu = makeMainMenu()
+        windows.forEach { $0.apply(before.0) }
+    }
+
+    /// macOS went from light to dark or back.
+    func appearanceChanged() {
+        guard settings.appearance == .auto, forcedDark == nil else { return }
+        let new = makeLook()
+        guard new.palette != look.palette else { return }
+        look = new
+        windows.forEach { $0.apply(settings) }
+    }
+
+    func watchFiles() {
+        // The folder may not be there yet, so the nearest one above it that exists is watched, too.
+        var folder = surroundings.settingsFolder
+        var s = stat()
+        while stat(folder, &s) != 0, let up = Paths.parent(folder) { folder = up }
+        var folders = [folder]
+        // Settings are often links into another folder; a change there counts as well.
+        for path in [surroundings.configFile, surroundings.colorsFile, surroundings.pinsFile] {
+            if let real = realpath(path, nil) { folders.append(Paths.parent(String(cString: real)) ?? "/"); free(real) }
+        }
+        let isComplete = folder == surroundings.settingsFolder
+        watcher = FolderWatcher(Array(Set(folders)), latency: 0.1) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.filesChanged()
+                if !isComplete { self?.watchFiles() }
+            }
+        }
+    }
+
+    /// A width was dragged: all windows follow, and it is remembered.
+    func change(_ change: (inout Settings) -> Void) {
+        change(&settings)
+        look.settings = settings
+        windows.forEach { $0.applyWidths() }
+        saveSoon()
+    }
+
+    /// A choice in one window that new windows begin with.
+    func prefer(_ change: (inout Settings) -> Void) {
+        change(&settings)
+        look.settings = settings
+        saveSoon()
+    }
+
+    func openSettingsFile() {
+        do { try own.createConfigIfMissing() } catch { frontWindow?.say("The settings file can't be made"); return }
+        watchFiles()
+        let url = URL(fileURLWithPath: surroundings.configFile)
+        // Few programs say that they open .toml, so a text editor stands in.
+        let program = NSWorkspace.shared.urlForApplication(toOpen: url) ?? NSWorkspace.shared.urlForApplication(toOpen: .plainText)
+        guard let program else { frontWindow?.say("No program could open config.toml"); return }
+        outside.open(url, with: program) { _, _ in }
+    }
+
+    /// false if it couldn't be written.
+    func togglePin(_ folder: String) -> Bool {
+        // The file may have been changed by hand a moment ago.
+        var new = Pins(text(surroundings.pinsFile) ?? "")
+        new.toggle(folder, home: surroundings.home)
+        do { try own.write(.pins, Data(new.text.utf8)) } catch { return false }
+        pins = new
+        windows.forEach { $0.updatePlaces() }
+        return true
+    }
+
+    // MARK: Disks
+
+    @objc private func disksChanged() { readDisks() }
+    func readDisks() {
+        Work.begin()
+        DispatchQueue.global(qos: .utility).async {
+            let disks = Disk.all()
+            DispatchQueue.main.async { [weak self] in
+                Work.end()
+                guard let self, disks != self.disks else { return }
+                self.disks = disks
+                self.windows.forEach { $0.updatePlaces() }
+            }
+        }
+    }
+
+    // MARK: What is remembered
+
+    func rememberFrame(_ window: NSWindow) {
+        guard window.isVisible, !window.styleMask.contains(.fullScreen) else { return }
+        let f = window.frame
+        remembered.frame = .init(x: f.minX, y: f.minY, width: f.width, height: f.height)
+        saveSoon()
+    }
+    private func keepTabs(_ controller: BrowserController) {
+        remembered.tabs = controller.panes.map(\.folder)
+        remembered.frontTab = controller.front
+    }
+    private func saveSoon() {
+        guard keepsState, saveTimer == nil else { return }
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.save() } }
+    }
+    private func save() {
+        guard keepsState else { return }
+        saveTimer?.invalidate()
+        saveTimer = nil
+        remembered.keep(settings, over: file)
+        try? own.write(.state, remembered.data())
+    }
+}

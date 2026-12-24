@@ -1,0 +1,61 @@
+import AppKit
+import BrowserCore
+import TestFolders
+@testable import Browser
+
+/// The whole program with a made-up Home, and windows that are never shown.
+@MainActor final class Stage {
+    let home: TestFolder
+    let app: App
+    let outside = Outside()
+    private(set) var window: BrowserController!
+
+    init(_ home: TestFolder = TestFolder(), config: String? = nil, at folder: String = "", size: NSSize = NSSize(width: 1000, height: 640)) async {
+        self.home = home
+        if let config { home.file(".config/\(Product.command)/config.toml", config) }
+        app = App(Surroundings(["HOME": home.path]), outside, forcedDark: true)
+        window = app.openWindow([folder.isEmpty ? home.path : home.path + "/" + folder], size: size)
+        await settle()
+    }
+
+    /// Until nothing is under way any more, at most ten seconds.
+    func settle() async {
+        for _ in 0..<2000 {
+            try? await Task.sleep(for: .milliseconds(5))
+            if Work.open == 0 { break }
+        }
+        await Task.yield()
+    }
+    /// Until something is so, at most five seconds.
+    func until(_ isSo: () -> Bool) async -> Bool {
+        for _ in 0..<500 where !isSo() { try? await Task.sleep(for: .milliseconds(10)) }
+        return isSo()
+    }
+    func press(_ keys: String) async {
+        for key in keys.split(separator: " ") { Press.send(String(key), to: window); await settle() }
+    }
+
+    var pane: Pane { window.pane }
+    /// The folder of the tab in front, below Home.
+    var folder: String { String(pane.folder.dropFirst(home.path.count)) }
+    var cursor: String? { pane.shown.cursor.map(pane.shown.name) }
+    var selected: [String] { pane.shown.selectedRows.map(pane.shown.name) }
+    var rows: [String] { (0..<pane.shown.count).map(pane.shown.name) }
+    var status: String { window.status.content.left }
+}
+
+extension TestFolder {
+    /// A small Home that most tests can use.
+    static func ordinary() -> TestFolder {
+        let t = TestFolder()
+        t.file("Documents/Notes/a.md", "# a\ntext\n")
+        t.file("Documents/Notes/b.txt", "b")
+        t.file("Documents/plan.txt", "plan")
+        t.file("Documents/.secret", "s")
+        t.file("Downloads/one.jpg", "1", changed: 100)
+        t.file("Downloads/three.jpg", "333", changed: 300)
+        t.file("Downloads/two.zip", "22", changed: 200)
+        t.folder("Empty")
+        return t
+    }
+}
