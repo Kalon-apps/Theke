@@ -1,0 +1,4 @@
+[theke]
+name = "Theke"
+needs = "~/.config/theke"
+files = [{ from = "theke-colors.toml", to = "~/.config/theke/colors.toml" }]
