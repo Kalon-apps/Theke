@@ -1,0 +1,61 @@
+import Foundation
+import TestFolders
+import Testing
+@testable import BrowserCore
+
+@Suite struct OwnFilesTests {
+    let folder = TestFolder()
+    private func own() -> OwnFiles { OwnFiles(Surroundings(["HOME": folder.path])) }
+
+    @Test func writesOnlyBelowItsTwoFolders() throws {
+        let own = own()
+        for file in [OwnFiles.File.config, .pins, .state] {
+            try own.write(file, Data("x".utf8))
+            #expect(own.read(file) == Data("x".utf8))
+            #expect(own.path(file).hasPrefix(folder.path + "/.config/\(Product.command)/") || own.path(file).hasPrefix(folder.path + "/Library/Application Support/\(Product.name)/"))
+        }
+        #expect(Surroundings(["HOME": "/h", "XDG_CONFIG_HOME": "/x"]).configFile == "/x/\(Product.command)/config.toml")
+        #expect(Surroundings(["HOME": "/h", "XDG_CONFIG_HOME": "relative"]).configFile == "/h/.config/\(Product.command)/config.toml")
+    }
+    @Test func neverTouchesSettingsThatAreThere() throws {
+        folder.file(".config/\(Product.command)/config.toml", "mine")
+        try own().createConfigIfMissing()
+        #expect(own().read(.config) == Data("mine".utf8))
+    }
+    @Test func makesAStartingFile() throws {
+        try own().createConfigIfMissing()
+        #expect(own().read(.config) == Data(Guides.startingFile().utf8))
+    }
+    @Test func aLinkToAnotherFolderStaysALink() throws {
+        folder.file("dotfiles/pins.txt", "old")
+        folder.folder(".config/\(Product.command)")
+        folder.link(".config/\(Product.command)/pins.txt", to: folder.path + "/dotfiles/pins.txt")
+        try own().write(.pins, Data("new".utf8))
+        #expect(folder.text("dotfiles/pins.txt") == "new")
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: own().path(.pins))) != nil)
+    }
+}
+
+/// While the program may only read, no part of it can change a file, apart from OwnFiles.
+@Suite struct ReadOnlyTests {
+    static let changing = [
+        "removeItem", "moveItem", "copyItem", "trashItem", "replaceItem", "createFile(", "createDirectory", "createSymbolicLink", "linkItem", "setAttributes",
+        "setResourceValue", ".write(to", "FileHandle(for", "O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "unlink(", "rmdir(", "rename(", "renameat", "renamex",
+        "clonefile", "copyfile(", "mkdir(", "truncate(", "chmod(", "chown(", "chflags(", "setxattr", "utimes(", "fopen(", "recycle(", "performFileOperation",
+        "OutputStream", "Process(", "posix_spawn", "exchangedata", "NSFileCoordinator", "symlink(",
+    ]
+    /// The one file that writes the program's own files, and the one that starts the terminal the user named.
+    static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Snapshot.swift": [".write(to"]]
+
+    @Test func noPartOfTheProgramCanChangeAFile() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        #expect(files.count > 15)
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for word in Self.changing where text.contains(word) {
+                #expect(Self.allowed[file.lastPathComponent]?.contains(word) == true, "\(file.lastPathComponent) has \(word)")
+            }
+        }
+    }
+}
