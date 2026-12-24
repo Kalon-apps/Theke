@@ -45,7 +45,12 @@ import BrowserCore
         list.iconFromMac = { [weak self] row in self?.icon(row, self?.list) }
         header.onSort = { [weak self] key in self.map { $0.owner.turn(to: $0); $0.owner.sort(by: key) } }
         header.onMove = { [weak app = owner.app] column, other in app?.change { $0.move(column, to: other) } }
-        header.onSwitch = { [weak app = owner.app] column in app?.change { $0.turn(column) } }
+        header.onSwitch = { [weak self] column in
+            guard let self else { return }
+            self.owner.app.change { $0.turn(column) }
+            guard self.owner.look.settings.columns.contains(column), !list.layout.others.contains(where: { $0.content == .column(column) }) else { return }
+            self.owner.say("There is no room for “\(column.title)” yet. A wider window or a column less makes some")
+        }
         header.onResize = { [weak app = owner.app] column, width in app?.change { $0.widths[column] = width } }
         message.onButton = { [weak self] in self.map { $0.owner.turn(to: $0); $0.owner.messageButton() } }
         name.onPress = { [weak self] in self.map { $0.owner.turn(to: $0) } }

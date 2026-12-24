@@ -56,4 +56,9 @@ import Testing
         let s = await Stage(.ordinary(), at: "Documents"); s.draw(); await s.settle()
         #expect(s.window.list.asked.known.isEmpty)
     }
+    @Test func aColumnWithoutRoomIsSaid() async {
+        let s = await Stage(.ordinary(), size: NSSize(width: 760, height: 500), vim: false); s.draw()
+        for column in [Settings.Column.owner, .tags, .items] { s.window.area.header.onSwitch(column) }
+        #expect(s.app.settings.columns.contains(.items) && s.status.contains("no room for"), "\(s.status)")
+    }
 }
