@@ -119,10 +119,10 @@ import Testing
         let drag = FakeDrag([file]).at(centre(list.rect(row)), in: list)
         #expect(list.draggingUpdated(drag) != [])
         s.picture("spring-side")
-        #expect(await s.until { s.folder == "/Empty" })
-        #expect(s.pane === right && s.pane.beside?.folder == s.home.path + "/Documents")
+        #expect(await s.until { right.folder == s.home.path + "/Empty" })
+        #expect(s.pane !== right && s.folder == "/Documents", "the side it comes from stays in use")
         s.outside.buttonIsDown = false
-        #expect(await s.until { s.pane !== right && right.folder == s.home.path })
+        #expect(await s.until { right.folder == s.home.path })
         await s.settle()
         #expect(s.folder == "/Documents")
 

@@ -23,6 +23,7 @@ import Foundation
     /// The other folder of the tab while two are side by side; only the one in use knows of the other.
     var beside: Pane?
     var onRight = false
+    var sides: [Pane] { [self] + (beside.map { [$0] } ?? []) }
     /// A tab from the last time is read when it first comes to the front.
     var isUnread: Bool { state == .reading && reading == nil }
     private(set) var history: History

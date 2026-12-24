@@ -209,7 +209,7 @@ import FileWorker
         if now.sidebar != before.sidebar { showsSidebar = now.sidebar }
         if now.preview != before.preview { showsPreview = now.preview }
         previewLoader.cancel()
-        for pane in panes.flatMap({ [$0] + ($0.beside.map { [$0] } ?? []) }) {
+        for pane in panes.flatMap(\.sides) {
             pane.searchLimit = Int(now.searchLimit)
             if now.view != before.view { pane.view = now.view }
             if now.sort != before.sort { pane.setSort(now.sort) }
