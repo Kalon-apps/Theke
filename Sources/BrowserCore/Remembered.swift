@@ -26,6 +26,7 @@ public struct Remembered: Codable, Equatable, Sendable {
     private var hidden: Kept<Bool>?
     private var view: Kept<Settings.View>?
     private var sort: Kept<Sort>?
+    private var group: Kept<Grouping>?
     private var numbers: [String: Kept<Double>] = [:]
 
     public init() {}
@@ -41,6 +42,7 @@ public struct Remembered: Codable, Equatable, Sendable {
         let sort = now(self.sort, s.sort)
         s.sortBy = sort.key
         s.sortReversed = sort.reversed
+        s.group = now(group, s.group)
         s.sidebarWidth = now(numbers["sidebar"], s.sidebarWidth)
         s.previewWidth = now(numbers["preview"], s.previewWidth)
         s.millerWidth = now(numbers["columns"], s.millerWidth)
@@ -58,6 +60,7 @@ public struct Remembered: Codable, Equatable, Sendable {
         hidden = kept(shown.showHidden, file.showHidden)
         view = kept(shown.view, file.view)
         sort = kept(shown.sort, file.sort)
+        group = kept(shown.group, file.group)
         numbers = [:]
         numbers["sidebar"] = kept(shown.sidebarWidth, file.sidebarWidth)
         numbers["preview"] = kept(shown.previewWidth, file.previewWidth)

@@ -116,6 +116,10 @@ extension BrowserController {
         case .sort_created: return sort.key == .created
         case .sort_added: return sort.key == .added
         case .reverse_sort: return sort.reversed
+        case .group_none: return pane.grouping == .none
+        case .group_kind: return pane.grouping == .kind
+        case .group_changed: return pane.grouping == .changed
+        case .group_size: return pane.grouping == .size
         case .toggle_hidden: return pane.model.showHidden
         case .toggle_sidebar: return showsSidebar
         case .toggle_preview: return showsPreview

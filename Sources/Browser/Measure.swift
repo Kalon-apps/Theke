@@ -14,33 +14,60 @@ import BrowserCore
         Work.settle()
         view.cacheDisplay(in: view.bounds, to: picture)
 
-        let list = controller.list, end = list.frame.height - list.scroll.contentView.bounds.height
-        guard let rows = list.bitmapImageRepForCachingDisplay(in: list.visibleRect) else { exit(1) }
-        func scroll(_ steps: Int, _ y: (Int) -> CGFloat) -> [Double] {
-            (1...steps).map { step in
-                autoreleasepool {
-                    let began = DispatchTime.now()
-                    list.scrollTo(y(step))
-                    list.cacheDisplay(in: list.visibleRect, to: rows)
-                    return seconds(since: began) * 1000
-                }
-            }.sorted()
+        /// Two passes of small steps and jumps over the view in front, and the cursor moved with the whole window drawn.
+        func times(_ list: RowsView) -> (lines: [String], bytes: Int) {
+            let end = list.frame.height - list.scroll.contentView.bounds.height
+            guard let rows = list.bitmapImageRepForCachingDisplay(in: list.visibleRect) else { exit(1) }
+            func scroll(_ steps: Int, _ y: (Int) -> CGFloat) -> String {
+                ms((1...steps).map { step in
+                    autoreleasepool {
+                        let began = DispatchTime.now()
+                        list.scrollTo(y(step))
+                        list.cacheDisplay(in: list.visibleRect, to: rows)
+                        return seconds(since: began) * 1000
+                    }
+                })
+            }
+            var lines: [String] = []
+            for pass in ["", ", again"] {
+                list.scrollTo(0)
+                lines.append("small scroll\(pass) \(scroll(80) { CGFloat($0) * list.rowHeight * 3 }) ms")
+                lines.append("far jump\(pass) \(scroll(80) { end * CGFloat($0) / 80 }) ms")
+            }
+            let keys = (1...80).map { _ in autoreleasepool { () -> Double in
+                let began = DispatchTime.now()
+                controller.run(.down)
+                view.cacheDisplay(in: view.bounds, to: picture)
+                return seconds(since: began) * 1000
+            } }
+            lines.append("cursor down, whole window drawn \(ms(keys)) ms")
+            return (lines, rows.bytesPerRow * rows.pixelsHigh)
         }
-        let small = scroll(80) { CGFloat($0) * list.rowHeight * 3 }, far = scroll(80) { end * CGFloat($0) / 80 }
-        let keys = (1...80).map { _ in autoreleasepool { () -> Double in
-            let began = DispatchTime.now()
-            controller.run(.down)
-            view.cacheDisplay(in: view.bounds, to: picture)
-            return seconds(since: began) * 1000
-        } }.sorted()
+        func ms(_ x: [Double]) -> String { let x = x.sorted(); return String(format: "%.2f (slowest of 20: %.2f)", x[x.count / 2], x[x.count * 19 / 20]) }
+        let list = times(controller.list)
         Work.settle()
-        func ms(_ x: [Double]) -> String { String(format: "%.2f (slowest of 20: %.2f)", x[x.count / 2], x[x.count * 19 / 20]) }
+        let memory = footprint()
+        var groups: [String] = []
+        for command in [Command.group_kind, .group_changed, .group_size] {
+            let began = DispatchTime.now()
+            controller.run(command)
+            view.cacheDisplay(in: view.bounds, to: picture)
+            groups.append(String(format: "%@ %.0f ms", command.rawValue, seconds(since: began) * 1000))
+        }
+        times(controller.list).lines.forEach { groups.append("grouped: " + $0) }
+        controller.run(.group_none)
         print("items \(controller.pane.model.count)")
         print(String(format: "start to first picture %.0f ms", first))
-        print("small scroll \(ms(small)) ms")
-        print("far jump \(ms(far)) ms")
-        print("cursor down, whole window drawn \(ms(keys)) ms")
-        print(String(format: "memory %.1f MB, of which the picture %.1f MB", footprint(), Double(picture.bytesPerRow * picture.pixelsHigh + rows.bytesPerRow * rows.pixelsHigh) / 1_048_576))
+        list.lines.forEach { print($0) }
+        groups.forEach { print($0) }
+        print(String(format: "memory %.1f MB, of which the picture %.1f MB", memory, Double(picture.bytesPerRow * picture.pixelsHigh + list.bytes) / 1_048_576))
+        // The same with the grid, which is only made now.
+        controller.run(.view_grid)
+        Work.settle()
+        if let grid = controller.grid {
+            times(grid).lines.forEach { print("grid: " + $0) }
+            print(String(format: "grid: memory %.1f MB", footprint()))
+        }
         exit(0)
     }
 

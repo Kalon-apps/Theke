@@ -256,3 +256,57 @@ extension TestFolder {
         }
     }
 }
+
+@Suite(.serialized) @MainActor struct GroupViewTests {
+    private func mixed() -> TestFolder {
+        let home = TestFolder()
+        for name in ["Holiday", "Projects"] { home.folder("many/\(name)") }
+        for name in ["a.txt", "b.jpg", "c.txt", "d.jpg", "e.jpg", "f.pdf", "g.zip"] { home.file("many/\(name)") }
+        return home
+    }
+
+    @Test func chosenByCommandKeptAndOffInColumns() async {
+        let s = await Stage(mixed(), at: "many")
+        await s.press(", K")
+        #expect(s.app.settings.group == .kind && s.pane.shown.headings.map(\.title) == ["Folders", "Archives", "PDFs", "Pictures", "Texts"])
+        #expect(s.rows == ["Holiday", "Projects", "g.zip", "f.pdf", "b.jpg", "d.jpg", "e.jpg", "a.txt", "c.txt"])
+        await s.press("z c")
+        #expect(s.pane.shown.headings.isEmpty && s.rows.first == "Holiday" && s.rows.last == "g.zip")
+        await s.press("z l")
+        #expect(!s.pane.shown.headings.isEmpty)
+        await s.press(", N")
+        #expect(s.pane.shown.headings.isEmpty && s.app.settings.group == Grouping.none)
+    }
+    @Test func aNewFolderAndASearchHaveThemToo() async {
+        let home = mixed()
+        home.file("many/Holiday/x.jpg")
+        let s = await Stage(home, config: "[list]\ngroup = \"kind\"", at: "many")
+        await s.press("return")
+        #expect(s.folder == "/many/Holiday" && s.pane.shown.headings.map(\.title) == ["Pictures"])
+        await s.press("h F jpg")
+        #expect(s.pane.found?.headings.map(\.title) == ["Pictures"])
+    }
+    @Test func keysGoOverHeadings() async {
+        let s = await Stage(mixed(), config: "[list]\ngroup = \"kind\"", at: "many")
+        let list = s.window.list
+        #expect(list.rect(2).minY - list.rect(1).maxY > 20 && list.row(at: CGPoint(x: 100, y: list.rect(2).minY - 5)) == nil)
+        await s.press("j j j")
+        #expect(s.cursor == "f.pdf")
+        await s.press("z g")
+        let grid = s.window.grid!
+        #expect(grid.rect(2).minX == grid.rect(0).minX && grid.rect(2).minY > grid.rect(0).maxY, "each group begins a line")
+        await s.press("g g j")
+        #expect(s.cursor == "g.zip")
+        await s.press("j j l")
+        #expect(s.cursor == "d.jpg")
+    }
+    @Test func picturesOfTheGroups() async {
+        for dark in [true, false] {
+            let s = await Stage(mixed(), config: "[list]\ngroup = \"kind\"", at: "many", dark: dark)
+            await s.press("j j j J")
+            s.picture("groups-list-\(dark ? "dark" : "light")")
+            await s.press("z g")
+            s.picture("groups-grid-\(dark ? "dark" : "light")")
+        }
+    }
+}

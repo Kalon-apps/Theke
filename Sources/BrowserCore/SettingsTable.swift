@@ -63,6 +63,7 @@ public struct SettingRow: Sendable {
         width(.kind), width(.size), width(.changed), width(.created), width(.added),
         choice("list", "sort", \.sortBy, "the usual order"),
         flag("list", "reverse", \.sortReversed, "turn the order around"),
+        choice("list", "group", \.group, "headings in list and grid: by kind, by date changed or by size"),
         flag("list", "folders_first", \.foldersFirst, "folders before files"),
         flag("list", "hidden_last", \.hiddenLast, "hidden files after all others"),
         flag("list", "show_hidden", \.showHidden, "show hidden files"),

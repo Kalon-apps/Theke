@@ -52,6 +52,7 @@ The list of files.
 | `added_width` | `130` | a number from 40 to 600 | of the column, in points |
 | `sort` | `"name"` | "name" or "kind" or "size" or "changed" or "created" or "added" | the usual order |
 | `reverse` | `false` | true or false | turn the order around |
+| `group` | `"none"` | "none" or "kind" or "changed" or "size" | headings in list and grid: by kind, by date changed or by size |
 | `folders_first` | `true` | true or false | folders before files |
 | `hidden_last` | `false` | true or false | hidden files after all others |
 | `show_hidden` | `false` | true or false | show hidden files |

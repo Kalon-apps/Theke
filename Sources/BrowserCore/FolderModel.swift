@@ -2,8 +2,9 @@
 /// Views ask it for "row n". It knows nothing about windows.
 public final class FolderModel {
     public private(set) var listing = Listing()
-    /// Every item, in order.
+    /// Every item, in order; `sorted` is the same before it is put into groups.
     private var order: [Int32] = []
+    private var sorted: [Int32] = []
     /// The items on show, in order.
     public private(set) var rows: [Int32] = []
     private var isSelected: [Bool] = []
@@ -18,6 +19,10 @@ public final class FolderModel {
     public private(set) var sort: Sort
     public private(set) var showHidden: Bool
     public private(set) var filter = ""
+    public private(set) var grouping = Grouping.none
+    /// The headings of what is on show, each with the row it begins at; empty without groups.
+    public private(set) var headings: [(title: String, row: Int)] = []
+    private var groups: (titles: [String], of: [Int32]) = ([], [])
 
     public init(sort: Sort = Sort(), showHidden: Bool = false) {
         self.sort = sort
@@ -31,7 +36,7 @@ public final class FolderModel {
     /// The same folder for another place on the screen, without the filter and the selection.
     public func copy() -> FolderModel {
         let new = FolderModel(sort: sort, showHidden: showHidden)
-        new.replace(listing, order: order)
+        new.replace(listing, order: grouping == .none ? order : nil)
         if let cursor { new.setCursor(new.row(named: relativePath(cursor))) }
         return new
     }
@@ -55,17 +60,31 @@ public final class FolderModel {
     public func replace(_ new: Listing, order newOrder: [Int32]? = nil) {
         let marks = Marks(self)
         listing = new
-        order = newOrder ?? sort.order(new)
+        groups = grouping.groups(new)
+        sorted = newOrder ?? sort.order(new)
+        order = grouped(sorted)
         isSelected = [Bool](repeating: false, count: new.count)
         selectedCount = 0
-        rows = visible()
+        show()
         marks.restore(in: self)
     }
 
     public func setSort(_ new: Sort) {
         guard new != sort else { return }
         sort = new
-        keepingItems { order = new.order(listing) }
+        keepingItems {
+            sorted = new.order(listing)
+            order = grouped(sorted)
+        }
+    }
+
+    public func setGrouping(_ new: Grouping) {
+        guard new != grouping else { return }
+        grouping = new
+        keepingItems {
+            groups = new.groups(listing)
+            order = grouped(sorted)
+        }
     }
 
     public func setShowHidden(_ show: Bool) {
@@ -79,6 +98,33 @@ public final class FolderModel {
         filter = text
         keepingItems {}
         if cursor == nil { setCursor(0) }
+    }
+
+    /// The same order, but group by group.
+    private func grouped(_ order: [Int32]) -> [Int32] {
+        guard !groups.titles.isEmpty else { return order }
+        var places = [Int](repeating: 0, count: groups.titles.count + 1)
+        for item in order { places[Int(groups.of[Int(item)]) + 1] += 1 }
+        for i in places.indices.dropFirst() { places[i] += places[i - 1] }
+        var out = order
+        for item in order {
+            let group = Int(groups.of[Int(item)])
+            out[places[group]] = item
+            places[group] += 1
+        }
+        return out
+    }
+
+    private func show() {
+        rows = visible()
+        var headings: [(String, Int)] = [], last: Int32 = -1
+        if !groups.titles.isEmpty {
+            for (row, item) in rows.enumerated() where groups.of[Int(item)] != last {
+                last = groups.of[Int(item)]
+                headings.append((groups.titles[Int(last)], row))
+            }
+        }
+        self.headings = headings
     }
 
     /// The first row whose name begins with the text.
@@ -98,7 +144,7 @@ public final class FolderModel {
     private func keepingItems(_ change: () -> Void) {
         let item = cursor.map { rows[$0] }, start = anchor.map { rows[$0] }, old = cursor
         change()
-        rows = visible()
+        show()
         if selectedCount > 0 {
             var kept = [Bool](repeating: false, count: isSelected.count)
             for r in rows where isSelected[Int(r)] { kept[Int(r)] = true }
