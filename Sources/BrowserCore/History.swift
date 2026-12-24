@@ -38,6 +38,19 @@ public struct History: Equatable, Sendable {
     public mutating func back() -> Visit? { move(-1) }
     public mutating func forward() -> Visit? { move(1) }
 
+    /// Leaves out a folder that is no longer there. The current visit always stays.
+    public mutating func forget(_ folder: String) {
+        var kept: [Visit] = [], now = 0
+        for (i, visit) in visits.enumerated() {
+            if i == index {
+                if kept.last?.folder == visit.folder { kept.removeLast() }
+                now = kept.count
+                kept.append(visit)
+            } else if visit.folder != folder, visit.folder != kept.last?.folder { kept.append(visit) }
+        }
+        (visits, index) = (kept, now)
+    }
+
     private mutating func move(_ step: Int) -> Visit? {
         guard visits.indices.contains(index + step) else { return nil }
         index += step

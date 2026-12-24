@@ -67,6 +67,14 @@ import Testing
 }
 
 @Suite struct HistoryTests {
+    @Test func aFolderThatIsGoneIsForgotten() {
+        var h = History("/a")
+        for f in ["/gone", "/a", "/b", "/gone", "/b", "/c"] { h.go(to: .init(f)) }
+        _ = h.back(); _ = h.back(); _ = h.back()
+        #expect(h.current.folder == "/b")
+        h.forget("/gone")
+        #expect(h.visits.map(\.folder) == ["/a", "/b", "/c"] && h.current.folder == "/b")
+    }
     @Test func backReturnsToTheSameItemAndPosition() {
         var h = History("/a")
         h.leave(item: "x", scroll: 40)
