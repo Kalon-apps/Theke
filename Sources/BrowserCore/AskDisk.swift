@@ -31,7 +31,12 @@ public enum AskDisk {
     public static func goal(ofLink path: String) -> String? {
         Fence.check(path)
         guard let goal = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { return nil }
-        return Paths.clean(goal.hasPrefix("/") ? goal : (Paths.parent(path) ?? "/") + "/" + goal)
+        let whole = goal.hasPrefix("/") ? goal : (Paths.parent(path) ?? "/") + "/" + goal
+        guard goal.split(separator: "/").contains("..") else { return Paths.clean(whole) }
+        // ".." goes up from where a linked folder really is, so the disk has to be asked.
+        let last = (whole as NSString).lastPathComponent, isName = last != ".." && last != "."
+        guard let folder = realPath(isName ? (whole as NSString).deletingLastPathComponent : whole) else { return Paths.clean(whole) }
+        return isName ? (folder == "/" ? "" : folder) + "/" + last : folder
     }
 
     /// The path as it is written on the disk: most disks also take "documents" for "Documents". Links stay links.
@@ -80,6 +85,8 @@ extension AskDisk {
     /// Whether this is an alias, and where it leads.
     public static func alias(_ path: String) -> Alias {
         Fence.check(path)
+        // macOS calls a link an alias as well, but then follows it by its letters; `goal(ofLink:)` does that right.
+        guard goal(ofLink: path) == nil else { return .none }
         let url = URL(fileURLWithPath: path, isDirectory: false)
         guard (try? url.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true else { return .none }
         // It may lead to a disk that isn't connected; that is no reason for macOS to ask anything.
