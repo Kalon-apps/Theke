@@ -166,6 +166,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Undo | `cmd+z` | `u` | `undo` |
 | Do it again | `cmd+shift+z` | `U` `ctrl+r` | `redo` |
 | Stop copying | `cmd+.` |  | `stop_change` |
+| Pause or go on copying | `cmd+alt+.` |  | `pause_change` |
 
 ## Program
 

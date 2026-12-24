@@ -376,10 +376,13 @@ import FileWorker
             content.keys = app.keyMap.continuations(of: reader.begun).map { ($0.keys, $0.command.title) }
         } else if let job = changes.job(of: self), let first = changes.jobs.first, job !== first {
             content.left = "\(job.title) waits until this is done: \(first.title)"
-        } else if let job = changes.job(of: self), seconds(since: job.began) > 0.4 {
+        } else if let job = changes.job(of: self), seconds(since: job.began) > 0.4 || job.isPaused {
             let next = changes.jobs.dropFirst().first { $0.window === self }
-            content.left = (next.map { "Then: \($0.title)  ·  Now: " } ?? "") + job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
+            content.left = (job.isPaused ? "Paused: " : next.map { "Then: \($0.title)  ·  Now: " } ?? "") + job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
             content.progress = job.progress?.part ?? -1
+            content.pause = job.isPaused
+            content.pace = changes.pace(of: job) ?? ""
+            content.waiting = changes.jobs.count - 1
         } else if let said { content.left = said } else if let measuring = pane.measuring {
             content.left = "Measuring the folders" + (measuring.bytes > 0 ? ", \(look.settings.wording.size(measuring.bytes)) so far" : "")
             content.progress = -1
@@ -403,6 +406,8 @@ import FileWorker
         }
         if let disk = Disk.holding(pane.folder, in: app.disks), disk.total > 0 { content.right = look.settings.wording.size(disk.free) + " free" }
         status.onStop = { [weak self] in self?.run(.stop_change) }
+        status.onPause = { [weak self] in self?.run(.pause_change) }
+        status.onWaiting = { [weak self] in self?.showWaiting() }
         status.onWarning = { [weak self] in self?.run(.open_settings_file) }
         status.content = content
     }
@@ -706,7 +711,7 @@ import FileWorker
     private func overlayKey(_ event: NSEvent, _ chords: [KeyChord]) -> Bool? {
         if let question {
             if let command = command(chords, with: [.command, .control]) {
-                if [.quit, .close_window, .stop_change].contains(command) { run(command); return true }
+                if [.quit, .close_window, .stop_change, .pause_change].contains(command) { run(command); return true }
                 return question.content.field != nil && command.yieldsToText ? leaveToText(event, command) : true
             }
             return chords.contains(where: question.press)
@@ -721,7 +726,7 @@ import FileWorker
         let command = command(chords)
         if let info {
             guard let command else { chords.first.map(info.press); return true }
-            if [.undo, .redo, .stop_change].contains(command) { run(command); return true }
+            if [.undo, .redo, .stop_change, .pause_change].contains(command) { run(command); return true }
         }
         if let palette {
             guard let command else { return false }
@@ -965,7 +970,7 @@ import FileWorker
         case .show_menu: popUp(menuForRows())
         case .show_in_finder: app.outside.reveal(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths)
         case .open_terminal: app.outside.openTerminal(pane.folder, look.settings) { [weak self] in self?.say($0) }
-        case .cut_files, .paste, .move_here, .duplicate, .rename, .new_folder, .new_file, .trash, .delete_for_good, .undo, .redo, .stop_change: change(command)
+        case .cut_files, .paste, .move_here, .duplicate, .rename, .new_folder, .new_file, .trash, .delete_for_good, .undo, .redo, .stop_change, .pause_change: change(command)
         case .copy_files:
             let paths = pane.chosenPaths
             guard !paths.isEmpty else { return }

@@ -60,6 +60,8 @@ is switched off until you want it.
 - `⌘V` with a picture or a text on the clipboard makes a file of it, named after the day and the time.
 - A new file can begin as a template: put files into `~/.config/theke/templates/`, and “New empty file” offers them.
 - Folders open when something is held over them (Space: at once), and you are back where you were if you drop elsewhere.
+- A long copy says how fast it goes and how long it will take, can be paused (`⌥⌘.`) and stopped (`⌘.`), and those that wait can each be
+  stopped by itself.
 - What you unselect is left alone: a key acts only on what is selected.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
   whether the last copies are whole.

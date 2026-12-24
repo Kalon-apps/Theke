@@ -32,7 +32,7 @@ extension BrowserController {
 
     func change(_ command: Command) {
         // First the answer, then something new.
-        guard question == nil || command == .stop_change else { return }
+        guard question == nil || command == .stop_change || command == .pause_change else { return }
         // A key that is held down must not go on through all files.
         guard !isKeyHeld else { return }
         switch command {
@@ -89,6 +89,8 @@ extension BrowserController {
         case .stop_change:
             if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
             else if pane.measuring != nil { pane.stopMeasuring(); say("Stopped. Folders without a size were not measured") }
+        case .pause_change:
+            if changes.isBusy { changes.togglePause() } else { say("Nothing is being copied") }
         default: break
         }
     }
@@ -197,6 +199,17 @@ extension BrowserController {
         }
         all.forEach { $0.cancel(nil) }
         askNext()
+    }
+
+    /// The copy under way and those behind it, each to be stopped by itself.
+    func showWaiting() {
+        let lines = changes.jobs.enumerated().map { i, job in
+            Choice(id: "job.\(i)", title: job.title, detail: i > 0 ? "waiting" : job.isPaused ? "paused" : "now", sign: .symbol("xmark.circle")) { [weak self] in
+                self?.closeOverlays()
+                self?.changes.stop(job)
+            }
+        }
+        show(ChoiceView(look, hint: "Which one shall be stopped?", nothing: "No copy is called that", lines))
     }
 
     func askName(_ title: String, _ change: @escaping (_ folder: String, _ name: String) -> Change) {

@@ -13,7 +13,7 @@ public enum Command: String, CaseIterable, Sendable {
     case new_window, open_in_window, close_window, switch_area
     case open_with, look_inside, share, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
     case copy_files, cut_files, paste, move_here, copy_to_other, move_to_other, duplicate, make_alias, make_link, rename, rename_many, new_folder, folder_with_selection, new_file
-    case compress, compress_as, extract, extract_to, edit_tags, trash, put_back, empty_trash, delete_for_good, undo, redo, stop_change
+    case compress, compress_as, extract, extract_to, edit_tags, trash, put_back, empty_trash, delete_for_good, undo, redo, stop_change, pause_change
     case command_palette, show_keys, open_settings, open_settings_file, about, quit
 
     /// In the list, but not built yet: nothing shows them and no key belongs to them.
@@ -155,6 +155,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .undo: return ("Undo", .changing, ["cmd+z"], ["u"])
         case .redo: return ("Do it again", .changing, ["cmd+shift+z"], ["U", "ctrl+r"])
         case .stop_change: return ("Stop copying", .changing, ["cmd+."], [])
+        case .pause_change: return ("Pause or go on copying", .changing, ["cmd+alt+."], [])
 
         case .command_palette: return ("All commands", .program, ["cmd+shift+p"], [])
         case .show_keys: return ("All keys", .program, ["cmd+/", "f1"], ["?"])

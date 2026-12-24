@@ -73,7 +73,7 @@ extension App: NSMenuDelegate {
                                            .show_info, .quick_preview, .share, .pin_folder, nil) + whyOff
                                 + all(.new_folder, .folder_with_selection, .new_file, .rename, .rename_many, .duplicate, .make_alias, .make_link, .edit_tags)
                                 + [NSMenu.line("Archives", .make("Archives", all(.compress, .compress_as, nil, .extract, .extract_to)))]
-                                + all(nil, .trash, .put_back, .delete_for_good, .empty_trash, nil, .stop_change, nil, .close_tab, .close_window))
+                                + all(nil, .trash, .put_back, .delete_for_good, .empty_trash, nil, .pause_change, .stop_change, nil, .close_tab, .close_window))
         // The first ones belong to the text field that is in use; macOS finds it.
         let edit = NSMenu.make("Edit", [system("Undo", Selector(("undo:")), "z"), system("Redo", Selector(("redo:")), "z", [.command, .shift]), nil,
                                         system("Cut", #selector(NSText.cut(_:)), "x"), system("Copy", #selector(NSText.copy(_:)), "c"), system("Paste", #selector(NSText.paste(_:)), "v"), nil] + whyOff

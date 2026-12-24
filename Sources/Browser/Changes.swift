@@ -2,6 +2,36 @@ import AppKit
 import BrowserCore
 import FileWorker
 
+/// What holds a job back, and whether it has begun. Asked from both threads.
+private final class Gate: @unchecked Sendable {
+    private let lock = NSCondition()
+    private var held = false, begun = false, dropped = false
+    var isPaused: Bool { lock.withLock { held } }
+    func hold(_ on: Bool) {
+        lock.withLock {
+            held = on
+            lock.broadcast()
+        }
+    }
+    func pass() {
+        lock.withLock { while held { lock.wait() } }
+    }
+    /// False if it was dropped while it waited.
+    func begin() -> Bool {
+        lock.withLock {
+            begun = !dropped
+            return begun
+        }
+    }
+    /// True if it had not begun, and now never will.
+    func drop() -> Bool {
+        lock.withLock {
+            dropped = !begun
+            return dropped
+        }
+    }
+}
+
 /// Gives changes of files to the worker, one after the other, and brings its questions and its progress to the window that asked.
 @MainActor final class Changes {
     @MainActor final class Job {
@@ -10,6 +40,18 @@ import FileWorker
         weak var window: BrowserController?
         fileprivate(set) var progress: FileWorker.Progress?
         let began = DispatchTime.now()
+        fileprivate let gate = Gate()
+        var isPaused: Bool { gate.isPaused }
+        fileprivate var pace = Pace()
+        /// A question of its own is on the screen.
+        fileprivate var isAsking = false
+        /// Ends a job that has not begun.
+        fileprivate var end: () -> Void = {}
+        /// Asked on the worker's thread between two pieces of work; it is held there during a pause.
+        fileprivate nonisolated func goOn() -> Bool {
+            gate.pass()
+            return !stop.isUp
+        }
         init(_ title: String, _ window: BrowserController?) { (self.title, self.window) = (title, window) }
     }
 
@@ -45,9 +87,11 @@ import FileWorker
         Work.begin()
         let worker = worker, app = app, job = Job("Looking whether all copies are whole", app.frontWindow)
         jobs.append(job)
+        // Never one that waits.
+        _ = job.gate.begin()
         queue.async {
             Worker.manyFiles()
-            let all = worker.recover(goOn: { !job.stop.isUp }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { app.changes.tell(job, p) } } })
+            let all = worker.recover(goOn: { job.goOn() }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { app.changes.tell(job, p) } } })
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     Work.end()
@@ -86,7 +130,7 @@ import FileWorker
     func start(_ change: Change, in window: BrowserController, done: @escaping (Outcome) -> Void) {
         let worker = worker
         run(Worker.title(change), window, { job in
-            worker.perform(change, ask: { conflict in Changes.ask(conflict, job) }, goOn: { !job.stop.isUp }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } })
+            worker.perform(change, ask: { conflict in Changes.ask(conflict, job) }, goOn: { job.goOn() }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } })
         }, done: { $0.map(done) })
     }
 
@@ -95,24 +139,32 @@ import FileWorker
         let worker = worker
         run(isRedo ? "Redo" : "Undo", window, { job in
             let tell: (FileWorker.Progress) -> Void = { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } }
-            return isRedo ? worker.redo(goOn: { !job.stop.isUp }, tell: tell) : worker.undo(goOn: { !job.stop.isUp }, tell: tell)
+            return isRedo ? worker.redo(goOn: { job.goOn() }, tell: tell) : worker.undo(goOn: { job.goOn() }, tell: tell)
         }, done: done)
     }
 
     private func run(_ title: String, _ window: BrowserController, _ work: @escaping (Job) -> Outcome?, done: @escaping (Outcome?) -> Void) {
         let job = Job(title, window)
         jobs.append(job)
-        if jobs.count > 1 { window.showStatus() }
+        if jobs.count > 1 { app.windows.forEach { $0.showStatus() } }
         keepAwake(true)
         Work.begin()
         // The program stays until this is done.
         let app = app
+        job.end = { [unowned self, unowned job] in
+            Work.end()
+            end(job) { done(.stopped(job.title)) }
+        }
         nonisolated(unsafe) let work = work, done = done
         queue.async {
+            // Stopped while it waited, and ended already.
+            guard job.gate.begin() else { return }
             let outcome = work(job)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     _ = app
+                    // The last piece may have ended before the pause was noticed.
+                    self.goOn(job)
                     Work.end()
                     self.end(job) { done(outcome) }
                 }
@@ -122,30 +174,60 @@ import FileWorker
     private func end(_ job: Job, _ done: () -> Void = {}) {
         jobs.removeAll { $0 === job }
         done()
-        jobs.first?.window?.showStatus()
+        app.windows.forEach { $0.showStatus() }
         guard jobs.isEmpty else { return }
         job.window?.showStatus()
         keepAwake(false)
         whenIdle?()
         whenIdle = nil
     }
-    private func tell(_ job: Job, _ progress: FileWorker.Progress) {
+    func tell(_ job: Job, _ progress: FileWorker.Progress) {
         job.progress = progress
+        if !job.isPaused { job.pace.add(progress.done, at: Double(DispatchTime.now().uptimeNanoseconds) / 1e9) }
         job.window?.showStatus()
+    }
+    /// "12 MB/s  ·  about 3 min left", for a copy that has been under way for a while.
+    func pace(of job: Job) -> String? {
+        guard !job.isPaused, let progress = job.progress, progress.total > 1 << 20,
+              let now = job.pace.estimate(total: progress.total, after: app.outside.paceAfter) else { return nil }
+        return "\(app.settings.wording.size(now.speed))/s  ·  \(Pace.left(now.left))"
+    }
+
+    /// Holds the job that is being done, or lets it go on. What is held is not under way, and doesn't keep the Mac awake.
+    func togglePause() {
+        guard let job = jobs.first, !job.isAsking else { return }
+        job.pace.reset()
+        if job.isPaused { goOn(job) } else {
+            job.gate.hold(true)
+            Work.end()
+            keepAwake(false)
+        }
+        app.windows.forEach { $0.showStatus() }
+    }
+    private func goOn(_ job: Job) {
+        guard job.isPaused else { return }
+        Work.begin()
+        keepAwake(true)
+        job.gate.hold(false)
     }
 
     /// Runs on the worker's thread, which waits here for the answer.
     private nonisolated static func ask(_ conflict: Conflict, _ job: Job) -> (Conflict.Answer, forAll: Bool) {
         let gate = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var answer: (Conflict.Answer, forAll: Bool) = (.stop, false)
+        // No question while it is paused.
+        job.gate.pass()
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard let window = job.window, !window.isClosed, !job.stop.isUp else { return _ = gate.signal() }
                 // While a question waits nothing is under way, so the Mac may sleep.
                 let changes = window.changes
+                // Paused in the last moment: the question shows all the same.
+                changes.goOn(job)
+                job.isAsking = true
                 Work.end()
                 changes.keepAwake(false)
-                window.ask(conflict) { Work.begin(); changes.keepAwake(true); answer = ($0, $1); gate.signal() }
+                window.ask(conflict) { job.isAsking = false; Work.begin(); changes.keepAwake(true); answer = ($0, $1); gate.signal() }
             }
         }
         gate.wait()
@@ -153,7 +235,15 @@ import FileWorker
     }
 
     func stop(_ window: BrowserController? = nil) {
-        for job in jobs where window == nil || job.window === window { job.stop.raise(); job.window?.dropQuestions(onlyOfChange: true) }
+        // Those that wait first, so that none of them begins when the first one ends.
+        for job in jobs.reversed() where window == nil || job.window === window { stop(job) }
+    }
+    func stop(_ job: Job) {
+        guard jobs.contains(where: { $0 === job }) else { return }
+        job.stop.raise()
+        job.window?.dropQuestions(onlyOfChange: true)
+        if job.gate.drop() { return job.end() }
+        goOn(job)
     }
     /// Stops everything; `then` runs when the item at hand is whole.
     func stopAll(then: @escaping () -> Void) {

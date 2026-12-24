@@ -31,6 +31,8 @@ import UniformTypeIdentifiers
     var readingTime = 60.0, typingTime = 60.0
     /// How long a drag rests on a folder before it opens.
     var springDelay = 0.7
+    /// How long a copy runs before its speed and the time left are said; in seconds.
+    var paceAfter = 3.0
     /// Whether the button that drags is still down.
     var isDragging: Bool { buttonIsDown }
     var buttonIsDown = true
