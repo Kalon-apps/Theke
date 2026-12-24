@@ -100,7 +100,7 @@ public struct KeyMap: Sendable {
     public init(own: [Command: [KeySequence]] = [:], vim: Bool = false) {
         func collides(_ a: KeySequence, _ b: KeySequence) -> Bool { a.starts(with: b) || b.starts(with: a) }
         let taken = own.values.flatMap { $0 }
-        for command in Command.allCases {
+        for command in Command.all {
             let usual = ((vim ? command.info.vim : []) + command.info.keys).map { KeySequence(keys: $0)! }
             let keys = own[command] ?? usual.filter { key in !taken.contains { collides($0, key) } }
             sequences[command] = keys
@@ -117,7 +117,7 @@ public struct KeyMap: Sendable {
 
     /// What can follow, for the hint while a sequence is open.
     public func continuations(of keys: KeySequence) -> [(keys: String, command: Command)] {
-        Command.allCases.flatMap { command in
+        Command.all.flatMap { command in
             self.keys(for: command).filter { $0.count > keys.count && $0.starts(with: keys) }
                 .map { (Array($0[keys.count...]).symbols, command) }
         }

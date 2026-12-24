@@ -61,11 +61,11 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | | Keys | More with `keys = "vim"` | Name in the settings |
 | --- | --- | --- | --- |
 | Quick preview | `space` `cmd+y` |  | `quick_preview` |
-| Preview at the side | `cmd+i` `f8` | `i` | `toggle_preview` |
+| Preview at the side | `cmd+alt+p` `f8` | `i` | `toggle_preview` |
 | Sidebar | `cmd+b` `cmd+alt+s` `f9` | `b` | `toggle_sidebar` |
 | Hidden files | `cmd+shift+.` | `.` | `toggle_hidden` |
-| View as list | `cmd+shift+1` | `z l` | `view_list` |
-| View as columns | `cmd+shift+2` | `z c` | `view_columns` |
+| View as list | `cmd+shift+1` `cmd+alt+1` | `z l` | `view_list` |
+| View as columns | `cmd+shift+2` `cmd+alt+2` | `z c` | `view_columns` |
 | Full screen | `cmd+ctrl+f` |  | `full_screen` |
 
 ## Sorting

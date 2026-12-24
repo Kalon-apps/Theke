@@ -11,6 +11,33 @@ public enum Change: Equatable, Sendable {
     case rename(String, to: String)
     case newFolder(in: String, name: String)
     case newFile(in: String, name: String)
+    /// Each to its new name in the folder it is in, all or none. Names may change places.
+    case renameMany([Renaming])
+    /// A new folder with these in it.
+    case gather([String], in: String, name: String)
+    case alias([String], to: String)
+    case link([String], to: String)
+    /// Out of the Trash, to where they were.
+    case putBack([String])
+    /// Can't be undone. The window asks before.
+    case emptyTrash
+    case compress([String], to: String, ArchiveKind)
+    /// `only`: names inside of the archive, or everything.
+    case extract(String, to: String, only: [String]?)
+    case attributes([String], Attributes)
+}
+public struct Renaming: Equatable, Sendable {
+    public let path: String, name: String
+    public init(_ path: String, to name: String) { (self.path, self.name) = (path, name) }
+}
+public enum ArchiveKind: String, CaseIterable, Sendable { case zip, tarGz = "tar.gz", tarXz = "tar.xz", tar }
+/// What of a file is changed besides its content and name. nil stays as it is.
+public struct Attributes: Equatable, Sendable {
+    /// The nine bits rwxrwxrwx.
+    public var mode: UInt16?
+    public var tags: [String]?
+    public var isLocked: Bool?
+    public init(mode: UInt16? = nil, tags: [String]? = nil, isLocked: Bool? = nil) { (self.mode, self.tags, self.isLocked) = (mode, tags, isLocked) }
 }
 
 /// The name is taken at the goal.
@@ -104,7 +131,7 @@ public final class Worker: @unchecked Sendable {
         return withRoom { self.carryOut(change, ask, goOn, tell) }
     }
     private func carryOut(_ change: Change, _ ask: @escaping Ask, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> Outcome {
-        let makesRoom = switch change { case .trash, .deleteForGood: true; default: false }
+        let makesRoom = switch change { case .trash, .deleteForGood, .emptyTrash: true; default: false }
         return run(ChangeNote(role: .change, of: nil, title: Worker.title(change), isFinal: Worker.isFinal(change)), makesRoom: makesRoom, goOn, tell) { outcome in
             var answers = Answers(ask)
             switch change {
@@ -122,6 +149,14 @@ public final class Worker: @unchecked Sendable {
                     if let trouble = Names.check(name, was: Worker.name(path)) { throw trouble }
                     return try self.move(path, to: Worker.join(folder, name), replacing: nil)
                 }
+            case .renameMany(let all): try self.renameMany(all, &outcome)
+            case .gather(let paths, let folder, let name): try self.gather(Worker.roots(paths), folder, name, &outcome)
+            case .alias(let paths, let folder), .link(let paths, let folder): try self.link(paths, folder, isAlias: { if case .alias = change { return true }; return false }(), &outcome)
+            case .putBack(let paths): try self.putBack(paths, &outcome)
+            case .emptyTrash: try self.emptyTrash(&outcome)
+            case .compress(let paths, let goal, let kind): try self.compress(Worker.roots(paths), goal, kind, &answers, &outcome)
+            case .extract(let archive, let folder, let only): try self.extract(archive, folder, only, &answers, &outcome)
+            case .attributes(let paths, let attributes): try self.set(attributes, paths, &outcome)
             case .newFolder(let folder, let name), .newFile(let folder, let name): try self.each([Worker.join(folder, name)], &outcome) { path in
                 if let trouble = Names.check(name) { throw trouble }
                 let parent = try Folder(folder)
@@ -177,7 +212,7 @@ public final class Worker: @unchecked Sendable {
     }
 
     /// One item that fails doesn't stop the others, unless all of them would fail.
-    private func each(_ paths: [String], _ outcome: inout Outcome, _ work: (String) throws -> String?) throws {
+    func each(_ paths: [String], _ outcome: inout Outcome, _ work: (String) throws -> String?) throws {
         for path in paths {
             guard course.goOn() else { throw Trouble.stopped }
             hand.culprit = []
@@ -191,7 +226,7 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
-    static func isFinal(_ change: Change) -> Bool { if case .deleteForGood = change { return true }; return false }
+    static func isFinal(_ change: Change) -> Bool { switch change { case .deleteForGood, .emptyTrash: true; default: false } }
     public static func title(_ change: Change) -> String {
         func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(name(paths[0]))”" : "\(paths.count) items" }
         switch change {
@@ -202,11 +237,20 @@ public final class Worker: @unchecked Sendable {
         case .rename(let path, let new): return "Rename \(what([path])) to “\(new)”"
         case .newFolder(_, let name): return "New folder “\(name)”"
         case .newFile(_, let name): return "New file “\(name)”"
+        case .renameMany(let all): return "Rename \(what(all.map(\.path)))"
+        case .gather(let paths, _, let name): return "Move \(what(paths)) to the new folder “\(name)”"
+        case .alias(let paths, _): return "Make an alias of \(what(paths))"
+        case .link(let paths, _): return "Make a link to \(what(paths))"
+        case .putBack(let paths): return "Put \(what(paths)) back"
+        case .emptyTrash: return "Empty the Trash"
+        case .compress(let paths, let goal, _): return "Compress \(what(paths)) to “\(name(goal))”"
+        case .extract(let archive, let folder, _): return "Extract “\(name(archive))” to “\(name(folder))”"
+        case .attributes(let paths, let a): return "Change the \(a.tags != nil ? "tags" : a.mode != nil ? "permissions" : "lock") of \(what(paths))"
         }
     }
     /// The same once it is done: "Copy" becomes "Copied".
     public static func doneTitle(_ title: String) -> String {
-        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
+        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
         return title
     }
     /// Without what goes along anyway, because the folder it is in is there too.

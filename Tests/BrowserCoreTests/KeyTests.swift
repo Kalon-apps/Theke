@@ -6,11 +6,11 @@ import Testing
     private func seq(_ s: String) -> KeySequence { KeySequence(keys: s)! }
 
     @Test func everyCommandHasATitleAndKeysThatCanBeRead() {
-        for c in Command.allCases {
+        for c in Command.all {
             #expect(!c.title.isEmpty && (c == .about || !(c.info.keys + c.info.vim).isEmpty))
             for k in c.info.keys + c.info.vim { #expect(KeySequence(keys: k) != nil, "\(k)") }
         }
-        #expect(Set(Command.allCases.map(\.title)).count == Command.allCases.count)
+        #expect(Set(Command.all.map(\.title)).count == Command.all.count)
     }
     @Test func noTwoCommandsShareAKey() {
         var all: [(KeySequence, Command)] = []
@@ -67,14 +67,14 @@ import Testing
     }
     @Test func usuallyNoKeyThatWritesIsACommand() {
         let usual = KeyMap()
-        for c in Command.allCases {
+        for c in Command.all {
             for keys in usual.keys(for: c) { #expect(!keys[0].isText && keys.count == 1, "\(c) \(keys.symbols)") }
         }
         #expect(usual.command(for: seq("space")) == .quick_preview && usual.command(for: seq("backspace")) == nil)
     }
     @Test func optionAloneBelongsToTheWindowManager() {
         for map in [KeyMap(), KeyMap(vim: true)] {
-            for c in Command.allCases { for chord in map.keys(for: c).joined() { #expect(!chord.modifiers.contains(.option) || !chord.modifiers.isDisjoint(with: [.command, .control]), "\(c)") } }
+            for c in Command.all { for chord in map.keys(for: c).joined() { #expect(!chord.modifiers.contains(.option) || !chord.modifiers.isDisjoint(with: [.command, .control]), "\(c)") } }
         }
     }
     @Test func theUsualKeysOfTheMac() {
@@ -84,7 +84,7 @@ import Testing
             ("cmd+backspace", .trash), ("cmd+shift+n", .new_folder), ("cmd+n", .new_window), ("cmd+f", .filter), ("cmd+shift+f", .search),
             ("cmd+l", .edit_path), ("cmd+shift+g", .edit_path), ("cmd+[", .back), ("cmd+]", .forward), ("cmd+up", .parent_folder), ("cmd+down", .open),
             ("cmd+1", .tab_1), ("cmd+8", .tab_8), ("cmd+9", .last_tab), ("ctrl+tab", .next_tab), ("ctrl+shift+tab", .previous_tab), ("cmd+shift+.", .toggle_hidden),
-            ("cmd+b", .toggle_sidebar), ("cmd+i", .toggle_preview), ("cmd+,", .open_settings), ("cmd+d", .duplicate), ("return", .open), ("escape", .clear),
+            ("cmd+b", .toggle_sidebar), ("cmd+alt+p", .toggle_preview), ("cmd+,", .open_settings), ("cmd+d", .duplicate), ("return", .open), ("escape", .clear),
             ("left", .parent_folder), ("right", .enter_folder), ("cmd+/", .show_keys), ("cmd+q", .quit), ("f5", .refresh), ("cmd+shift+1", .view_list), ("cmd+shift+2", .view_columns),
         ]
         for map in [KeyMap(), KeyMap(vim: true)] { for (k, c) in all { #expect(map.command(for: seq(k)) == c, "\(k)") } }

@@ -877,6 +877,11 @@ import FileWorker
         case .copy_path: copy(pane.chosenPaths.isEmpty ? [pane.folder] : pane.chosenPaths, "path")
         case .copy_name: copy(pane.chosenPaths.map(Paths.name), "name")
         case .pin_folder: if let folder = folderHere() ?? (isInSidebar ? nil : pane.folder) { togglePin(folder) }
+        case .compress, .compress_as, .extract, .extract_to: archive(command)
+        case .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash: tidy(command)
+        case .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications: extra(command)
+        case .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places: arrange(command)
+        case .open_settings_file: app.openSettingsFile()
         case .command_palette: showPalette()
         case .show_keys: showKeys()
         case .open_settings: app.openSettingsFile()

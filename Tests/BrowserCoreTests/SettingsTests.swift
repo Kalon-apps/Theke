@@ -86,7 +86,7 @@ import Testing
         // With every line switched on it still says the same.
         let on = file.split(separator: "\n").map { $0.hasPrefix("# ") && $0.contains(" = ") && !$0.contains("example") ? String($0.dropFirst(2)) : String($0) }
         var s = try Settings.parse(on.joined(separator: "\n"))
-        #expect(s.keys.count == Command.allCases.count)
+        #expect(s.keys.count == Command.all.count)
         s.keys = [:]
         s.colors = ColorChoice()
         #expect(s == Settings())
@@ -97,7 +97,7 @@ import Testing
         #expect(repository("docs/settings.md") == settings && repository("docs/keys.md") == keys, "run make docs")
         for row in SettingRow.all { #expect(settings.contains("| `\(row.name)` |")) }
         for role in Palette.Role.allCases { #expect(settings.contains("| `\(role.rawValue)` |")) }
-        for command in Command.allCases { #expect(keys.contains("| `\(command.rawValue)` |")) }
+        for command in Command.all { #expect(keys.contains("| `\(command.rawValue)` |")) }
     }
 }
 

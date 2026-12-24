@@ -27,7 +27,7 @@ import BrowserCore
     static func groups(_ map: KeyMap, _ changes: Bool = true) -> [Group] {
         Command.Group.allCases.map { group in
             var rows: [(title: String, keys: [String], isOff: Bool)] = []
-            for command in Command.allCases where command.info.group == group {
+            for command in Command.all where command.info.group == group {
                 let keys = map.keys(for: command).map(\.symbols)
                 // Eight lines that say the same would only fill the page.
                 if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "cmd+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "cmd+8")!] { rows.append(("Tab 1 to 8", ["⌘1 … ⌘8"], false)); continue }

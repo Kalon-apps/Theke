@@ -117,7 +117,7 @@ public struct Settings: Equatable, Sendable {
         for (name, value) in table.sorted(by: { (lines["keys." + $0.key] ?? 0, $0.key) < (lines["keys." + $1.key] ?? 0, $1.key) }) {
             let place = "keys." + name
             guard let command = Command(rawValue: name) else {
-                mistakes.append((place, "there is no command \"\(name)\"" + Nearest.hint(name, Command.allCases.map(\.rawValue))))
+                mistakes.append((place, "there is no command \"\(name)\"" + Nearest.hint(name, Command.all.map(\.rawValue))))
                 continue
             }
             guard let texts = value.string.map({ [$0] }) ?? value.array.flatMap({ all in

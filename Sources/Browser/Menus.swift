@@ -48,7 +48,7 @@ extension App {
             item.keyEquivalentModifierMask = flags
             return item
         }
-        func all(_ group: Command.Group) -> [NSMenuItem?] { Command.allCases.filter { $0.info.group == group }.map(command) }
+        func all(_ group: Command.Group) -> [NSMenuItem?] { Command.all.filter { $0.info.group == group }.map(command) }
 
         let program = NSMenu.make(Product.name, [
             command(.about), nil, command(.open_settings), nil,

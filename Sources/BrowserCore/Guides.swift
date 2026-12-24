@@ -13,7 +13,7 @@ public enum Guides {
             for row in SettingRow.all where row.section == section { out += "# \(row.name) = \(row.write(usual))  # \(row.help)\n" }
         }
         out += "\n# Your own keys, for example: down = [\"down\", \"ctrl+n\"]. An empty list takes all keys away from a command.\n[keys]\n"
-        for command in Command.allCases {
+        for command in Command.all {
             out += "# \(command.rawValue) = \(SettingRow.write(command.info.keys))  # \(command.title)\n"
         }
         out += "\n# Single colours. For light or dark only, write them under [colors.light] or [colors.dark].\n[colors]\n"
@@ -37,7 +37,7 @@ public enum Guides {
             """
         for group in Command.Group.allCases {
             out += "\n## \(group.rawValue)\n\n| | Keys | More with `keys = \"vim\"` | Name in the settings |\n| --- | --- | --- | --- |\n"
-            for command in Command.allCases where command.info.group == group {
+            for command in Command.all where command.info.group == group {
                 func written(_ keys: [String]) -> String { keys.map { "`\($0)`" }.joined(separator: " ") }
                 out += "| \(command.title) | \(written(command.info.keys)) | \(written(command.info.vim)) | `\(command.rawValue)` |\n"
             }

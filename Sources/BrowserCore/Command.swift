@@ -2,17 +2,29 @@
 /// docs/keys.md all come from this list.
 public enum Command: String, CaseIterable, Sendable {
     case down, up, enter_folder, parent_folder, open, first, last, half_page_down, half_page_up, page_down, page_up
-    case back, forward, go_home, go_desktop, go_documents, go_downloads, go_root, edit_path, refresh
+    case back, forward, go_home, go_desktop, go_documents, go_downloads, go_applications, go_trash, go_root, recent_places, edit_path, connect_server, eject, refresh
     case filter, search
     case select_down, select_up, toggle_selection, select_range, select_all, invert_selection, select_pattern, clear
-    case quick_preview, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, full_screen
+    case quick_preview, show_info, toggle_preview, toggle_sidebar, toggle_hidden, view_list, view_columns, view_grid, two_panes, folder_sizes, full_screen
     case sort_name, sort_kind, sort_size, sort_changed, sort_created, sort_added, reverse_sort
+    case group_none, group_kind, group_changed, group_size
     case new_tab, close_tab, reopen_tab, next_tab, previous_tab, open_in_tab, open_in_background_tab
     case tab_1, tab_2, tab_3, tab_4, tab_5, tab_6, tab_7, tab_8, last_tab
     case new_window, open_in_window, close_window, switch_area
-    case open_with, look_inside, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
-    case copy_files, cut_files, paste, move_here, duplicate, rename, new_folder, new_file, trash, delete_for_good, undo, redo, stop_change
-    case command_palette, show_keys, open_settings, about, quit
+    case open_with, look_inside, share, show_in_finder, open_terminal, copy_path, copy_name, pin_folder, show_menu
+    case copy_files, cut_files, paste, move_here, copy_to_other, move_to_other, duplicate, make_alias, make_link, rename, rename_many, new_folder, folder_with_selection, new_file
+    case compress, compress_as, extract, extract_to, edit_tags, trash, put_back, empty_trash, delete_for_good, undo, redo, stop_change
+    case command_palette, show_keys, open_settings, open_settings_file, about, quit
+
+    /// In the list, but not built yet: nothing shows them and no key belongs to them.
+    static let unfinished: Set<Command> = [
+        .compress, .compress_as, .extract, .extract_to,
+        .rename_many, .folder_with_selection, .make_alias, .make_link, .put_back, .empty_trash, .go_trash,
+        .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
+        .view_grid, .group_none, .group_kind, .group_changed, .group_size, .two_panes, .copy_to_other, .move_to_other, .recent_places,
+        .open_settings_file,
+    ]
+    public static let all = allCases.filter { !unfinished.contains($0) }
 
     public enum Group: String, CaseIterable, Sendable {
         case moving = "Moving", going = "Going places", finding = "Finding", selecting = "Selecting", looking = "Looking", sorting = "Sorting"
@@ -40,6 +52,11 @@ public enum Command: String, CaseIterable, Sendable {
         case .go_desktop: return ("Desktop", .going, ["cmd+shift+d"], ["g e"])
         case .go_documents: return ("Documents", .going, ["cmd+shift+o"], ["g o"])
         case .go_downloads: return ("Downloads", .going, ["cmd+alt+l"], ["g d"])
+        case .go_applications: return ("Applications", .going, ["cmd+shift+a"], ["g a"])
+        case .go_trash: return ("The Trash", .going, [], ["g x"])
+        case .recent_places: return ("Recent places", .going, ["cmd+ctrl+r"], ["g r"])
+        case .connect_server: return ("Connect to a server", .going, ["cmd+k"], ["g s"])
+        case .eject: return ("Eject the disk", .going, ["cmd+e"], ["g E"])
         case .go_root: return ("The whole disk", .going, ["cmd+shift+c"], ["g /"])
         case .edit_path: return ("Type a path", .going, ["cmd+l", "cmd+shift+g"], [":"])
         case .refresh: return ("Read the folder again", .going, ["f5"], ["R"])
@@ -57,11 +74,15 @@ public enum Command: String, CaseIterable, Sendable {
         case .clear: return ("Clear filter and selection", .selecting, ["escape"], [])
 
         case .quick_preview: return ("Quick preview", .looking, ["space", "cmd+y"], [])
-        case .toggle_preview: return ("Preview at the side", .looking, ["cmd+i", "f8"], ["i"])
+        case .toggle_preview: return ("Preview at the side", .looking, ["cmd+alt+p", "f8"], ["i"])
+        case .show_info: return ("Info", .looking, ["cmd+i"], ["I"])
         case .toggle_sidebar: return ("Sidebar", .looking, ["cmd+b", "cmd+alt+s", "f9"], ["b"])
         case .toggle_hidden: return ("Hidden files", .looking, ["cmd+shift+."], ["."])
-        case .view_list: return ("View as list", .looking, ["cmd+shift+1"], ["z l"])
-        case .view_columns: return ("View as columns", .looking, ["cmd+shift+2"], ["z c"])
+        case .view_list: return ("View as list", .looking, ["cmd+shift+1", "cmd+alt+1"], ["z l"])
+        case .view_columns: return ("View as columns", .looking, ["cmd+shift+2", "cmd+alt+2"], ["z c"])
+        case .view_grid: return ("View as grid", .looking, ["cmd+alt+3"], ["z g"])
+        case .two_panes: return ("Two folders side by side", .looking, ["f3"], ["z 2"])
+        case .folder_sizes: return ("Measure the folders", .looking, [], ["z s"])
 
         case .full_screen: return ("Full screen", .looking, ["cmd+ctrl+f"], [])
 
@@ -72,6 +93,10 @@ public enum Command: String, CaseIterable, Sendable {
         case .sort_created: return ("Sort by date created", .sorting, [], [", b"])
         case .sort_added: return ("Sort by date added", .sorting, [], [", a"])
         case .reverse_sort: return ("Turn the order around", .sorting, [], [", r"])
+        case .group_none: return ("Without groups", .sorting, [], [", N"])
+        case .group_kind: return ("Group by kind", .sorting, [], [", K"])
+        case .group_changed: return ("Group by date changed", .sorting, [], [", C"])
+        case .group_size: return ("Group by size", .sorting, [], [", S"])
 
         case .new_tab: return ("New tab", .tabs, ["cmd+t"], ["t"])
         case .close_tab: return ("Close tab", .tabs, ["cmd+w"], [])
@@ -96,6 +121,7 @@ public enum Command: String, CaseIterable, Sendable {
 
         case .open_with: return ("Open with…", .files, [], ["O"])
         case .look_inside: return ("Look inside a package", .files, [], ["L"])
+        case .share: return ("Share", .files, [], ["S"])
         case .show_in_finder: return ("Show in Finder", .files, ["cmd+alt+r"], ["g f"])
         case .open_terminal: return ("Terminal here", .files, ["ctrl+`", "f4"], ["!"])
         case .copy_path: return ("Copy the path", .files, ["cmd+alt+c"], ["c p"])
@@ -108,6 +134,19 @@ public enum Command: String, CaseIterable, Sendable {
         case .paste: return ("Paste", .changing, ["cmd+v"], ["p"])
         case .move_here: return ("Move here what was copied", .changing, ["cmd+alt+v"], ["P"])
         case .duplicate: return ("Duplicate", .changing, ["cmd+d"], ["c c"])
+        case .copy_to_other: return ("Copy to the other side", .changing, ["f6"], ["c o"])
+        case .move_to_other: return ("Move to the other side", .changing, ["shift+f6"], ["c O"])
+        case .make_alias: return ("Make an alias", .changing, ["cmd+ctrl+a"], ["c l"])
+        case .make_link: return ("Make a link", .changing, [], ["c L"])
+        case .rename_many: return ("Rename many", .changing, ["cmd+shift+r", "shift+f2"], ["c r"])
+        case .folder_with_selection: return ("New folder with the selection", .changing, ["cmd+ctrl+n"], ["c a"])
+        case .compress: return ("Compress", .changing, ["cmd+alt+z"], ["c z"])
+        case .compress_as: return ("Compress as…", .changing, [], ["c Z"])
+        case .extract: return ("Extract here", .changing, ["cmd+alt+x"], ["c x"])
+        case .extract_to: return ("Extract to…", .changing, [], ["c X"])
+        case .edit_tags: return ("Tags", .changing, [], ["c t"])
+        case .put_back: return ("Put back", .changing, [], ["d p"])
+        case .empty_trash: return ("Empty the Trash", .changing, ["cmd+shift+backspace"], ["d E"])
         case .rename: return ("Rename", .changing, ["cmd+r", "f2"], ["r"])
         case .new_folder: return ("New folder", .changing, ["cmd+shift+n"], ["a"])
         case .new_file: return ("New empty file", .changing, ["cmd+alt+n"], ["A"])
@@ -120,6 +159,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .command_palette: return ("All commands", .program, ["cmd+shift+p"], [])
         case .show_keys: return ("All keys", .program, ["cmd+/", "f1"], ["?"])
         case .open_settings: return ("Settings file", .program, ["cmd+,"], [])
+        case .open_settings_file: return ("Settings file in the editor", .program, ["cmd+alt+,"], [])
         case .about: return ("About \(Product.name)", .program, [], [])
         case .quit: return ("Quit", .program, ["cmd+q"], [])
         }

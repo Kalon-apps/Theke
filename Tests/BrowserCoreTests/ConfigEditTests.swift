@@ -60,6 +60,6 @@ import Testing
             #expect(text.contains("\n# \(row.name) = \(row.write(usual))  # \(row.help)\n\(row.name) = "), "\(row.name) stands under its line")
             #expect(try Settings.parse(text) == usual && set(text, row.section, row.name, nil) == start, "\(row.name)")
         }
-        for command in Command.allCases { #expect(try set(set(start, "keys", command.rawValue, "[\"f7\"]"), "keys", command.rawValue, nil) == start) }
+        for command in Command.all { #expect(try set(set(start, "keys", command.rawValue, "[\"f7\"]"), "keys", command.rawValue, nil) == start) }
     }
 }

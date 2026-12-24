@@ -56,7 +56,7 @@ extension NSTextField {
     private static let order: [Command.Group] = [.changing, .tabs, .files, .finding, .going, .looking, .selecting, .sorting, .moving]
     private func find(_ text: String) {
         let words = NameTest(words: text), start = NameTest(start: text)
-        let all = Command.allCases.filter { $0 != .command_palette && words.accepts(([$0.title, $0.rawValue] + $0.otherWords).joined(separator: " ")) && !(words.acceptsAll && $0.isOnlyAKey) }
+        let all = Command.all.filter { $0 != .command_palette && words.accepts(([$0.title, $0.rawValue] + $0.otherWords).joined(separator: " ")) && !(words.acceptsAll && $0.isOnlyAKey) }
         // First what one does with files, and all that begins with the text; at the end what is only a key.
         func place(_ c: Command) -> Int {
             if c.isOnlyAKey { return 30 }
