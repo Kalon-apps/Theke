@@ -538,9 +538,12 @@ import FileWorker
         new.view = pane.view
         new.owner = self
         new.folderView = { [weak app] in app?.folderView($0) }
-        panes.insert(new, at: front + 1)
+        new.opener = pane
+        // Behind those that were opened from the same tab, so several stand in the order in which they were opened.
+        let i = inFront == true ? front + 1 : panes[(front + 1)...].firstIndex { $0.opener !== pane } ?? panes.count
+        panes.insert(new, at: i)
         new.go(folder, item: visit?.item)
-        if inFront ?? look.settings.newTabInFront { selectTab(front + 1) } else { updateTabs(); layout() }
+        if inFront ?? look.settings.newTabInFront { selectTab(i) } else { updateTabs(); layout() }
     }
 
     func selectTab(_ i: Int) {

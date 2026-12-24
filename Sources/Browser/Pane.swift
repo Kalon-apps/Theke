@@ -30,6 +30,8 @@ import Foundation
     var isUnread: Bool { state == .reading && reading == nil }
     private(set) var history: History
     private(set) var state = State.reading
+    /// The tab from which this one was opened.
+    weak var opener: Pane?
     /// The items of the folder.
     private(set) var model: FolderModel
     /// The finds of a search, if there is one.

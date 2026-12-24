@@ -113,4 +113,13 @@ import Testing
         #expect(map.commands(collidingWith: KeySequence(keys: "cmd+t")!) == [.new_tab])
         #expect(map.commands(collidingWith: KeySequence(keys: "g")!).contains(.first) && map.commands(collidingWith: KeySequence(keys: "cmd+j")!).isEmpty)
     }
+    /// Whatever a person wants on whatever key: each command, written into the file, in both ways of typing.
+    @Test(arguments: [false, true]) func everyCommandTakesAnotherKey(vim: Bool) throws {
+        for command in Command.all {
+            let own = try Settings.parse("[keys]\n\(command.rawValue) = [\"cmd+ctrl+alt+shift+j\", \"f7\"]\n").keys, map = KeyMap(own: own, vim: vim)
+            #expect(map.keys(for: command).map(\.written).count == 2 && map.command(for: KeySequence(keys: "f7")!) == command && map.command(for: KeySequence(keys: "cmd+ctrl+alt+shift+j")!) == command, "\(command)")
+            for old in KeyMap(vim: vim).keys(for: command) { #expect(map.command(for: old) == nil, "\(command) still has \(old.written)") }
+            #expect(KeyMap(own: try Settings.parse("[keys]\n\(command.rawValue) = []\n").keys, vim: vim).keys(for: command).isEmpty, "\(command) without a key")
+        }
+    }
 }

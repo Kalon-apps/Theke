@@ -91,4 +91,24 @@ import Testing
         s.window.go(t.path); await s.settle(); s.pane.shown.setCursor(s.rows.firstIndex(of: "Empty")); s.window.run(.show_original); await s.settle()
         #expect(s.folder == "" && s.status.contains("no link and no alias"))
     }
+    /// At the next start one of the folders is gone, and there are many of them.
+    @Test func manyTabsComeBackAndAFolderThatIsGoneDoesNoHarm() async {
+        let home = TestFolder.ordinary(), s = await Stage(home, config: "[general]\nstart_in = \"last\"", vim: false)
+        for n in 1...30 { home.folder("many/\(n)"); s.window.openTab(home.path + "/many/\(n)", inFront: false) }
+        s.window.selectTab(15)
+        await s.settle()
+        #expect(s.window.panes.count == 31)
+        s.app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        try? FileManager.default.removeItem(atPath: home.path + "/many/15")
+        let next = App(Surroundings(["HOME": home.path]), Outside())
+        next.openFirstWindow()
+        let window = next.windows[0]
+        #expect(window.panes.count == 31 && window.panes[1...30].map { Paths.name($0.folder) } == (1...30).map(String.init), "in the order in which they were opened")
+        #expect(await s.until { window.pane.state == .failed(.missing) }, "\(window.pane.state)")
+        window.run(.next_tab)
+        #expect(await s.until { window.pane.folder.hasPrefix(home.path + "/many/") && window.pane.state == .ready })
+        while window.panes.count > 1 { window.run(.close_tab) }
+        for _ in 1...3 { window.run(.reopen_tab) }
+        #expect(window.panes.count == 4)
+    }
 }
