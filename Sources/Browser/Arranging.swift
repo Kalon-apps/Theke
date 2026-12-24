@@ -55,7 +55,7 @@ extension BrowserController {
 
     /// The folder the cursor is on, beside the one it is in.
     private func openOnOtherSide() {
-        guard let folder = folderHere() else { return }
+        guard let folder = folderHere() else { return say("Only a folder opens on the other side") }
         if pane.beside == nil { openSide() }
         pane.beside?.go(folder)
     }
