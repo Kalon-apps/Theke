@@ -38,7 +38,7 @@ import FileWorker
     /// This window's own; new windows begin with what was chosen last.
     private(set) var showsSidebar: Bool
     private(set) var showsPreview: Bool
-    private(set) var isInSidebar = false
+    var isInSidebar = false
     /// The key that is being handled comes from macOS repeating it.
     private(set) var isKeyHeld = false
     var question: QuestionView?
@@ -266,7 +266,10 @@ import FileWorker
 
     private func showPane() {
         let pane = pane
-        if pane.state == .ready { app.entered(pane.folder) }
+        if pane.state == .ready {
+            app.entered(pane.folder)
+            app.visited(pane.folder)
+        }
         updateTabs()
         window.title = pane.title
         window.representedURL = nil
@@ -686,14 +689,15 @@ import FileWorker
         }
         guard keysView != nil || about != nil || palette != nil else { return nil }
         let command = command(chords)
-        if palette != nil {
+        if let palette {
             guard let command else { return false }
             if command.yieldsToText { return leaveToText(event, command) }
+            if command == .open_in_tab, palette.openInTab() { return true }
         } else if command == nil, let keysView, let chord = chords.first {
             keysKey(keysView, chord)
             return true
         }
-        let isAgain = command == .command_palette && palette != nil
+        let isAgain = command != nil && command == palette?.opener
         closeOverlays()
         if let command, !isAgain { run(command) }
         return true

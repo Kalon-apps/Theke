@@ -14,6 +14,7 @@ extension BrowserController {
         case .bigger: resize(1)
         case .smaller: resize(-1)
         case .usual_zoom: resize(0)
+        case .recent_places: showPlaces()
         default: break
         }
     }
@@ -23,6 +24,42 @@ extension BrowserController {
         app.prefer { $0.group = grouping }
         if let cursor = pane.shown.cursor { active?.reveal(cursor) }
         if pane.view == .columns, grouping != .none { say("Columns have no groups; list and grid show them") }
+    }
+
+    // MARK: Recent places
+
+    private func showPlaces() {
+        let lines = places(besides: pane.folder)
+        let view = ChoiceView(look, hint: "Where do you want to go?", nothing: lines.isEmpty ? "You have not been anywhere else yet" : "No place is called that", lines)
+        view.opener = .recent_places
+        show(view)
+    }
+
+    /// The folders visited lately, then the pinned ones and the disks, each once.
+    private func places(besides here: String) -> [Choice] {
+        let home = app.surroundings.home
+        var seen: Set<String> = [here], lines: [Choice] = []
+        func leave(_ view: BrowserController?) { view?.closeOverlays(); view?.isInSidebar = false }
+        func add(_ path: String, _ title: String, _ symbol: String) {
+            guard seen.insert(path).inserted else { return }
+            // "~" alone beside a name says nothing.
+            let above = path == home ? "" : Paths.parent(path).map { $0 == home ? "" : Paths.short($0, home: home) } ?? ""
+            var line = Choice(id: path, title: title, detail: above, words: [Paths.short(path, home: home)], sign: .symbol(symbol)) { [weak self] in leave(self); self?.go(path) }
+            line.inTab = { [weak self] in leave(self); self?.openTab(path, inFront: true) }
+            lines.append(line)
+        }
+        let recent = app.recent
+        for path in recent { add(path, path == home ? "Home" : Paths.name(path), "clock") }
+        for pin in app.pins.places(home: home) { add(pin.path, pin.title, "pin.fill") }
+        for disk in app.disks where !disk.isImage { add(disk.path, disk.name, disk.canEject ? "externaldrive" : "internaldrive") }
+        if !recent.isEmpty {
+            lines.append(Choice(id: "forget", title: "Forget all recent places", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
+                leave(self)
+                self?.app.forgetRecent()
+                self?.say("The list of recent places is empty now")
+            })
+        }
+        return lines
     }
 
     // MARK: List and grid

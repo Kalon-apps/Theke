@@ -21,7 +21,7 @@ public enum Command: String, CaseIterable, Sendable {
         .compress, .compress_as, .extract, .extract_to,
         .put_back, .empty_trash, .go_trash,
         .show_info, .share, .edit_tags, .folder_sizes, .connect_server, .eject, .go_applications,
-        .two_panes, .copy_to_other, .move_to_other, .recent_places,
+        .two_panes, .copy_to_other, .move_to_other,
     ]
     public var isBuilt: Bool { !Command.unfinished.contains(self) }
     public static let all = allCases.filter(\.isBuilt)
@@ -196,6 +196,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .smaller: return ["Zoom out", "Smaller text", "Smaller pictures"]
         case .usual_zoom: return ["Actual", "Reset"]
         case .view_grid: return ["Icons", "Thumbnails"]
+        case .recent_places: return ["History", "Visited", "Pinned", "Disks"]
         default: return []
         }
     }

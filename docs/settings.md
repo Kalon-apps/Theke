@@ -18,6 +18,7 @@ How the program behaves.
 | `return_key` | `"open"` | "open" or "rename" | what Return does with a file: open it, or change its name as in the Finder; that needs file_changes |
 | `file_changes` | `false` | true or false | let the program change files: copy, move, rename, Trash, undo; when off it can only show them |
 | `ask_before_trash` | `false` | true or false | ask before something goes to the Trash |
+| `recent_places` | `true` | true or false | keep the folders you have been in, for "Recent places"; off also forgets them |
 | `new_tab_in_front` | `true` | true or false | go to a folder that is opened in a new tab |
 | `terminal` | `"Terminal"` | the name of a program | the terminal for "Terminal here", by its name |
 | `terminal_command` | `[]` | a list of words | for terminals that need a command, such as ["/opt/homebrew/bin/kitty", "--directory", "{folder}"]; wins over terminal |

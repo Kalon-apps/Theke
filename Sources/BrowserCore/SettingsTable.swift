@@ -38,6 +38,7 @@ public struct SettingRow: Sendable {
         choice("general", "return_key", \.returnKey, "what Return does with a file: open it, or change its name as in the Finder; that needs file_changes"),
         flag("general", "file_changes", \.fileChanges, "let the program change files: copy, move, rename, Trash, undo; when off it can only show them"),
         flag("general", "ask_before_trash", \.askBeforeTrash, "ask before something goes to the Trash"),
+        flag("general", "recent_places", \.recentPlaces, "keep the folders you have been in, for \"Recent places\"; off also forgets them"),
         flag("general", "new_tab_in_front", \.newTabInFront, "go to a folder that is opened in a new tab"),
         text("general", "terminal", \.terminal, accepts: "the name of a program", "the terminal for \"Terminal here\", by its name") { !$0.isEmpty },
         list("general", "terminal_command", \.terminalCommand, accepts: "a list of words",

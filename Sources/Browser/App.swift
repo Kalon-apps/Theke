@@ -169,6 +169,7 @@ import BrowserCore
         }
         pins = Pins(text(surroundings.pinsFile) ?? "")
         settings = remembered.apply(to: file)
+        if !settings.recentPlaces, remembered.recent != nil { forgetRecent() }
         keyMap = settings.keyMap
         readPalette()
         look = makeLook()
@@ -344,6 +345,19 @@ import BrowserCore
     func entered(_ folder: String) {
         guard let place = Places.askedFor(folder, home: surroundings.home), remembered.entered?.contains(place) != true else { return }
         remembered.entered = (remembered.entered ?? []).union([place])
+        saveSoon()
+    }
+
+    // MARK: Recent places
+
+    var recent: [String] { settings.recentPlaces ? remembered.recent ?? [] : [] }
+    func visited(_ folder: String) {
+        guard settings.recentPlaces, remembered.recent?.first != folder else { return }
+        remembered.visit(folder)
+        saveSoon()
+    }
+    func forgetRecent() {
+        remembered.recent = nil
         saveSoon()
     }
 

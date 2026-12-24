@@ -25,6 +25,7 @@ public struct Settings: Equatable, Sendable {
     public var doubleClick = DoubleClick.here
     public var returnKey = Return.open
     public var newTabInFront = true
+    public var recentPlaces = true
     public var terminal = "Terminal"
     public var terminalCommand: [String] = []
 
