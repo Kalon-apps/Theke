@@ -49,11 +49,13 @@ extension Entry {
 public struct Listing: Equatable, Sendable {
     public internal(set) var entries: [Entry] = []
     var names: [UInt8] = []
-    /// Only filled by a search: folders relative to the start, "" for the start itself.
+    /// Only filled by a search and by folders that are open inside the list: folders relative to the start, "" for the start itself.
     public internal(set) var places: [String] = [""]
 
     /// The archive that these are in; nil for a folder on a disk.
     public var archive: String?
+    /// The places are folders that are open inside the list, and not where a search found something.
+    public internal(set) var isTree = false
 
     public init() {}
 

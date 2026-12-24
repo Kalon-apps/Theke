@@ -27,6 +27,7 @@ public final class FolderModel {
     /// The same for each item, -1 where nobody knows; empty until something was measured.
     private var folderSizes: [Int64] = []
     private var groups: (titles: [String], of: [Int32]) = ([], [])
+    private var branches = Branches()
 
     public init(sort: Sort = Sort(), showHidden: Bool = false) {
         self.sort = sort
@@ -51,6 +52,15 @@ public final class FolderModel {
     public func entry(_ row: Int) -> Entry { listing.entries[Int(rows[row])] }
     public func name(_ row: Int) -> String { listing.name(Int(rows[row])) }
     public func relativePath(_ row: Int) -> String { listing.relativePath(Int(rows[row])) }
+    /// How many folders above this one are open inside the list.
+    public func depth(_ row: Int) -> Int { branches.isEmpty ? 0 : branches.depth(of: Int(rows[row])) }
+    /// The row of the folder this one is in, if that is open inside the list.
+    public func rowAbove(_ row: Int) -> Int? {
+        guard !branches.isEmpty, case let above = branches.parents[Int(rows[row])], above >= 0 else { return nil }
+        return rows[..<row].lastIndex(of: above)
+    }
+    /// The item of the folder itself that this one is in.
+    public func top(_ row: Int) -> String { listing.name(branches.top(of: Int(rows[row]))) }
     public func kind(_ row: Int) -> Kind { Kind.of(listing, Int(rows[row])) }
     public func isSelected(_ row: Int) -> Bool { isSelected[Int(rows[row])] }
     public func row(named name: String) -> Int? { rows.indices.first { relativePath($0) == name } }
@@ -71,7 +81,8 @@ public final class FolderModel {
     public func replace(_ new: Listing, order newOrder: [Int32]? = nil) {
         let marks = Marks(self)
         listing = new
-        groups = grouping.groups(new)
+        branches = Branches(new)
+        makeGroups()
         placeSizes()
         // An order from elsewhere knows nothing of measured folders.
         let made = sort.key == .size && !folderSizes.isEmpty ? nil : newOrder
@@ -128,7 +139,7 @@ public final class FolderModel {
         guard new != grouping else { return }
         grouping = new
         keepingItems {
-            groups = new.groups(listing)
+            makeGroups()
             order = grouped(sorted)
         }
     }
@@ -146,9 +157,15 @@ public final class FolderModel {
         if cursor == nil { setCursor(0) }
     }
 
-    /// The same order, but group by group.
+    private func makeGroups() {
+        groups = grouping.groups(listing)
+        // What is in an open folder stays with it.
+        if !branches.isEmpty, !groups.titles.isEmpty { groups.of = groups.of.indices.map { groups.of[branches.top(of: $0)] } }
+    }
+
+    /// The same order, but group by group, and what is in an open folder below it.
     private func grouped(_ order: [Int32]) -> [Int32] {
-        guard !groups.titles.isEmpty else { return order }
+        guard !groups.titles.isEmpty else { return branches.arranged(order) }
         var places = [Int](repeating: 0, count: groups.titles.count + 1)
         for item in order { places[Int(groups.of[Int(item)]) + 1] += 1 }
         for i in places.indices.dropFirst() { places[i] += places[i - 1] }
@@ -158,7 +175,7 @@ public final class FolderModel {
             out[places[group]] = item
             places[group] += 1
         }
-        return out
+        return branches.arranged(out)
     }
 
     private func show() {
@@ -181,9 +198,9 @@ public final class FolderModel {
 
     private func visible() -> [Int32] {
         var shown = order
-        if !showHidden { shown = shown.filter { !listing.entries[Int($0)].flags.contains(.hidden) } }
+        if !showHidden { shown = branches.without({ listing.entries[Int($0)].flags.contains(.hidden) }, shown) }
         let test = NameTest(words: filter)
-        return test.acceptsAll ? shown : listing.filter(shown, test)
+        return test.acceptsAll ? shown : branches.withFoldersAbove(listing.filter(shown, test), in: shown)
     }
 
     /// Runs a change of order or filter. The cursor follows its item, and what is no longer on show is no longer selected.

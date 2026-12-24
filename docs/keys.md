@@ -14,6 +14,8 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Up | `up` | `k` | `up` |
 | Into the folder | `right` | `l` | `enter_folder` |
 | Out to the folder above | `left` `cmd+up` | `h` `backspace` | `parent_folder` |
+| Open the folder in the list | `cmd+right` | `z o` | `unfold` |
+| Close the folder in the list | `cmd+left` | `z x` | `fold` |
 | Open | `return` `cmd+down` `cmd+o` | `o` | `open` |
 | First item | `home` | `g g` | `first` |
 | Last item | `end` | `G` | `last` |

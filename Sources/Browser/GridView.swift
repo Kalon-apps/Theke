@@ -15,6 +15,7 @@ import BrowserCore
     private var textLine: CGFloat { (look.settings.fontSize * 1.35).rounded(.up) }
     override var rowHeight: CGFloat { GridView.above + side + GridView.between + 2 * textLine + GridView.above }
     override var margin: CGFloat { RowLayout.inset }
+    override var hasArrows: Bool { false }
     private var room: CGFloat { max(0, bounds.width - 2 * margin) }
     override var across: Int { max(1, Int(room / max(side + 32, look.settings.fontSize * 8.5))) }
     override var cellWidth: CGFloat { max(1, (room / CGFloat(across)).rounded(.down)) }

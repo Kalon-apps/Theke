@@ -81,7 +81,7 @@ extension App: NSMenuDelegate {
                                 + all(.invert_selection, .select_pattern, nil, .filter, .search))
         edit.autoenablesItems = true
         let view = NSMenu.make("View", all(.view_list, .view_columns, .view_grid, nil) + [sortMenu(), groupMenu()]
-                                + all(.forget_view, nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .folder_sizes, .refresh, nil, .bigger, .smaller, .usual_zoom, nil, .full_screen))
+                                + all(.forget_view, nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .unfold, .fold, .folder_sizes, .refresh, nil, .bigger, .smaller, .usual_zoom, nil, .full_screen))
         for menu in [view] + view.items.compactMap(\.submenu) { menu.delegate = self }
         let go = NSMenu.make("Go", all(.back, .forward, .parent_folder, nil, .go_home, .go_desktop, .go_documents, .go_downloads, .go_applications, .go_root, .go_trash, nil,
                                        .recent_places, .edit_path, nil, .connect_server, .eject))

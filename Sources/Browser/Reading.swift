@@ -13,21 +13,25 @@ final class StopSign: @unchecked Sendable {
 enum Reading {
     typealias Result = Swift.Result<(listing: Listing, order: [Int32]), ReadError>
 
-    static func read(_ path: String, _ sort: Sort, goOn: () -> Bool = { true }) -> Result {
+    /// `opened` are folders below it that are open inside the list. One that can't be read is left out.
+    static func read(_ path: String, _ sort: Sort, opened: [String] = [], goOn: () -> Bool = { true }) -> Result {
+        func one(_ path: String) throws -> Listing {
+            do { return try FolderReader.read(path) { _ in goOn() } } catch ReadError.notAFolder { return try Inside.read(path, goOn: goOn) }
+        }
         do {
-            let listing: Listing
-            do { listing = try FolderReader.read(path) { _ in goOn() } } catch ReadError.notAFolder { listing = try Inside.read(path, goOn: goOn) }
+            var listing = try one(path)
+            for folder in opened where goOn() { if let inside = try? one(Paths.join(path, folder)) { listing.open(folder, inside) } }
             return .success((listing, sort.order(listing)))
         } catch { return .failure(error as? ReadError ?? .other(0)) }
     }
 
     /// `done` runs on the main thread, and not at all once the sign is raised.
     @MainActor @discardableResult
-    static func start(_ path: String, _ sort: Sort, done: @escaping @MainActor (Result) -> Void) -> StopSign {
+    static func start(_ path: String, _ sort: Sort, opened: [String] = [], done: @escaping @MainActor (Result) -> Void) -> StopSign {
         let stop = StopSign()
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = read(path, sort) { !stop.isUp }
+            let result = read(path, sort, opened: opened) { !stop.isUp }
             DispatchQueue.main.async {
                 Work.end()
                 if !stop.isUp { done(result) }

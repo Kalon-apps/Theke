@@ -11,6 +11,7 @@ window, every key and colour yours, nothing in the way.
 - **Starts at once** and shows a folder with 100,000 files in less than a third of a second.
 - **List, columns or a grid** of small pictures, with a preview of pictures and texts beside them. `Space` shows a large
   one. `F3` puts two folders side by side.
+  In the list, `⌘→` or the small arrow opens a folder in its place, and `⌘←` closes it.
 - **Type the beginning of a name** and press `Return`: the folder shows only what fits, and the first one that starts
   that way opens. `⌘⇧F` searches everything below the folder.
 - **Places you pin**: drag a folder into the sidebar, and drag the pins into the order you like. With `remember_per_folder` each folder keeps the

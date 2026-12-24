@@ -4,6 +4,8 @@ import Foundation
 
 @MainActor protocol PaneOwner: AnyObject {
     func pane(_ pane: Pane, changed what: Pane.Change)
+    /// The user has opened this folder inside the list.
+    func pane(_ pane: Pane, unfolded folder: String)
     /// One sentence for the line at the bottom.
     func pane(_ pane: Pane, says message: String)
     /// Says which folders a search may read without a question of macOS.
@@ -40,7 +42,7 @@ import Foundation
     /// What moving does to the selection: takes it along, makes it longer, or leaves it alone.
     enum Moving { case plain, range, marks }
     var moving = Moving.plain
-    var view: Settings.View { didSet { group() } }
+    var view: Settings.View { didSet { group(); if view != .list { foldAll() } } }
     var grouping: Grouping { didSet { if grouping != oldValue { group(); owner?.pane(self, changed: .rows) } } }
     /// Headings are for list and grid; columns show folders as they are.
     private func group(_ other: FolderModel? = nil) {
@@ -82,8 +84,18 @@ import Foundation
     func path(_ row: Int) -> String { Paths.join(folder, shown.relativePath(row)) }
     var cursorPath: String? { shown.cursor.map(path) }
     var selectedPaths: [String] { shown.selectedRows.map(path) }
-    /// The selected rows, or the one with the cursor.
-    var chosenPaths: [String] { shown.selectedRows.map(path) }
+    /// The selected rows, without what is inside of another one of them.
+    var chosenPaths: [String] {
+        let rows = shown.selectedRows
+        guard rows.count > 1, shown.listing.places.count > 1 else { return rows.map(path) }
+        // What is in a chosen folder goes with it, and would be missed there if it went by itself.
+        let names = rows.map(shown.relativePath), folders = Set(zip(rows, names).filter { shown.entry($0.0).flags.contains(.folder) }.map(\.1))
+        return names.filter { name in
+            var above = Paths.parent("/" + name) ?? "/"
+            while above != "/" { if folders.contains(String(above.dropFirst())) { return false }; above = Paths.parent(above) ?? "/" }
+            return true
+        }.map { Paths.join(folder, $0) }
+    }
 
     /// These go away by a change of our own.
     func willLeave(_ paths: [String]) {
@@ -119,7 +131,7 @@ import Foundation
     /// The history as it is when one leaves the folder now.
     func left() -> History {
         var h = history
-        h.leave(item: model.cursor.map(model.name), scroll: scroll)
+        h.leave(item: model.cursor.map(model.top), scroll: scroll)
         return h
     }
 
@@ -176,6 +188,7 @@ import Foundation
         stopMeasuring()
         history = next
         model = new
+        opened = []
         show(folderView(folder), from: from)
         group()
         self.state = state
@@ -205,7 +218,7 @@ import Foundation
     // MARK: Staying up to date
 
     private func watch() {
-        watcher = FolderWatcher([archive.flatMap(Paths.parent) ?? folder]) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
+        watcher = FolderWatcher(archive.flatMap(Paths.parent).map { [$0] } ?? [folder] + opened.map { Paths.join(folder, $0) }) { [weak self] in MainActor.assumeIsolated { self?.planRefresh() } }
     }
 
     /// A folder that changes all the time, or is slow to read, is not read all the time.
@@ -229,18 +242,21 @@ import Foundation
         guard reading == nil else { isStale = true; return }
         let wanted = wanted
         self.wanted = []
-        let folder = folder, began = DispatchTime.now(), sort = model.sort, isOver = haveLeft
+        let folder = folder, began = DispatchTime.now(), sort = model.sort, isOver = haveLeft, opened = opened
         if state != .ready { travel(history); return }
         if let finding, finding.kind == .search, found != nil, !isSearching, asked || searchTook < 1 { search(finding.text, again: true) }
-        reading = Reading.start(folder, sort) { [weak self] result in
+        reading = Reading.start(folder, sort, opened: opened) { [weak self] result in
             guard let self else { return }
             self.reading = nil
+            // Meanwhile a folder was opened or closed in the list.
+            guard opened == self.opened else { self.wanted = wanted; self.isStale = false; return self.refresh() }
             self.lastReadTook = seconds(since: began)
             defer { if isOver, self.haveLeft { self.haveLeft = false; for m in [self.model, self.found] { m?.leaving = [] } } }
             // What was just made is looked for at once, all else in its time.
             defer { if self.isStale { self.isStale = false; if self.wanted.isEmpty { self.planRefresh() } else { self.refresh() } } }
             switch result {
             case .success(let new):
+                self.keepOpened(new.listing)
                 let isSame = new.listing == self.model.listing
                 guard !isSame || !wanted.isEmpty else { self.owner?.pane(self, changed: .nothing); return }
                 if !isSame { self.model.replace(new.listing, order: self.model.sort == sort ? new.order : nil) }
@@ -254,7 +270,7 @@ import Foundation
 
     private func select(_ names: [String]) {
         // Reading names one by one is slow when there are many.
-        let names = Set(names.prefix(5000)), rows = names.isEmpty ? [] : model.rows.indices.filter { names.contains(model.name($0)) }
+        let names = Set(names.prefix(5000)), rows = names.isEmpty ? [] : model.rows.indices.filter { names.contains(model.relativePath($0)) }
         guard let first = rows.first else { return }
         moving = .plain
         model.setCursor(first)
@@ -272,6 +288,70 @@ import Foundation
                 MainActor.assumeIsolated { if let self, self.folder == gone { self.go(parent) } }
             }
         }
+    }
+
+    // MARK: Folders open inside the list
+
+    /// Their paths from here, each behind the one it is in.
+    private(set) var opened: [String] = []
+    func canUnfold(_ row: Int) -> Bool { view == .list && found == nil && model.entry(row).flags.contains(.folder) && model.entry(row).opensAsFolder }
+    func isUnfolded(_ row: Int) -> Bool { !opened.isEmpty && opened.contains(model.relativePath(row)) }
+
+    /// The folder itself, or one that is open in it.
+    func shows(folder path: String) -> Bool { path == folder || opened.contains { Paths.join(folder, $0) == path } }
+
+    /// Shows what is in the folder of this row below it.
+    func unfold(_ row: Int) {
+        guard canUnfold(row), !isUnfolded(row) else { return }
+        let name = model.relativePath(row), path = path(row), title = model.name(row), model = model
+        Reading.start(path, model.sort) { [weak self] result in
+            guard let self, self.model === model, self.view == .list, self.state == .ready, !self.opened.contains(name) else { return }
+            switch result {
+            case .success(let new):
+                // It may be gone, with the folder it was in.
+                guard model.listing.holds(folder: name) else { return }
+                self.opened.append(name)
+                var all = model.listing
+                all.open(name, new.listing)
+                model.replace(all)
+                self.watch()
+                self.owner?.pane(self, unfolded: path)
+                self.owner?.pane(self, changed: .rows)
+                if new.listing.count == 0 { self.owner?.pane(self, says: "“\(title)” is empty") }
+                else if !model.showHidden, new.listing.entries.allSatisfy({ $0.flags.contains(.hidden) }) { self.owner?.pane(self, says: "“\(title)” has only hidden items") }
+            case .failure(.noPermission): self.owner?.pane(self, says: "“\(title)” can't be opened: your user account or macOS doesn't allow it")
+            case .failure: self.owner?.pane(self, says: "“\(title)” can't be read")
+            }
+        }
+    }
+    /// Closes the folder of this row, or the one that this row is in; the cursor goes there.
+    func fold(_ row: Int) {
+        guard let row = isUnfolded(row) ? row : model.rowAbove(row) else { return }
+        let name = model.relativePath(row)
+        // A cursor that was in it is on the folder afterwards.
+        if let cursor = model.cursor, model.relativePath(cursor).hasPrefix(name + "/") { model.setCursor(row) }
+        opened.removeAll { $0 == name || $0.hasPrefix(name + "/") }
+        var all = model.listing
+        all.close(name)
+        model.replace(all)
+        watch()
+        owner?.pane(self, changed: .rows)
+    }
+    private func foldAll() {
+        guard !opened.isEmpty else { return }
+        if let cursor = model.cursor, model.depth(cursor) > 0, let top = model.row(named: model.top(cursor)) { model.setCursor(top) }
+        opened = []
+        var all = model.listing
+        for folder in all.places.dropFirst() { all.close(folder) }
+        model.replace(all)
+        if watcher != nil { watch() }
+    }
+    /// What is no longer there, or can no longer be read, is closed.
+    private func keepOpened(_ new: Listing) {
+        let still = opened.filter(new.places.contains)
+        guard still.count != opened.count else { return }
+        opened = still
+        watch()
     }
 
     func stopMeasuring() {

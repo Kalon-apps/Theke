@@ -141,7 +141,10 @@ extension BrowserController {
     func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime, hint: String = "") {
         app.windows.forEach { $0.pane.sides.forEach { $0.refresh() }; $0.info?.read() }
         if isAlone {
-            let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
+            let made = outcome.results.compactMap { path -> String? in
+                guard let parent = Paths.parent(path), case let folder = outcome.places[parent] ?? parent, pane.shows(folder: folder) else { return nil }
+                return folder == pane.folder ? Paths.name(path) : Paths.join(String(folder.dropFirst(pane.folder == "/" ? 1 : pane.folder.count + 1)), Paths.name(path))
+            }
             // What was just made is always seen, also when it doesn't fit what is being looked for.
             if let finding = pane.finding {
                 let test = NameTest(words: finding.text)
@@ -370,7 +373,8 @@ extension BrowserController {
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard), folder = folder(in: view, at: row)
         // Only a folder in a row can open, not the one that is shown.
-        spring.over(row == nil ? nil : folder.map(Spring.Target.folder), dragging: paths, in: side(of: view).pane)
+        // One that is open in the list shows already what is in it.
+        spring.over(row == nil || isUnfolded(view, row!) ? nil : folder.map(Spring.Target.folder), dragging: paths, in: side(of: view).pane)
         return drop(paths, on: folder, info.draggingSourceOperationMask)
     }
     func rowsDragLeft() { dragLeft() }

@@ -7,6 +7,10 @@ import BrowserCore
     func rows(_ view: RowsView, released row: Int, _ modifiers: NSEvent.ModifierFlags)
     func rows(_ view: RowsView, opened row: Int)
     func rows(_ view: RowsView, middleClicked row: Int)
+    /// The small arrow in front of a folder was pressed.
+    func rows(_ view: RowsView, unfolds row: Int)
+    func canUnfold(_ view: RowsView, _ row: Int) -> Bool
+    func isUnfolded(_ view: RowsView, _ row: Int) -> Bool
     /// A drag over free space; nil when nothing is under it.
     func rows(_ view: RowsView, dragged over: IndexSet)
     func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu?
@@ -28,13 +32,15 @@ import BrowserCore
     enum Content: Equatable { case place, column(Settings.Column) }
     static let inset: CGFloat = 8
     static let gap: CGFloat = 14
+    /// The room for the small arrow in front of a folder, and how far each folder that is open moves its items to the right.
+    static let arrow: CGFloat = 10, step: CGFloat = 18
     var icon: CGRect = .zero
     var name: ClosedRange<CGFloat> = 0...0
     var others: [(content: Content, x: CGFloat, width: CGFloat)] = []
 
     /// The name gets what is left. If that is too little, columns are left out: first the kind, which the icon tells as well, then from the right.
-    init(width: CGFloat, height: CGFloat, iconSize: CGFloat, _ settings: Settings, columns: Bool, places: Bool) {
-        let left = RowLayout.inset + 10, right = width - RowLayout.inset - 10
+    init(width: CGFloat, height: CGFloat, iconSize: CGFloat, _ settings: Settings, columns: Bool, places: Bool, arrows: Bool = false) {
+        let left = RowLayout.inset + 10 + (arrows ? RowLayout.arrow : 0), right = width - RowLayout.inset - 10
         icon = CGRect(x: left, y: (height - iconSize) / 2, width: iconSize, height: iconSize)
         let start = icon.maxX + 10
         var wanted: [(Content, CGFloat)] = columns ? settings.columns.map { (.column($0), CGFloat(settings.widths[$0] ?? 100)) } : []
@@ -188,13 +194,22 @@ import BrowserCore
     private var headingHeight: CGFloat { (look.settings.fontSize * 2.3).rounded() }
     private func makeFlow() -> Flow { Flow(count: model.count, across: across, line: rowHeight, top: RowsView.top, starts: model.headings.map(\.row), heading: headingHeight) }
 
+    /// Folders open inside the list, but neither among finds nor in the grid.
+    var hasArrows: Bool { part == .list && !showsPlaces }
+    /// How far the row is moved to the right. The name keeps at least a little room.
+    private func indent(_ row: Int) -> CGFloat { min(CGFloat(model.depth(row)) * RowLayout.step, max(0, layout.name.upperBound - layout.name.lowerBound - 60)) }
+    private func arrowRect(_ row: Int) -> CGRect {
+        let r = rect(row)
+        return CGRect(x: layout.icon.minX - 18 + indent(row), y: r.minY, width: 18, height: r.height)
+    }
+
     /// To be called when rows, size or settings changed.
     func relayout() {
         let clip = scroll.contentSize
         if frame.width != clip.width { setFrameSize(NSSize(width: clip.width, height: frame.height)) }
         flow = makeFlow()
         let height = max(clip.height, flow.height + RowsView.top)
-        layout = RowLayout(width: clip.width, height: rowHeight, iconSize: iconSize, look.settings, columns: part == .list, places: showsPlaces)
+        layout = RowLayout(width: clip.width, height: rowHeight, iconSize: iconSize, look.settings, columns: part == .list, places: showsPlaces, arrows: hasArrows)
         if frame.height != height { setFrameSize(NSSize(width: clip.width, height: height)) }
         needsDisplay = true
     }
@@ -267,17 +282,23 @@ import BrowserCore
 
         let faded = isFaded(row, entry)
         if faded { p.context.saveGState(); p.context.setAlpha(0.6) }
-        let icon = CGRect(x: layout.icon.minX, y: r.minY + layout.icon.minY, width: layout.icon.width, height: layout.icon.height)
+        let indent = indent(row)
+        if hasArrows, owner?.canUnfold(self, row) == true {
+            let isOpen = owner?.isUnfolded(self, row) == true, box = arrowRect(row)
+            p.symbol(isOpen ? "chevron.down" : "chevron.right", isSelected ? .on_selection : .muted, at: CGPoint(x: box.midX, y: middle), size: 8, bold: true)
+        }
+        let icon = CGRect(x: layout.icon.minX + indent, y: r.minY + layout.icon.minY, width: layout.icon.width, height: layout.icon.height)
         if let image = thumbnail(row, entry) { p.image(image, image.fitted(in: icon)) } else { drawIcon(row, entry, icon, strong ? .on_accent : nil, p) }
-        var width = layout.name.upperBound - layout.name.lowerBound
+        let nameStart = layout.name.lowerBound + indent
+        var width = layout.name.upperBound - nameStart
         if part != .list, entry.opensAsFolder {
             width -= 16
             p.symbol("chevron.right", strong ? .on_accent : isSelected ? .on_selection : .muted, at: CGPoint(x: r.maxX - 14, y: middle), size: 9, bold: true)
         }
         let colors = dots.of(model.relativePath(row))
         if !colors.isEmpty { width -= CGFloat(colors.count) * RowsView.dotStep + 4 }
-        for (i, color) in colors.enumerated() { p.dot(color, at: CGPoint(x: layout.name.lowerBound + width + 4 + (CGFloat(i) + 0.5) * RowsView.dotStep, y: middle), size: RowsView.dotSize) }
-        p.text(model.name(row), .normal, textRole, x: layout.name.lowerBound, middle: middle, width: width, cutMiddle: look.settings.longNames == .middle)
+        for (i, color) in colors.enumerated() { p.dot(color, at: CGPoint(x: nameStart + width + 4 + (CGFloat(i) + 0.5) * RowsView.dotStep, y: middle), size: RowsView.dotSize) }
+        p.text(model.name(row), .normal, textRole, x: nameStart, middle: middle, width: width, cutMiddle: look.settings.longNames == .middle)
         for other in layout.others {
             let text: String
             switch other.content {
@@ -343,6 +364,7 @@ import BrowserCore
             owner?.rows(self, dragged: [])
             return
         }
+        if hasArrows, arrowRect(row).contains(point), owner?.canUnfold(self, row) == true { pressed = nil; owner?.rows(self, unfolds: row); return }
         pressed = RowMark(row, model)
         pressedAt = point
         if event.clickCount == 2, event.modifierFlags.isDisjoint(with: [.command, .shift]) { owner?.rows(self, opened: row) } else { owner?.rows(self, pressed: row, event.modifierFlags) }
@@ -394,14 +416,14 @@ import BrowserCore
     /// The rows as they are drawn, for the drag.
     func pictures(_ rows: [Int]) -> [(NSImage, CGRect)] { rows.prefix(12).map(picture) }
     func picture(_ row: Int) -> (NSImage, CGRect) {
-        let width = min(bounds.width, layout.name.lowerBound + look.lines.line(model.name(row), .init(font: .normal, role: .text)).width + 16)
+        let indent = indent(row), width = min(bounds.width, layout.name.lowerBound + indent + look.lines.line(model.name(row), .init(font: .normal, role: .text)).width + 16)
         let r = rect(row), frame = CGRect(x: r.minX, y: r.minY, width: width, height: r.height)
         let image = NSImage(size: frame.size, flipped: true) { [look, layout] _ in
             MainActor.assumeIsolated {
                 guard let p = Painter(look) else { return }
                 p.fill(CGRect(origin: .zero, size: frame.size).insetBy(dx: 8, dy: 1), .field, radius: look.radius * 0.7)
-                self.drawIcon(row, self.model.entry(row), layout.icon, nil, p)
-                p.text(self.model.name(row), .normal, .text, x: layout.name.lowerBound, middle: frame.height / 2)
+                self.drawIcon(row, self.model.entry(row), layout.icon.offsetBy(dx: indent, dy: 0), nil, p)
+                p.text(self.model.name(row), .normal, .text, x: layout.name.lowerBound + indent, middle: frame.height / 2)
             }
             return true
         }
@@ -410,10 +432,12 @@ import BrowserCore
     /// Where a name is changed.
     func nameRect(_ row: Int) -> CGRect {
         let r = rect(row), height = min(r.height - 4, 2 * ceil(look.settings.fontSize * 0.85))
-        return CGRect(x: layout.name.lowerBound - NameField.edge, y: r.midY - height / 2, width: layout.name.upperBound - layout.name.lowerBound + 2 * NameField.edge, height: height)
+        let start = layout.name.lowerBound + indent(row)
+        return CGRect(x: start - NameField.edge, y: r.midY - height / 2, width: layout.name.upperBound - start + 2 * NameField.edge, height: height)
     }
 
-    private func goal(_ info: NSDraggingInfo) -> Int? { row(at: convert(info.draggingLocation, from: nil)).flatMap { model.entry($0).opensAsFolder ? $0 : nil } }
+    /// A folder, or the open one that the row under the pointer is in.
+    private func goal(_ info: NSDraggingInfo) -> Int? { row(at: convert(info.draggingLocation, from: nil)).flatMap { model.entry($0).opensAsFolder ? $0 : model.rowAbove($0) } }
     override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
     override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
         let at = convert(info.draggingLocation, from: nil), visible = scroll.contentView.bounds
@@ -469,7 +493,7 @@ import BrowserCore
         e.setAccessibilityParent(self)
         e.setAccessibilityRole(.staticText)
         let under = model.headings.isEmpty ? [] : [model.headings[flow.group(of: row)].title]
-        let tags = dots.of(model.relativePath(row)).map { "tag \($0.name)" }
+        let tags = dots.of(model.relativePath(row)).map { "tag \($0.name)" } + (owner?.isUnfolded(self, row) == true ? ["open"] : []) + (model.rowAbove(row).map { ["in \(model.name($0))"] } ?? [])
         e.setAccessibilityLabel(([model.name(row)] + details + tags + under).joined(separator: ", "))
         e.setAccessibilitySelected(model.isSelected(row))
         e.setAccessibilityFocused(model.cursor == row)

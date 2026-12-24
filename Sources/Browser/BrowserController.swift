@@ -259,6 +259,7 @@ import FileWorker
         case .selection: showSelection()
         }
     }
+    func pane(_ pane: Pane, unfolded folder: String) { app.entered(folder) }
     func pane(_ pane: Pane, says message: String) { if pane === self.pane || pane === self.pane.beside { say(message) } }
 
     private func updateTabs() {
@@ -881,6 +882,10 @@ import FileWorker
         case .enter_folder:
             if stepSideways(1) { return }
             if isInSidebar { openSidebarRow() } else if let row = shown.cursor { enter(row) }
+        case .unfold:
+            guard !isInSidebar, let row = shown.cursor else { return }
+            if pane.view != .list { say("Folders open inside the list only") } else if !pane.canUnfold(row) { say("Only a folder can be opened in the list") } else { pane.unfold(row) }
+        case .fold: if !isInSidebar, let row = shown.cursor, pane.view == .list { pane.fold(row) }
         case .look_inside: if let row = shown.cursor { enter(row, evenOthers: true) }
         case .parent_folder:
             guard !isInSidebar, !stepSideways(-1) else { return }
@@ -1118,6 +1123,13 @@ import FileWorker
         pane.shown.setCursor(row)
         showSelection()
         if look.settings.singleClick { openChosen() }
+    }
+    func canUnfold(_ view: RowsView, _ row: Int) -> Bool { view.model === side(of: view).pane.model && side(of: view).pane.canUnfold(row) }
+    func isUnfolded(_ view: RowsView, _ row: Int) -> Bool { side(of: view).pane.isUnfolded(row) }
+    func rows(_ view: RowsView, unfolds row: Int) {
+        turn(to: view)
+        leaveOtherAreas()
+        if pane.isUnfolded(row) { pane.fold(row) } else { pane.unfold(row) }
     }
     var placesToLook: @Sendable (String) -> Bool { app.placesToLook }
     func rows(_ view: RowsView, opened row: Int) {

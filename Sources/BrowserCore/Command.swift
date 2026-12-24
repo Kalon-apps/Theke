@@ -1,7 +1,7 @@
 /// Everything the program can do, with its usual keys. Keys, menus, buttons, the page of keys and
 /// docs/keys.md all come from this list.
 public enum Command: String, CaseIterable, Sendable {
-    case down, up, enter_folder, parent_folder, open, first, last, half_page_down, half_page_up, page_down, page_up
+    case down, up, enter_folder, parent_folder, unfold, fold, open, first, last, half_page_down, half_page_up, page_down, page_up
     case back, forward, go_home, go_desktop, go_documents, go_downloads, go_applications, go_trash, go_root, recent_places, edit_path, connect_server, eject, refresh
     case filter, search
     case select_down, select_up, toggle_selection, select_range, select_all, invert_selection, select_pattern, clear
@@ -34,6 +34,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .up: return ("Up", .moving, ["up"], ["k"])
         case .enter_folder: return ("Into the folder", .moving, ["right"], ["l"])
         case .parent_folder: return ("Out to the folder above", .moving, ["left", "cmd+up"], ["h", "backspace"])
+        case .unfold: return ("Open the folder in the list", .moving, ["cmd+right"], ["z o"])
+        case .fold: return ("Close the folder in the list", .moving, ["cmd+left"], ["z x"])
         case .open: return ("Open", .moving, ["return", "cmd+down", "cmd+o"], ["o"])
         case .first: return ("First item", .moving, ["home"], ["g g"])
         case .last: return ("Last item", .moving, ["end"], ["G"])
@@ -171,7 +173,7 @@ public enum Command: String, CaseIterable, Sendable {
     public var changesFiles: Bool { info.group == .changing && self != .copy_files }
 
     /// While a text field is in use these keys belong to the text.
-    public var yieldsToText: Bool { [.select_all, .copy_files, .cut_files, .paste, .undo, .redo, .parent_folder, .open, .trash].contains(self) }
+    public var yieldsToText: Bool { [.select_all, .copy_files, .cut_files, .paste, .undo, .redo, .parent_folder, .open, .trash, .unfold, .fold].contains(self) }
 
     /// Other words people look for.
     public var otherWords: [String] {
@@ -201,6 +203,8 @@ public enum Command: String, CaseIterable, Sendable {
         case .smaller: return ["Zoom out", "Smaller text", "Smaller pictures"]
         case .usual_zoom: return ["Actual", "Reset"]
         case .view_grid: return ["Icons", "Thumbnails"]
+        case .unfold: return ["Expand", "Tree", "Unfold"]
+        case .fold: return ["Collapse", "Fold"]
         case .forget_view: return ["Reset", "Usual view"]
         case .recent_places: return ["History", "Visited", "Pinned", "Disks"]
         default: return []
