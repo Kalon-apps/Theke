@@ -8,7 +8,7 @@ import BrowserCore
     func rows(_ view: RowsView, opened row: Int)
     func rows(_ view: RowsView, middleClicked row: Int)
     /// A drag over free space; nil when nothing is under it.
-    func rows(_ view: RowsView, dragged over: ClosedRange<Int>?)
+    func rows(_ view: RowsView, dragged over: IndexSet)
     func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu?
     /// The pressed row is dragged away.
     func rows(_ view: RowsView, drag row: Int, _ event: NSEvent)
@@ -51,7 +51,7 @@ import BrowserCore
 }
 
 /// The rows of one folder, drawn by ourselves: only what is on the screen costs anything.
-@MainActor final class RowsView: NSView {
+@MainActor class RowsView: NSView {
     /// The list, the column one is in, a column further left, or the one that only shows what is inside.
     enum Part { case list, column, trail, peek }
 
@@ -78,8 +78,11 @@ import BrowserCore
         }
     }
     private var pressed: RowMark?
-    private var now = 0
-    private static let top: CGFloat = 6
+    /// The time at the last drawing, for dates such as "Yesterday".
+    private(set) var now = 0
+    static let top: CGFloat = 6
+    /// Where the lines stand; made new with every `relayout`.
+    private(set) var flow = Flow(count: 0, line: 20)
 
     init(_ look: Look, _ part: Part, _ model: FolderModel) {
         self.look = look
@@ -106,23 +109,40 @@ import BrowserCore
 
     // MARK: Measures
 
+    /// The height of one line.
     var rowHeight: CGFloat { part == .list ? look.settings.rowHeight : look.settings.millerRowHeight }
     private var iconSize: CGFloat { min(look.settings.iconSize, rowHeight - 4) }
+    /// Items side by side in one line, what each of them gets, and what is left free at both sides.
+    var across: Int { 1 }
+    var margin: CGFloat { 0 }
+    var cellWidth: CGFloat { bounds.width }
 
-    func rect(_ row: Int) -> CGRect { CGRect(x: 0, y: RowsView.top + CGFloat(row) * rowHeight, width: bounds.width, height: rowHeight) }
-    /// A row under the point, but not in the narrow strips at the sides, where an area can be drawn.
+    func rect(_ row: Int) -> CGRect { CGRect(x: margin + CGFloat(flow.column(of: row)) * cellWidth, y: flow.y(of: row), width: cellWidth, height: rowHeight) }
+    /// The part of an item's place that belongs to it. Beside it an area can be drawn.
+    func hitRect(_ row: Int) -> CGRect { rect(row).insetBy(dx: RowLayout.inset, dy: 0) }
+    /// A row under the point, but not in the free strips beside it, where an area can be drawn.
     func row(at point: CGPoint, strips: Bool = false) -> Int? {
-        let row = Int(((point.y - RowsView.top) / rowHeight).rounded(.down))
-        guard point.y >= RowsView.top, row < model.count, strips || (point.x >= RowLayout.inset && point.x <= bounds.width - RowLayout.inset) else { return nil }
-        return row
+        let column = across == 1 ? 0 : Int(((point.x - margin) / cellWidth).rounded(.down))
+        guard let row = flow.item(column: column, y: point.y), row < model.count else { return nil }
+        let hit = hitRect(row)
+        return strips || (point.x >= hit.minX && point.x <= hit.maxX && point.y >= hit.minY && point.y <= hit.maxY) ? row : nil
     }
+    /// The rows in the lines between these heights.
+    private func rows(from: CGFloat, to: CGFloat) -> Range<Int> {
+        let all = flow.items(from: from, to: to)
+        return all.lowerBound..<max(all.lowerBound, min(all.upperBound, model.count))
+    }
+
+    private func makeFlow() -> Flow { Flow(count: model.count, across: across, line: rowHeight, top: RowsView.top) }
 
     /// To be called when rows, size or settings changed.
     func relayout() {
         let clip = scroll.contentSize
-        let height = max(clip.height, CGFloat(model.count) * rowHeight + 2 * RowsView.top)
+        if frame.width != clip.width { setFrameSize(NSSize(width: clip.width, height: frame.height)) }
+        flow = makeFlow()
+        let height = max(clip.height, flow.height + RowsView.top)
         layout = RowLayout(width: clip.width, height: rowHeight, iconSize: iconSize, look.settings, columns: part == .list, places: showsPlaces)
-        if frame.size != CGSize(width: clip.width, height: height) { setFrameSize(NSSize(width: clip.width, height: height)) }
+        if frame.height != height { setFrameSize(NSSize(width: clip.width, height: height)) }
         needsDisplay = true
     }
 
@@ -142,6 +162,7 @@ import BrowserCore
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
+    /// How many lines fit on the screen.
     var rowsOnScreen: Int { max(1, Int(scroll.contentView.bounds.height / rowHeight)) }
 
     /// macOS prepares several screens above and below while idle. One half is enough for smooth scrolling and saves memory.
@@ -155,24 +176,24 @@ import BrowserCore
     override func draw(_ dirty: NSRect) {
         guard let p = Painter(look) else { return }
         p.fill(dirty, .panel)
-        let first = max(0, Int((dirty.minY - RowsView.top) / rowHeight)), last = min(model.count - 1, Int((dirty.maxY - RowsView.top) / rowHeight))
-        if first <= last {
+        let seen = rows(from: dirty.minY, to: dirty.maxY)
+        if !seen.isEmpty {
             now = Int(Date().timeIntervalSince1970)
-            for row in first...last { draw(row, p) }
+            for row in seen { draw(row, p) }
         }
         if let area {
             p.fill(area, .accent, radius: 3, opacity: 0.15)
             p.frame(area, .accent, radius: 3)
         }
         if let dropRow {
-            let box = rect(dropRow).insetBy(dx: RowLayout.inset, dy: 1)
+            let box = hitRect(dropRow).insetBy(dx: 0, dy: 1)
             p.fill(box, .accent, radius: look.radius * 0.7, opacity: 0.25)
             p.frame(box, .accent, radius: look.radius * 0.7, width: 2)
         }
         else if isDropGoal { p.frame(visibleRect.insetBy(dx: 3, dy: 3), .accent, radius: look.radius * 0.7, width: 2) }
     }
 
-    private func draw(_ row: Int, _ p: Painter) {
+    func draw(_ row: Int, _ p: Painter) {
         let r = rect(row).insetBy(dx: RowLayout.inset, dy: 0), entry = model.entry(row), middle = r.midY
         let isSelected = model.isSelected(row), isCursor = model.cursor == row
         // In columns the way one came is marked softly, and the item one is on strongly.
@@ -216,7 +237,7 @@ import BrowserCore
         if joinsBelow { p.fill(CGRect(x: r.minX, y: r.maxY - min(radius, r.height / 2), width: r.width, height: min(radius, r.height / 2)), .selection) }
     }
 
-    private func drawIcon(_ row: Int, _ entry: Entry, _ rect: CGRect, _ role: Palette.Role?, _ p: Painter) {
+    func drawIcon(_ row: Int, _ entry: Entry, _ rect: CGRect, _ role: Palette.Role?, _ p: Painter) {
         let index = Int(model.rows[row])
         if look.settings.icons == .system || entry.flags.contains(.package) {
             let own = entry.flags.contains(.package) ? iconFromMac?(row) : nil
@@ -252,7 +273,7 @@ import BrowserCore
         guard let row = row(at: point) else {
             areaStart = point
             pressed = nil
-            owner?.rows(self, dragged: nil)
+            owner?.rows(self, dragged: [])
             return
         }
         pressed = RowMark(row, model)
@@ -272,9 +293,12 @@ import BrowserCore
         autoscroll(with: event)
         let to = convert(event.locationInWindow, from: nil)
         area = CGRect(x: min(start.x, to.x), y: min(start.y, to.y), width: abs(to.x - start.x), height: abs(to.y - start.y))
-        let first = Int(((area!.minY - RowsView.top) / rowHeight).rounded(.down)), last = Int(((area!.maxY - RowsView.top) / rowHeight).rounded(.down))
-        let touches = model.count > 0 && area!.maxX >= RowLayout.inset && area!.minX <= bounds.width - RowLayout.inset && last >= 0 && first < model.count
-        owner?.rows(self, dragged: touches ? max(0, first)...min(model.count - 1, max(0, last)) : nil)
+        // Only the lines the area reaches, and in them the items it touches.
+        let touched = rows(from: area!.minY, to: area!.maxY).filter { row in
+            let hit = hitRect(row)
+            return area!.maxX >= hit.minX && area!.minX <= hit.maxX && area!.maxY >= hit.minY && area!.minY <= hit.maxY
+        }
+        owner?.rows(self, dragged: IndexSet(touched))
         needsDisplay = true
     }
 
@@ -301,21 +325,20 @@ import BrowserCore
     private var isDropGoal = false
 
     /// The rows as they are drawn, for the drag.
-    func pictures(_ rows: [Int]) -> [(NSImage, CGRect)] {
-        rows.prefix(12).map { row in
-            let width = min(bounds.width, layout.name.lowerBound + look.lines.line(model.name(row), .init(font: .normal, role: .text)).width + 16)
-            let r = rect(row), frame = CGRect(x: r.minX, y: r.minY, width: width, height: r.height)
-            let image = NSImage(size: frame.size, flipped: true) { [look, layout] _ in
-                MainActor.assumeIsolated {
-                    guard let p = Painter(look) else { return }
-                    p.fill(CGRect(origin: .zero, size: frame.size).insetBy(dx: 8, dy: 1), .field, radius: look.radius * 0.7)
-                    self.drawIcon(row, self.model.entry(row), layout.icon, nil, p)
-                    p.text(self.model.name(row), .normal, .text, x: layout.name.lowerBound, middle: frame.height / 2)
-                }
-                return true
+    func pictures(_ rows: [Int]) -> [(NSImage, CGRect)] { rows.prefix(12).map(picture) }
+    func picture(_ row: Int) -> (NSImage, CGRect) {
+        let width = min(bounds.width, layout.name.lowerBound + look.lines.line(model.name(row), .init(font: .normal, role: .text)).width + 16)
+        let r = rect(row), frame = CGRect(x: r.minX, y: r.minY, width: width, height: r.height)
+        let image = NSImage(size: frame.size, flipped: true) { [look, layout] _ in
+            MainActor.assumeIsolated {
+                guard let p = Painter(look) else { return }
+                p.fill(CGRect(origin: .zero, size: frame.size).insetBy(dx: 8, dy: 1), .field, radius: look.radius * 0.7)
+                self.drawIcon(row, self.model.entry(row), layout.icon, nil, p)
+                p.text(self.model.name(row), .normal, .text, x: layout.name.lowerBound, middle: frame.height / 2)
             }
-            return (image, frame)
+            return true
         }
+        return (image, frame)
     }
     /// Where a name is changed.
     func nameRect(_ row: Int) -> CGRect {
@@ -348,6 +371,8 @@ import BrowserCore
         needsDisplay = true
     }
 
+    var visibleRows: Range<Int> { rows(from: visibleRect.minY, to: visibleRect.maxY) }
+
     // MARK: Screen readers
 
     private var elements: [Int: RowElement] = [:]
@@ -357,9 +382,7 @@ import BrowserCore
     override func accessibilityLabel() -> String? { spokenName }
     /// Only the rows on the screen and the one under the cursor; a folder may have 100,000.
     override func accessibilityChildren() -> [Any]? {
-        let v = visibleRect
-        let first = max(0, Int((v.minY - RowsView.top) / rowHeight)), last = min(model.count - 1, Int((v.maxY - RowsView.top) / rowHeight))
-        var rows = first <= last ? Array(first...last) : []
+        var rows = Array(visibleRows)
         if let c = model.cursor, !rows.contains(c) { rows.append(c); rows.sort() }
         elements = elements.filter { rows.contains($0.key) }
         return rows.map(element)
@@ -378,7 +401,7 @@ import BrowserCore
         e.setAccessibilityLabel(([model.name(row)] + details).joined(separator: ", "))
         e.setAccessibilitySelected(model.isSelected(row))
         e.setAccessibilityFocused(model.cursor == row)
-        e.setAccessibilityFrameInParentSpace(CGRect(x: 0, y: bounds.height - r.maxY, width: r.width, height: r.height))
+        e.setAccessibilityFrameInParentSpace(CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height))
         return e
     }
     func tellScreenReader() {

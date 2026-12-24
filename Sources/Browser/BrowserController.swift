@@ -1027,10 +1027,10 @@ import FileWorker
         let path = other(view).map { Paths.join($0, view.model.name(row)) } ?? pane.path(row)
         if view.model.entry(row).opensAsFolder { openTab(path) }
     }
-    func rows(_ view: RowsView, dragged over: ClosedRange<Int>?) {
+    func rows(_ view: RowsView, dragged over: IndexSet) {
         leaveOtherAreas()
         guard other(view) == nil else { return }
-        if let over { pane.shown.select(rows: over) } else { pane.shown.deselect() }
+        if over.isEmpty { pane.shown.deselect() } else { pane.shown.select(rows: over) }
         showSelection()
     }
     func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu? {
