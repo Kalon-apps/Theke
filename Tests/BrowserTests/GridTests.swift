@@ -171,7 +171,9 @@ extension TestFolder {
         grid.scrollTo(3000)
         #expect(await s.until { asked.stops.count == 4 && asked.names.count == 8 })
         grid.hidePictures()
-        #expect(asked.stops.count == 8 && Work.open == 0)
+        #expect(asked.stops.count == 8)
+        // Other tests that run beside this one count too.
+        #expect(await s.until { Work.open == 0 })
     }
     @Test func nothingIsAskedWhileItFliesPast() async {
         let asked = Asked()
