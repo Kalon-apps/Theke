@@ -6,6 +6,8 @@ extension Worker {
     /// How far one item had come.
     struct Reached {
         var placing: (mark: Mark, print: UInt64)?
+        /// Of something new.
+        var name: String?
         var isRemoving = false
         var holding: (path: String, from: String)?
         /// Size and date of all files at the last look at what is to be removed. Anything newer must not go. Not known after a crash.
@@ -52,10 +54,8 @@ extension Worker {
             if plan.mark.fits(try places.source()?.facts()) { return [] }
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
         case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
+        case .make: return try settleMaking(places, reached)
         case .move where plan.old == nil: return try settleRenaming(places, reached)
-        case .make:
-            guard let placing = reached.placing, try isPlaced(placing, places) else { try takeBack(places, reached.placing); return [] }
-            return [.made(try places.targetPath(), print: placing.print, twin: nil)]
         case .move, .copy, .cross:
             do { _ = try places.target() } catch {
                 // The other disk was pulled out. What is on it is looked at when it is there again, but the original must not wait for that,
@@ -94,6 +94,7 @@ extension Worker {
             for (planned, find) in [(plan.source, places.source), (plan.target, places.target), (plan.work ?? "", places.work), (plan.leaving ?? "", places.leaving)] where Worker.split(planned).folder == folder {
                 return try find().map { Spot(folder: $0.folder, name: name) }
             }
+            if plan.kind == .make, folder == plan.work, let box = try places.work() { return Spot(folder: try Folder(box.name, in: box.folder), name: name) }
             return nil
         }
         if try place(holding.from)?.facts() != nil, let held = try place(holding.path) { try hand.removeHolder(held.name, in: held.folder) }

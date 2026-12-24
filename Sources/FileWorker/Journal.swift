@@ -35,7 +35,7 @@ enum Step: Codable, Equatable {
 
 /// One item on its way. It is written down before the first change.
 struct Plan: Codable, Equatable {
-    /// `make`: something new, such as a folder or a link.
+    /// `make`: something new, as a folder, a link, an archive or what was in one. It is made in the hidden folder at `work`.
     enum Kind: String, Codable { case copy, move, cross, trash, remove, make }
     let kind: Kind
     let source: String
@@ -58,6 +58,8 @@ enum Line: Codable {
     /// Its path, with the number of the folder it is in.
     case workFolder(String, disk: String, number: UInt64)
     case begin(Plan)
+    /// The name that something new gets, known only when it is whole.
+    case naming(String)
     /// It is whole and gets its place now.
     case placing(Mark, print: UInt64)
     /// Its bytes were written, and not shared with the original. After a power cut some of them may be missing.

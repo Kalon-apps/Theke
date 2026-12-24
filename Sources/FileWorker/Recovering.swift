@@ -104,6 +104,7 @@ extension Worker {
             switch line {
             case .begin(let plan): open.append((plan, Reached()))
             case .placing(let mark, let print): if !open.isEmpty { open[open.count - 1].reached.placing = (mark, print) }
+            case .naming(let name): if !open.isEmpty { open[open.count - 1].reached.name = name }
             case .removing: if !open.isEmpty { open[open.count - 1].reached.isRemoving = true }
             case .done: _ = open.popLast()
             case .holding(let path, let from): if !open.isEmpty { open[open.count - 1].reached.holding = (path, from) }
