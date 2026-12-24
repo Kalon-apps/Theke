@@ -36,6 +36,25 @@ extension Hand {
         (item.modified ?? item.created).map { (item.created ?? $0, $0) }
     }
 
+    /// A new file with these bytes, which are on the disk when this returns.
+    func makeFile(_ name: String, in folder: Folder, holding data: Data, _ course: Course) throws {
+        let file = try newFile(name, in: folder)
+        defer { close(file) }
+        course.total = Int64(data.count) + 1
+        course.name = name
+        course.hasWritten = true
+        try data.withUnsafeBytes { bytes in
+            for start in stride(from: 0, to: bytes.count, by: 1 << 20) {
+                let piece = UnsafeRawBufferPointer(rebasing: bytes[start..<min(start + (1 << 20), bytes.count)])
+                try put(piece, to: file, at: nil)
+                try course.add(Int64(piece.count))
+            }
+        }
+        fchmod(file, 0o644)
+        beforeChange?("sync")
+        if fsync(file) != 0 { throw Trouble(errno) }
+    }
+
     // MARK: Links
 
     func finishLink(_ name: String, in folder: Folder, _ item: ArchiveReader.Item) {

@@ -117,5 +117,9 @@ extension Worker {
         guard isPlaced, let goal, let placing = reached.placing else { return [] }
         return [.made(goal.path, print: placing.print, twin: nil)]
     }
-    private func isEmpty(_ box: Spot) throws -> Bool { try box.facts() == nil || Folder(box.name, in: box.folder).names().allSatisfy { $0 == ".DS_Store" || $0.hasPrefix("._") } }
+    /// What was built is gone from where it was built: nothing is there, or a folder with nothing of its own in it.
+    private func isEmpty(_ box: Spot) throws -> Bool {
+        guard let facts = try box.facts() else { return true }
+        return try facts.kind == .folder && Folder(box.name, in: box.folder).names().allSatisfy { $0 == ".DS_Store" || $0.hasPrefix("._") }
+    }
 }

@@ -12,6 +12,8 @@ window, every key and colour yours, nothing in the way.
 - **List or columns**, with a preview of pictures and texts beside them. `Space` shows a large one.
 - **Type the beginning of a name** and press `Return`: the folder shows only what fits, and the first one that starts
   that way opens. `⌘⇧F` searches everything below the folder.
+- **Places you pin**: drag a folder into the sidebar, and drag the pins into the order you like. With `remember_per_folder` each folder keeps the
+  view, order and grouping chosen in it.
 - **The keys you know**: `⌘C`, `⌘X`, `⌘V`, `⌘T`, `⌘W`, `⌘R` to rename. `⌘⇧P` finds every command, and shows its keys.
 - **Vim keys** for those who want them: `keys = "vim"` in the settings.
 - **Settings in a calm window**, and all of them in one text file that is read again as you save it. A mistake changes nothing, and the program says in
@@ -38,6 +40,9 @@ is switched off until you want it.
   stays and the copy is taken back. A move to another disk compares the copy with the original, byte by byte,
   before the original goes. If the disk is pulled out on the way, the original is still there.
   Only what a program writes into a file at the very moment it is removed can't be saved.
+- `⌘V` with a picture or a text on the clipboard makes a file of it, named after the day and the time.
+- A new file can begin as a template: put files into `~/.config/theke/templates/`, and “New empty file” offers them.
+- Folders open when something is held over them (Space: at once), and you are back where you were if you drop elsewhere.
 - What you unselect is left alone: a key acts only on what is selected.
 - Every step is noted before it is done. After a crash or a power cut, the next start puts things in order, and looks
   whether the last copies are whole.

@@ -11,6 +11,10 @@ public enum Change: Equatable, Sendable {
     case rename(String, to: String)
     case newFolder(in: String, name: String)
     case newFile(in: String, name: String)
+    /// A new file with these bytes.
+    case write(Data, in: String, name: String)
+    /// A new file that is a copy of a template.
+    case fromTemplate(String, in: String, name: String)
     /// Each to its new name in the folder it is in, all or none. Names may change places.
     case renameMany([Renaming])
     /// A new folder with these in it.
@@ -155,6 +159,8 @@ public final class Worker: @unchecked Sendable {
                     if let trouble = Names.check(name, was: Worker.name(path)) { throw trouble }
                     return try self.move(path, to: Worker.join(folder, name), replacing: nil)
                 }
+            case .write(let data, let folder, let name): try self.write(data, folder, name, &outcome)
+            case .fromTemplate(let template, let folder, let name): try self.copyTemplate(template, folder, name, &outcome)
             case .renameMany(let all): try self.renameMany(all, &outcome)
             case .gather(let paths, let folder, let name): try self.gather(Worker.roots(paths), folder, name, &outcome)
             case .alias(let paths, let folder), .link(let paths, let folder): try self.link(paths, folder, isAlias: { if case .alias = change { return true }; return false }(), &outcome)
@@ -247,7 +253,8 @@ public final class Worker: @unchecked Sendable {
         case .deleteForGood(let paths): return "Delete \(what(paths)) for good"
         case .rename(let path, let new): return "Rename \(what([path])) to “\(new)”"
         case .newFolder(_, let name): return "New folder “\(name)”"
-        case .newFile(_, let name): return "New file “\(name)”"
+        case .newFile(_, let name), .fromTemplate(_, _, let name): return "New file “\(name)”"
+        case .write(_, _, let name): return "Paste “\(name)”"
         case .renameMany(let all): return "Rename \(what(all.map(\.path)))"
         case .gather(let paths, _, let name): return "Move \(what(paths)) to the new folder “\(name)”"
         case .alias(let paths, _): return "Make an alias of \(what(paths))"
@@ -263,7 +270,7 @@ public final class Worker: @unchecked Sendable {
     }
     /// The same once it is done: "Copy" becomes "Copied".
     public static func doneTitle(_ title: String) -> String {
-        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed "), ("Lock ", "Locked "), ("Unlock ", "Unlocked ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
+        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed "), ("Paste ", "Pasted "), ("Lock ", "Locked "), ("Unlock ", "Unlocked ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
         return title
     }
     /// Without what goes along anyway, because the folder it is in is there too.
