@@ -29,6 +29,10 @@ public enum Names {
         return (String(name[..<dot]), String(name[dot...]))
     }
 
+    /// The name itself if it is free, else with a number.
+    static func spare(_ name: String, in folder: Folder) throws -> String {
+        try folder.facts(name) == nil ? name : free(name, in: folder, isFolder: folder.facts(name)?.kind == .folder, isCopy: false)
+    }
     static func free(_ name: String, in folder: Folder, isFolder: Bool, isCopy: Bool) throws -> String {
         for n in 1...9999 {
             let new = next(name, isFolder: isFolder, isCopy: isCopy, n)

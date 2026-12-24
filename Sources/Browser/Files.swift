@@ -7,14 +7,14 @@ extension BrowserController {
     var changes: Changes { app.changes }
 
     /// Says why, if the switch in the settings is off.
-    private func mayChange() -> Bool {
+    func mayChange() -> Bool {
         if look.settings.fileChanges { return true }
         let title = Settings.whyOff, how = "“file_changes = true” in the settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? "") switches it on already now"
         if status.fits(title + ". " + how) { say(title + ". " + how) } else { tell(title, how) }
         return false
     }
     /// The selected items, but not while the keys belong to the sidebar.
-    private func chosen() -> [String]? {
+    func chosen() -> [String]? {
         guard mayChange() else { return nil }
         if isInSidebar { say("The keys are in the sidebar" + (app.keyMap.keys(for: .switch_area).first.map { ". \($0.map(\.symbols).joined(separator: " ")) goes back to the files" } ?? "")); return nil }
         let paths = pane.chosenPaths
@@ -77,12 +77,12 @@ extension BrowserController {
         }
     }
 
-    private func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
+    func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
     func start(_ change: Change, then: @escaping (Outcome) -> Void = { _ in }) {
         let acts = acts, began = DispatchTime.now(), pane = pane
         switch change {
-        case .move(let paths, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
+        case .move(let paths, _), .gather(let paths, _, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
         case .rename(let path, _): pane.willLeave([path])
         default: break
         }
@@ -93,8 +93,8 @@ extension BrowserController {
             finished(outcome, "", isAlone: acts == self.acts, since: began)
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
             // Made, but not to be seen.
-            let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n): n; default: nil }
-            if let name, name.hasPrefix("."), outcome.count == 1, !look.settings.showHidden { say("“\(name)” is there, but hidden files are not shown. \(app.keyMap.keys(for: .toggle_hidden).first?.map(\.symbols).joined(separator: " ") ?? "The View menu") shows them") }
+            let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n), .gather(_, _, let n): n; default: nil }
+            if let name, name.hasPrefix("."), outcome.count > 0, !look.settings.showHidden { say("“\(name)” is there, but hidden files are not shown. \(app.keyMap.keys(for: .toggle_hidden).first?.map(\.symbols).joined(separator: " ") ?? "The View menu") shows them") }
         }
     }
 
@@ -174,7 +174,7 @@ extension BrowserController {
         askNext()
     }
 
-    private func askName(_ title: String, _ change: @escaping (_ folder: String, _ name: String) -> Change) {
+    func askName(_ title: String, _ change: @escaping (_ folder: String, _ name: String) -> Change) {
         guard mayChange() else { return }
         let folder = pane.folder
         ask(.init(title: title, answers: [

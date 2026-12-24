@@ -53,6 +53,9 @@ extension Worker {
             return [.trashed(plan.source, to: isAfterCrash ? locate(plan.mark, near: try places.source()) : nil, plan.mark)]
         case .remove: return try settleRemoval(places, reached, isAfterCrash, &late)
         case .move where plan.old == nil: return try settleRenaming(places, reached)
+        case .make:
+            guard let placing = reached.placing, try isPlaced(placing, places) else { try takeBack(places, reached.placing); return [] }
+            return [.made(try places.targetPath(), print: placing.print, twin: nil)]
         case .move, .copy, .cross:
             do { _ = try places.target() } catch {
                 // The other disk was pulled out. What is on it is looked at when it is there again, but the original must not wait for that,

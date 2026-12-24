@@ -35,7 +35,8 @@ enum Step: Codable, Equatable {
 
 /// One item on its way. It is written down before the first change.
 struct Plan: Codable, Equatable {
-    enum Kind: String, Codable { case copy, move, cross, trash, remove }
+    /// `make`: something new, such as a folder or a link.
+    enum Kind: String, Codable { case copy, move, cross, trash, remove, make }
     let kind: Kind
     let source: String
     var target = ""
