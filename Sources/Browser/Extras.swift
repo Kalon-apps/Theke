@@ -107,7 +107,7 @@ extension BrowserController {
             Choice(id: address, title: title, sign: .symbol("network")) { [weak self] in self?.closeOverlays(); self?.connect(to: address) }
         }
         var all = app.servers.map { line($0, $0) }
-        if !all.isEmpty { all.append(Choice(id: "", title: "Forget these addresses", rank: 1, sign: .symbol("xmark")) { [weak self] in self?.closeOverlays(); self?.app.servers = [] }) }
+        if !all.isEmpty { all.append(Choice(id: "", title: "Forget these addresses", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in self?.closeOverlays(); self?.app.servers = [] }) }
         let list = ChoiceView(look, hint: "Address of a server, such as nas.local or smb://nas.local/films", nothing: "Type the address of a server", all)
         let known = Set(app.servers)
         list.offers = { text in Server.address(text).map { known.contains(Server.withoutPassword($0)) ? [] : [line($0.absoluteString, "Connect to \(Server.withoutPassword($0))")] } ?? [] }

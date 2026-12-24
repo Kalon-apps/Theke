@@ -442,6 +442,7 @@ extension BrowserController {
         layer?.borderWidth = 1
         layer?.cornerRadius = 4
         text.stringValue = name
+        text.isForNames()
         text.isBordered = false
         text.drawsBackground = false
         text.focusRingType = .none

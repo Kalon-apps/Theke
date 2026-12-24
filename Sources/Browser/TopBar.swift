@@ -43,6 +43,7 @@ import BrowserCore
     override init(_ look: Look) {
         super.init(look)
         field.isBezeled = false
+        field.isForNames()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none

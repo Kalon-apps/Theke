@@ -110,6 +110,12 @@ Later that night the window got pictures with 8 instead of 16 bits for each colo
 build with and without it, by turns, two runs each: 23 instead of 31 MB at the first picture, 49 instead of 56 MB after visiting folders, 44 instead of
 62 MB ten seconds after the list of commands was open. Frames as before, none late in the list, the columns and the grid (one of about 2,400 was).
 
+Nothing of the colours is lost by it: made-up pictures with Display P3 colours and slow gradients, in the grid and in the preview, light, dark and
+see-through, differ in no point by more than 1.5 of 255 steps, in 8 x 8 points together by half a step; the strongest P3 colours are exactly the same.
+
+The list of commands blocked the program for 81 to 88 ms the first time, because macOS loads its Writing Tools with the first text field. Fields for
+names and words don't use them now, and 34 to 41 ms are left, which macOS needs for its input of text. Later openings take one or two frames.
+
 While something moves, macOS keeps pictures of the window for the screen, about 90 MB, and takes them back after a few seconds; so 130 to 160 MB
 right after scrolling are not what the program keeps. A tab that is not seen costs about 0.2 MB. In ten seconds at rest the program uses the
 processor for 1 to 5 thousandths of a second. The first visit of 100,000 files waits for the disk, in every version alike.

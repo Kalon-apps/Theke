@@ -4,16 +4,22 @@ import BrowserCore
 extension NSTextField {
     /// A field without a frame of its own, in our colours.
     @MainActor static func plain(_ look: Look, _ text: String, hint: String, isSecret: Bool = false) -> NSTextField {
-        let field = isSecret ? NSSecureTextField(string: text) : NSTextField(string: text)
+        // Not NSTextField(string:), which measures a frame that is taken away at once; that takes 11 ms the first time.
+        let field = isSecret ? NSSecureTextField() : NSTextField()
+        field.stringValue = text
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
+        field.cell?.sendsActionOnEndEditing = true
         field.wear(look, hint: hint)
         field.setAccessibilityLabel(hint)
+        field.isForNames()
         return field
     }
+    /// Names and words to find, no letters: without this macOS loads its Writing Tools with the first field, for 40 ms and more.
+    @MainActor func isForNames() { if #available(macOS 15.2, *) { allowsWritingTools = false } }
     @MainActor func wear(_ look: Look, hint: String) {
         font = look.lines.font(.normal)
         textColor = look.palette[.text].nsColor
