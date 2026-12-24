@@ -3,6 +3,12 @@ import Testing
 @testable import BrowserCore
 
 @Suite struct FlowTests {
+    /// A view that was taken out of its window says that everything is seen.
+    @Test func heightsWithoutAnEnd() {
+        for f in [Flow(count: 5, line: 10, top: 6), Flow(count: 5, across: 3, line: 10, starts: [0, 2], heading: 4)] {
+            #expect(f.items(from: 0, to: .infinity) == 0..<5 && f.items(from: 0, to: 1e300) == 0..<5 && f.items(from: 1e300, to: .infinity).isEmpty && f.item(column: 0, y: 1e300) == nil)
+        }
+    }
     @Test func aListIsOneItemForEachLine() {
         let f = Flow(count: 5, line: 10, top: 6)
         #expect(f.height == 56 && f.y(of: 3) == 36 && f.item(column: 0, y: 36) == 3 && f.item(column: 0, y: 5) == nil && f.item(column: 0, y: 56) == nil)

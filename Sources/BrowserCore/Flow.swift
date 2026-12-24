@@ -47,8 +47,14 @@ public struct Flow: Equatable, Sendable {
         let g = max(0, Flow.last(starts.count) { headingY($0) <= y })
         let below = y - (starts.isEmpty ? top : headingY(g) + heading)
         guard below >= 0 else { return nil }
-        let item = start(g) + Int(below / line) * across + column
+        let item = start(g) + whole(below) * across + column
         return item < end(g) ? item : nil
+    }
+
+    /// How many lines fit into a height. A view that was taken out of its window tells heights without an end.
+    private func whole(_ height: CGFloat) -> Int {
+        let number = height / line
+        return number.isNaN ? 0 : Int(max(0, min(number, CGFloat(count))))
     }
 
     /// All items whose lines are seen between these two heights.
@@ -59,7 +65,7 @@ public struct Flow: Equatable, Sendable {
             let below = y - (starts.isEmpty ? top : headingY(g) + heading)
             // In a heading: the group above has ended, this one has not begun.
             if below < 0 { return start(g) }
-            let first = start(g) + Int(below / line) * across
+            let first = start(g) + whole(below) * across
             return min(end(g), isLast ? first + across : first)
         }
         let first = min(count, max(0, edge(max(from, top), false))), last = min(count, edge(to, true))

@@ -178,8 +178,9 @@ import BrowserCore
     private func readAgain() {
         for column in columns where column.path != pane?.folder {
             Reading.start(column.path, column.rows.model.sort) { [weak self] result in
+                guard let self, self.columns.contains(where: { $0.rows === column.rows }) else { return }
                 column.rows.dots.lookAgain()
-                guard let self, self.columns.contains(where: { $0.rows === column.rows }), case .success(let new) = result, new.listing != column.rows.model.listing else { return }
+                guard case .success(let new) = result, new.listing != column.rows.model.listing else { return }
                 column.rows.model.replace(new.listing, order: new.order)
                 column.rows.relayout()
             }
