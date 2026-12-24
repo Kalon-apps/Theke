@@ -29,7 +29,7 @@ public enum TreeSearch {
 
     /// What came out of one folder.
     private struct Look {
-        var fitting = Listing(), below: [String] = [], leftOut: [String] = []
+        var fitting = Listing(), below: [String] = [], leftOut: [String] = [], isPassedBy = false
         /// Still open while texts are read; -1 if macOS did not let us in.
         var folder: Int32 = -1
     }
@@ -55,7 +55,7 @@ public enum TreeSearch {
             }
             defer { for one in looks where one.folder >= 0 { close(one.folder) } }
             if let text { text.filter(&looks, listing: \.fitting, folder: \.folder, goOn: goOn) }
-            for (one, place) in zip(looks, places) {
+            for (one, place) in zip(looks, places) where !one.isPassedBy {
                 if one.folder < 0 { result.refused += 1; continue }
                 result.foldersRead += 1
                 result.found.append(all: one.fitting, in: place)
@@ -70,32 +70,53 @@ public enum TreeSearch {
         return result
     }
     /// So many folders are open at once.
-    private static let atOnce = 64
+    private static let atOnce = 128
 
     /// Reads one folder: what fits, but for the words in texts, and the folders to go on with.
     private static func look(_ start: String, _ place: String, _ query: Query, _ options: Options, _ room: UnsafeMutableRawBufferPointer, _ goOn: @escaping @Sendable () -> Bool) -> Look {
         var look = Look(), scratch: [UInt8] = []
-        guard let folder = open(start, place, isStart: place.isEmpty) else { return look }
-        look.folder = folder
         let path = (start == "/" ? "" : start) + "/" + (place.isEmpty ? "" : place + "/")
-        try? FolderReader.read(open: folder, place: 0, into: &look.fitting, room: room, keep: { entry, name in
-            if entry.flags.contains(.hidden), !options.showHidden { return false }
-            if entry.flags.contains(.folder), entry.flags.isDisjoint(with: [.onlyInCloud, .package]) {
-                let name = String(decoding: name, as: UTF8.self), below = place.isEmpty ? name : place + "/" + name
-                if isLeftOut(path + name) {} else if options.mayLook(path + name) { look.below.append(below) } else { look.leftOut.append(below) }
+        look.isPassedBy = !place.isEmpty && isPassedBy(path, options)
+        guard !look.isPassedBy, let folder = open(start, place, isStart: place.isEmpty) else { return look }
+        look.folder = folder
+        func fits(_ name: UnsafeRawBufferPointer) -> Bool { query.names.accepts(name.bindMemory(to: UInt8.self)[...], scratch: &scratch) }
+        func isShown(_ name: UnsafeRawBufferPointer) -> Bool { options.showHidden || name.first != UInt8(ascii: ".") }
+        func add(folder name: UnsafeRawBufferPointer) {
+            guard isShown(name), !Packages.isPackage(name) else { return }
+            let name = String(decoding: name, as: UTF8.self), below = place.isEmpty ? name : place + "/" + name
+            if isLeftOut(path + name) {} else if options.mayLook(path + name) { look.below.append(below) } else { look.leftOut.append(below) }
+        }
+        // First the names alone. Only where one of them fits is the rest read too.
+        var hasFit = false, knowsFolders = false
+        if !query.names.acceptsAll, goOn() {
+            knowsFolders = FolderReader.names(open: folder) { name, isFolder in
+                if isFolder { add(folder: name) }
+                if !hasFit, isShown(name), fits(name) { hasFit = true }
             }
-            return query.names.accepts(name.bindMemory(to: UInt8.self)[...], scratch: &scratch)
+            if knowsFolders, !hasFit { return look }
+            if !knowsFolders { (look.below, look.leftOut) = ([], []) }
+        }
+        var fitting = Listing()
+        try? FolderReader.read(open: folder, place: 0, into: &fitting, room: room, keep: { entry, name in
+            if !knowsFolders, entry.flags.contains(.folder) { add(folder: name) }
+            return (options.showHidden || !entry.flags.contains(.hidden)) && fits(name)
         }, goOn: { _ in goOn() })
         if query.hasConditions || query.needsFiles {
-            let all = look.fitting
-            look.fitting = all.only(all.entries.indices.filter { i in
-                query.acceptsConditions(all, i) && (query.inside == nil || TextSearch.mayBeText(all.entries[i]))
-                    && (query.tag.map { tag in goOn() && Tag.of(path + all.name(i)).contains { $0.name.lowercased().hasPrefix(tag) } } ?? true)
+            fitting = fitting.only(fitting.entries.indices.filter { i in
+                query.acceptsConditions(fitting, i) && (query.inside == nil || TextSearch.mayBeText(fitting.entries[i]))
+                    && (query.tag.map { tag in goOn() && Tag.of(path + fitting.name(i)).contains { $0.name.lowercased().hasPrefix(tag) } } ?? true)
             })
         }
+        look.fitting = fitting
         return look
     }
 
+    /// A folder that macOS hides, or whose contents are only in iCloud: looking into it would fetch them.
+    private static func isPassedBy(_ path: String, _ options: Options) -> Bool {
+        var s = stat()
+        guard lstat(String(path.dropLast()), &s) == 0 else { return false }
+        return s.st_flags & UInt32(SF_DATALESS) != 0 || !options.showHidden && s.st_flags & UInt32(UF_HIDDEN) != 0
+    }
     static func open(_ start: String, _ place: String, isStart: Bool) -> Int32? {
         if isStart { Fence.check(start) }
         // The start may itself be a link; below it no link is followed.

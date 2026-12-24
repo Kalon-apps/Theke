@@ -76,6 +76,20 @@ import Testing
             #expect(r.map { $0.precomposedStringWithCanonicalMapping } == ["n/" + name.precomposedStringWithCanonicalMapping], "\(words): \(r)")
         }
     }
+    /// Folders that macOS hides by a mark and not by a dot in front.
+    @Test func hiddenByAMark() {
+        folder.file("quiet/x"); folder.file("loud/x"); folder.file("loud/x hidden")
+        chflags(folder.path + "/quiet", UInt32(UF_HIDDEN)); chflags(folder.path + "/loud/x hidden", UInt32(UF_HIDDEN))
+        #expect(found("x") == ["loud/x"] && found("quiet") == [] && found("size:<1gb x") == found("x") && found("x", .init(showHidden: true)).count == 3)
+    }
+    /// With and without the quick look at the names: the same finds.
+    @Test func theQuickWayFindsTheSame() {
+        for i in 0..<200 { folder.file(["a", "a/b", "c.app/in", "c", ".h", "Library/Containers/z"][i % 6] + "/\(i % 7 == 0 ? "plan" : "other") \(i)", "text") }
+        for hidden in [false, true] {
+            let names = found("plan", .init(showHidden: hidden))
+            #expect(names == found("plan size:>1", .init(showHidden: hidden)) && Set(names) == Set(found("", .init(showHidden: hidden)).filter { $0.contains("plan") }) && names.count > 5, "\(names.count)")
+        }
+    }
     @Test func veryDeepFolders() {
         // Deeper than a path may be long.
         folder.folder("deep")

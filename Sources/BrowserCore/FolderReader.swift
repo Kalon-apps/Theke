@@ -31,6 +31,21 @@ public enum FolderReader {
         return listing
     }
 
+    /// Only the names, and which of them are folders. In a large tree this is several times faster, because macOS doesn't have to look up
+    /// each file. False if the disk doesn't tell the kinds this way. The folder can be read again afterwards.
+    static func names(open folder: Int32, each: (UnsafeRawBufferPointer, _ isFolder: Bool) -> Void) -> Bool {
+        guard case let copy = dup(folder), copy >= 0 else { return false }
+        guard let all = fdopendir(copy) else { close(copy); return false }
+        defer { closedir(all); lseek(folder, 0, SEEK_SET) }
+        errno = 0
+        while let item = readdir(all) {
+            let name = UnsafeRawBufferPointer(start: UnsafeRawPointer(item) + MemoryLayout<dirent>.offset(of: \.d_name)!, count: Int(item.pointee.d_namlen))
+            if item.pointee.d_type == DT_UNKNOWN { return false }
+            if !(name.count <= 2 && name.allSatisfy { $0 == UInt8(ascii: ".") }) { each(name, item.pointee.d_type == DT_DIR) }
+        }
+        return errno == 0
+    }
+
     static let roomNeeded = 256 * 1024
     /// Reads an open folder and adds what `keep` accepts. `room`: working memory, for those who read many folders.
     static func read(open folder: Int32, place: UInt32, into listing: inout Listing, room: UnsafeMutableRawBufferPointer? = nil,
