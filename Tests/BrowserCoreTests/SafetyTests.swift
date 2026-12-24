@@ -47,8 +47,8 @@ import Testing
     /// The one file that writes the program's own files, and the one that starts the terminal the user named.
     static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Snapshot.swift": [".write(to"],
                           "Hand.swift": ["O_WRONLY", "O_CREAT", "renameat", "clonefile"], "Copying.swift": ["O_RDWR", "O_CREAT", "clonefile", "copyfile(", "chmod(", "chflags(", "symlink(", "symlinkat(", "truncate("],
-                          "Tidying.swift": ["writeBookmarkData"],
-                          "Writing.swift": ["symlinkat(", "symlink(", "O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
+                          "Tidying.swift": ["symlinkat(", "writeBookmarkData"],
+                          "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("]]
 
     /// Pictures of the window are for making the program. The one that people get can't write them.
     @Test func picturesOnlyInADebugBuildAndNeverOverAFile() throws {

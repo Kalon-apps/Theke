@@ -20,6 +20,8 @@ import BrowserCore
         var answers: [Answer]
         /// Nil if there is nothing to type.
         var field: (text: String, hint: String)?
+        /// What is typed isn't shown.
+        var isSecret = false
         /// "The same for all that follow", if more may follow.
         var forAll = false
         /// It belongs to a change that is under way, and goes when that is stopped.
@@ -40,7 +42,7 @@ import BrowserCore
 
     init(_ look: Look, _ content: Content) {
         self.content = content
-        field = .plain(look, content.field?.text ?? "", hint: content.field?.hint ?? "")
+        field = .plain(look, content.field?.text ?? "", hint: content.field?.hint ?? "", isSecret: content.isSecret)
         super.init(look)
         guard content.field != nil else { return }
         field.delegate = self

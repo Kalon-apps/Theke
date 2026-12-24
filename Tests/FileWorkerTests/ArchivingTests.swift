@@ -246,3 +246,91 @@ import Testing
     }
 }
 enum MarksMaker { static func pack(_ marks: [String: String]) -> [UInt8] { Marks.pack(marks.sorted { $0.key < $1.key }.map { ($0.key, Array($0.value.utf8)) }) } }
+
+/// The program ends before every single step. Afterwards the archive, or what was in it, is there as a whole or not at all, and nothing else has changed.
+@Suite struct ArchiveCrashTests {
+    @Test(arguments: ["compress zip", "compress tar.gz", "extract one", "extract several"]) func endedBeforeEveryStep(what: String) { ArchiveCrashTests.tryAll(what) }
+
+    static func tryAll(_ what: String, on disk: Bench? = nil) {
+        let words = what.split(separator: " ").map(String.init), out = disk == nil ? "out" : "disk/out"
+        for step in 1...400 {
+            let b = disk ?? Bench()
+            if disk != nil { for old in ["in", "disk/out", "disk/trash", "trash", "notes"] where access(b.p(old), F_OK) == 0 { b.folder.remove(old) }; b.folder.folder("trash"); b.folder.folder("disk/trash") }
+            CrashTests.fill(b, out)
+            // The name it wants is taken, so the free one has to be known after the crash too.
+            b.folder.file(out + "/Archive.zip", "mine")
+            var paths = [b.p("in/a.txt"), b.p("in/dir")]
+            if words[0] == "extract" {
+                #expect(b.worker.perform(.compress(words[1] == "one" ? [paths[1]] : paths, to: b.p("in/x.zip"), .zip)).problems == [])
+                paths = [b.p("in/x.zip")]
+            }
+            let start = (b.tree("in"), b.tree(out))
+            let ended = CrashTests.run([b.path, b.p("notes"), b.p("trash"), "\(step)", words[0], words[1], b.p(out)] + paths)
+            let again = Bench.worker(b.p("notes"), b.trash, b.path)
+            _ = again.recover()
+            #expect(b.leftovers.isEmpty && again.recover().isEmpty, "\(what), step \(step): \(b.leftovers)")
+            let new = b.tree(out).filter { start.1[$0.key] != $0.value }, isThere = !new.isEmpty
+            #expect(b.tree("in") == start.0 && start.1.allSatisfy { b.tree(out)[$0.key] == $0.value }, "\(what), step \(step)")
+            if isThere {
+                if words[0] == "extract" { #expect(new.count == (words[1] == "one" ? 5 : 7) && new.values.contains { $0.hasPrefix("file new b") }, "\(what), step \(step): \(new.keys.sorted())") } else {
+                    #expect(new.count == 1, "\(what), step \(step)")
+                    b.folder.folder("look")
+                    #expect(again.perform(.extract([b.p(out) + new.keys.first!], to: b.p("look"))).problems == [], "\(what), step \(step)")
+                    #expect(again.undo()?.problems == [])
+                    b.folder.remove("look")
+                }
+            }
+            // What is there can be undone, unless it ended before that was noted: then it is in none of the notes, but it is whole.
+            if words[0] == "compress" || again.canUndo { while again.canUndo, b.tree(out) != start.1 { guard again.undo()?.problems == [] else { Issue.record("\(what), step \(step)"); break } } }
+            #expect(b.tree(out) == start.1, "\(what), step \(step), was killed: \(ended == nil)")
+            if let ended { #expect(ended == 0 && isThere && step > 8, "\(what) needs \(step) steps"); return }
+        }
+        Issue.record("it never came to an end")
+    }
+}
+
+@Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct ArchiveDiskTests {
+    /// Archives on one disk, files on another, both ways, and on disks that know neither permissions nor marks.
+    @Test(arguments: DiskTests.systems) func onAnotherDisk(system: String) {
+        let b = Bench(), disk = SmallDisk(b, system)
+        defer { disk.takeAway() }
+        ArchivingTests.fill(b)
+        b.folder.mode("in/dir/shut", 0o755)
+        b.folder.folder("disk/out"); b.folder.folder("out")
+        let isFull = system.contains("APFS") || system == "HFS+", start = b.tree("in/dir")
+        func names(_ tree: [String: String]) -> [String] { tree.keys.filter { !$0.contains("/._") }.map { $0.precomposedStringWithCanonicalMapping }.sorted() }
+        for kind in [ArchiveKind.zip, .tarXz] {
+            let there = b.worker.perform(.compress([b.p("in/dir")], to: b.p("disk/dir." + kind.rawValue), kind))
+            #expect(there.problems == [], "\(system)")
+            let back = b.worker.perform(.extract(there.results, to: b.p("out")))
+            #expect(back.problems == [] && ArchivingTests.differences(Bench.tree(back.results[0]), start) == [], "\(system)")
+            // A name with a line break is no name for the disks of Windows.
+            let on = b.worker.perform(.extract(there.results, to: b.p("disk/out")))
+            #expect(on.count == 1, "\(system): \(on)")
+            #expect(on.problems.allSatisfy { $0.trouble == .badName }, "\(system): \(on)")
+            if isFull { #expect(ArchivingTests.differences(b.tree("disk/out/dir"), start) == [], "\(system)") } else { #expect(names(b.tree("disk/out/dir")).count >= start.count - 1, "\(system)") }
+            #expect(b.folder.text("disk/out/dir/ä ö 日本.txt") == "umlaut" && b.leftovers.isEmpty, "\(system): \(b.leftovers)")
+            // And from there into an archive again.
+            let again = b.worker.perform(.compress([b.p("disk/out/dir")], to: b.p("out/again.zip"), .zip))
+            #expect(again.problems == [], "\(system)")
+            for _ in 0..<3 { let o = b.worker.undo(); #expect(o?.problems == [], "\(system): \(String(describing: o))") }
+            #expect(b.tree("disk/out").filter { !$0.key.contains("/.") }.count == 1, "\(system): \(b.tree("disk/out").keys)")
+        }
+    }
+    @Test func aFullDisk() {
+        let b = Bench(), disk = SmallDisk(b, "APFS", megabytes: 20)
+        defer { disk.takeAway() }
+        b.folder.folder("in"); b.folder.folder("disk/out")
+        // Random bytes don't get smaller.
+        runTool("/bin/sh", ["-c", "head -c 40000000 /dev/urandom > in/much"], in: b.path)
+        #expect(b.worker.perform(.compress([b.p("in/much")], to: b.p("disk/out/much.zip"), .zip)).problems.map(\.trouble) == [.full])
+        #expect(b.worker.perform(.compress([b.p("in/much")], to: b.p("in/much.tar.gz"), .tarGz)).problems == [])
+        #expect(b.worker.perform(.extract([b.p("in/much.tar.gz")], to: b.p("disk/out"))).problems.map(\.trouble) == [.full])
+        #expect(b.tree("disk/out") == ["": "folder"] && b.leftovers.isEmpty)
+    }
+    @Test func endedBeforeEveryStepOnAnotherDisk() {
+        let b = Bench(), disk = SmallDisk(b, "APFS")
+        defer { disk.takeAway() }
+        for what in ["compress zip", "extract several"] { ArchiveCrashTests.tryAll(what, on: b) }
+    }
+}

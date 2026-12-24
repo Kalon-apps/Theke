@@ -254,7 +254,7 @@ public final class Worker: @unchecked Sendable {
         case .link(let paths, _): return "Make a link to \(what(paths))"
         case .putBack(let all): return "Put \(what(all.map(\.to))) back"
         case .emptyTrash: return "Empty the Trash"
-        case .compress(let paths, let goal, _): return "Compress \(what(paths)) to “\(name(goal))”"
+        case .compress(let paths, let goal, _): return "Compress \(what(paths)) into “\(name(goal))”"
         case .extract(let archives, let folder, let only, _): return "Extract \(only.map(what).map { $0 + " from " } ?? "")\(what(archives)) to “\(name(folder))”"
         case .attributes(let paths, let a): return "Change the \(a.tags != nil ? "tags" : a.mode != nil ? "permissions" : "lock") of \(what(paths))"
         }
@@ -319,11 +319,7 @@ public final class Worker: @unchecked Sendable {
                 guard course.goOn() else { throw Trouble.stopped }
             }
         }
-        var s = statfs()
-        guard room > 0, fstatfs(target.descriptor, &s) == 0, Int64(s.f_bavail) * Int64(s.f_bsize) < room else { return }
-        // macOS makes room by itself, for example from its own copies of things in iCloud.
-        let more = try? URL(fileURLWithPath: target.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
-        if more ?? 0 < room { throw Trouble.full }
+        if room > 0, target.room < room, target.mostRoom < room { throw Trouble.full }
     }
 
     /// `isMerging`: it was said for the folder it is in that the two become one, so that holds for the folders in it too.

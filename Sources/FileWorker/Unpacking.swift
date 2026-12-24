@@ -24,9 +24,8 @@ final class Unpacker {
         (self.hand, self.course, self.root, self.file) = (hand, course, root, file)
         self.only = only.map(Set.init)
         download = hand.marks(file).filter { $0.name == Hand.downloadMark }
-        var s = statfs()
         // The disk is not filled to its last byte, because macOS needs some for itself.
-        let free = fstatfs(root.descriptor, &s) == 0 ? Int64(s.f_bavail) * Int64(s.f_bsize) : 0
+        let free = root.mostRoom
         room = free - min(free / 20, 1 << 30)
         hand.mark(root.descriptor, download)
     }
@@ -96,7 +95,7 @@ final class Unpacker {
             case .link(let goal):
                 guard !goal.isEmpty else { throw Trouble.special(path.last!) }
                 let (folder, name) = try place(path)
-                try hand.makeLink(name, in: folder, to: goal)
+                do { try hand.makeLink(name, in: folder, to: goal) } catch Trouble.other(ENOTSUP) { throw Trouble.special(name) }
                 hand.finishLink(name, in: folder, item)
             case .twin(let other): try makeTwin(path, other, item, reader)
             case .special: throw Trouble.special(path.last!)

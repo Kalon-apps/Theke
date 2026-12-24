@@ -31,6 +31,8 @@ switch a[5] {
 case "copy": change = .copy(paths, to: a[7])
 case "move": change = .move(paths, to: a[7])
 case "trash": change = .trash(paths)
+case "compress": change = .compress(paths, to: a[7] + "/Archive." + a[6], ArchiveKind(rawValue: a[6])!)
+case "extract": change = .extract(paths, to: a[7])
 case "delete": change = .deleteForGood(paths)
 case "alias": change = .alias(paths, to: a[7])
 case "link": change = .link(paths, to: a[7])

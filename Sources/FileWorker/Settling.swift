@@ -6,7 +6,7 @@ extension Worker {
     /// How far one item had come.
     struct Reached {
         var placing: (mark: Mark, print: UInt64)?
-        /// Of something new.
+        /// Of something built.
         var name: String?
         var isRemoving = false
         var holding: (path: String, from: String)?
