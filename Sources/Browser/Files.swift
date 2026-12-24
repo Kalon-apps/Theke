@@ -147,8 +147,8 @@ extension BrowserController {
             }
             // What was just made is always seen, also when it doesn't fit what is being looked for.
             if let finding = pane.finding {
-                let test = NameTest(words: finding.text)
-                if made.contains(where: { finding.kind == .search || !test.accepts($0) }) || isNormal && finding.kind == .filter { pane.stopFinding() }
+                let query = Query(finding.text), test = query.names, isOnlyNames = query.inside == nil && !query.hasConditions
+                if made.contains(where: { finding.kind == .search || !isOnlyNames || !test.accepts($0) }) || isNormal && finding.kind == .filter { pane.stopFinding() }
                 else if finding.kind == .search, outcome.results.count == 1, let folder = Paths.parent(outcome.results[0]), !test.accepts(Paths.name(outcome.results[0])) { go(folder, item: Paths.name(outcome.results[0])) }
             }
             pane.refresh(selecting: made)

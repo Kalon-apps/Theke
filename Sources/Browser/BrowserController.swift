@@ -319,7 +319,7 @@ import FileWorker
         if let kind = pane.finding?.kind { top.content.findKind = kind }
         let before = message.content == nil
         area.show(pane, noRows(pane))
-        if before != (message.content == nil) { layout() }
+        if before != (message.content == nil) || area.mustPlace(pane) { layout() }
         placeNameField()
         showSelection()
     }
@@ -352,6 +352,7 @@ import FileWorker
         guard pane.shown.count == 0 else { return nil }
         if let finding = pane.finding, !finding.text.isEmpty {
             if pane.isSearching { return nil }
+            if pane.archive != nil, Query(finding.text).inside != nil { return .init(symbol: "magnifyingglass", title: "Only names can be looked for in an archive", text: "Extract it to look inside its files.") }
             return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it" + (pane.searchLeftOut.isEmpty ? "" : ",\nwithout \(leftOut(pane)), where you have not been yet"),
                          button: finding.kind == .filter ? "Search below this folder" : nil)
         }

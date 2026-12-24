@@ -6,7 +6,7 @@ import Testing
 @Suite struct SearchTests {
     let folder = TestFolder()
     private func found(_ words: String, _ options: TreeSearch.Options = .init()) -> [String] {
-        let r = TreeSearch.run(folder.path, NameTest(words: words), options)
+        let r = TreeSearch.run(folder.path, Query(words), options)
         return (0..<r.found.count).map(r.found.relativePath)
     }
 
@@ -37,21 +37,21 @@ import Testing
         folder.file("locked/x")
         folder.mode("locked", 0)
         defer { folder.mode("locked", 0o755) }
-        let r = TreeSearch.run(folder.path, NameTest(words: "x"))
+        let r = TreeSearch.run(folder.path, Query("x"))
         #expect(r.found.count == 1 && r.refused == 1)
     }
     @Test func stopsWhenToldAndAtTheLimit() {
         for i in 0..<20 { folder.file("d\(i)/x") }
-        var asked = 0
-        let r = TreeSearch.run(folder.path, NameTest(words: "x"), goOn: { asked += 1; return asked < 6 })
+        nonisolated(unsafe) var asked = 0
+        let r = TreeSearch.run(folder.path, Query("x"), goOn: { asked += 1; return asked < 6 })
         #expect(r.found.count < 5)
-        let l = TreeSearch.run(folder.path, NameTest(words: "x"), .init(limit: 5))
+        let l = TreeSearch.run(folder.path, Query("x"), .init(limit: 5))
         #expect(l.reachedLimit && l.found.count == 5)
     }
     @Test func aLinkCanBeTheStart() {
         folder.file("real/deep/x")
         folder.link("link", to: "real")
-        let r = TreeSearch.run(folder.path + "/link", NameTest(words: "x"))
+        let r = TreeSearch.run(folder.path + "/link", Query("x"))
         #expect((0..<r.found.count).map(r.found.relativePath) == ["deep/x"])
     }
 }

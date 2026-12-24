@@ -94,16 +94,20 @@ enum Inside {
     }
 
     /// Names in a folder of an archive and in everything below it, what is near first.
-    static func search(_ path: String, _ test: NameTest, _ options: TreeSearch.Options, goOn: @escaping () -> Bool) -> TreeSearch.Result {
+    static func search(_ path: String, _ query: Query, _ options: TreeSearch.Options, goOn: @escaping () -> Bool) -> TreeSearch.Result {
         var result = TreeSearch.Result(), waiting = [""], next = 0, number = 0
-        guard let (file, start) = split(path), let all = try? contents(file, goOn) else { return result }
+        // What is in the files would have to be unpacked first.
+        guard query.inside == nil, let (file, start) = split(path), let all = try? contents(file, goOn) else { return result }
         while next < waiting.count, result.found.count < options.limit, goOn() {
             let place = waiting[next]
             next += 1
             for child in all.children(of: [start, place].filter { !$0.isEmpty }.joined(separator: "/")) ?? [] where options.showHidden || !child.name.hasPrefix(".") {
                 if child.kind == .folder { waiting.append(place.isEmpty ? child.name : place + "/" + child.name) }
                 number += 1
-                if test.accepts(child.name) { result.found.append(entry(child, number), name: child.name, in: place) }
+                guard query.names.accepts(child.name) else { continue }
+                var one = Listing()
+                one.append(entry(child, number), name: child.name)
+                if query.accepts(one, 0) { result.found.append(one.entries[0], name: child.name, in: place) }
             }
         }
         result.reachedLimit = result.found.count >= options.limit

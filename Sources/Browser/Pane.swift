@@ -380,6 +380,8 @@ import Foundation
         searchStop = nil
         isSearching = false
         searchReachedLimit = false
+        // What is in the files is only looked for by a search.
+        let query = Query(text), kind = query.inside == nil ? kind : .search
         finding = (kind, text)
         switch kind {
         case .filter:
@@ -387,7 +389,7 @@ import Foundation
             model.setFilter(text)
         case .search:
             model.setFilter("")
-            if NameTest(words: text).acceptsAll { found = nil } else { search(text) }
+            if query.acceptsAll { found = nil } else { search(text) }
         }
         owner?.pane(self, changed: .rows)
     }
@@ -452,7 +454,7 @@ import Foundation
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
             var shown = DispatchTime.now()
-            let result = isInside ? Inside.search(folder, NameTest(words: text), options) { !stop.isUp } : TreeSearch.run(folder, NameTest(words: text), options, goOn: { !stop.isUp }) { result in
+            let result = isInside ? Inside.search(folder, Query(text), options) { !stop.isUp } : TreeSearch.run(folder, Query(text), options, goOn: { !stop.isUp }) { result in
                 guard !again, seconds(since: shown) > 0.12, result.found.count > 0 else { return }
                 shown = .now()
                 show(result, isLast: false)

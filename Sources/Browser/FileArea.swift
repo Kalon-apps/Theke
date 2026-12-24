@@ -14,6 +14,7 @@ import BrowserCore
     let name: SideName
     /// Only while the files are in an archive.
     private(set) var bar: ArchiveBar?
+    private(set) var searchBar: SearchBar?
     private unowned let owner: BrowserController
     private let card: NSView
     /// The tab's side that is on show here.
@@ -103,7 +104,27 @@ import BrowserCore
         fillBar(pane)
     }
 
+    /// Only for a search on a disk; in an archive the conditions can be typed.
+    private func wantsSearchBar(_ pane: Pane) -> Bool { pane.archive == nil && pane.state == .ready && owner.isSearching(in: pane) }
+    /// The bar is to come or to go, so the views have to be placed again.
+    func mustPlace(_ pane: Pane) -> Bool { wantsSearchBar(pane) != (searchBar != nil) }
+
+    private func placeSearchBar(_ pane: Pane, _ files: inout CGRect) {
+        guard wantsSearchBar(pane) else { searchBar?.removeFromSuperview(); searchBar = nil; return }
+        let bar = searchBar ?? SearchBar(owner.look)
+        if searchBar == nil {
+            bar.onChange = { [weak self] text in self.map { $0.owner.turn(to: $0); $0.owner.search(text) } }
+            bar.popUp = { [weak self] in self?.owner.app.outside.popUp($0, at: $1, in: $2) }
+            card.addSubview(bar, positioned: .below, relativeTo: message)
+            searchBar = bar
+        }
+        fillBar(pane)
+        bar.frame = CGRect(x: files.minX, y: files.minY, width: files.width, height: SearchBar.height)
+        files = CGRect(x: files.minX, y: bar.frame.maxY, width: files.width, height: max(0, files.height - SearchBar.height))
+    }
+
     private func fillBar(_ pane: Pane) {
+        searchBar?.text = pane.finding?.text ?? ""
         bar?.content = .init(name: Paths.name(pane.archive ?? ""), selected: pane.shown.selectedCount, key: owner.app.keyMap.keys(for: .extract).first?.map(\.symbols).joined(separator: " ") ?? "")
     }
     private func placeBar(_ pane: Pane, _ files: inout CGRect) {
@@ -139,6 +160,7 @@ import BrowserCore
             files = CGRect(x: files.minX, y: name.frame.maxY, width: files.width, height: max(0, files.height - SideName.height))
         }
         placeBar(pane, &files)
+        placeSearchBar(pane, &files)
         let isList = pane.view == .list
         header.isHidden = !isList || message.content != nil && pane.shown.listing.count == 0 && pane.state != .ready
         list.scroll.isHidden = !isList
@@ -166,7 +188,7 @@ import BrowserCore
     func lookAtTagsAgain() { ([list, grid].compactMap { $0 } + columns.shownRows).forEach { $0.dots.lookAgain() } }
 
     func apply(_ look: Look) {
-        for view in [header, message, name, bar] as [ZonedView?] { view?.look = look }
+        for view in [header, message, name, bar, searchBar] as [ZonedView?] { view?.look = look }
         list.look = look
         grid?.look = look
         columns.apply(look)
@@ -177,7 +199,7 @@ import BrowserCore
         list.hidePictures()
         list.leave()
         columns.leave()
-        for view in [header, message, name, bar] as [NSView?] { view?.removeFromSuperview() }
+        for view in [header, message, name, bar, searchBar] as [NSView?] { view?.removeFromSuperview() }
     }
 }
 

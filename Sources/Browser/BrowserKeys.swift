@@ -13,6 +13,14 @@ extension BrowserController {
         top.content.findKind = kind
         if !text.isEmpty { pane.find(kind, text) }
         top.edit(.find, text)
+        if area.mustPlace(pane) { layout() }
+    }
+    func isSearching(in pane: Pane) -> Bool { pane.finding?.kind == .search || pane === self.pane && top.editing == .find && top.content.findKind == .search }
+    /// Another text for the search, from the bar above the finds.
+    func search(_ text: String) {
+        if top.editing == .find { top.replaceTyped(text) }
+        if text.isEmpty, top.editing != .find { return pane.stopFinding() }
+        pane.find(.search, text)
     }
 
     func typed(_ field: TopBar.Field, _ text: String) {
@@ -38,6 +46,7 @@ extension BrowserController {
             if how == .escape || text.isEmpty { pane.stopFinding() }
             top.stopEditing()
             if pane.shown.cursor == nil { pane.shown.setCursor(0) }
+            if area.mustPlace(pane) { layout() }
             showSelection()
             // With the usual keys one Return is enough. In Vim's way the first one only leaves the field.
             if how == .enter, isNormal, !text.isEmpty { run(.open) }

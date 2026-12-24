@@ -29,9 +29,10 @@ public enum TreeSearch {
 
     /// Goes level by level, so that what is near is found first. `progress` gets the findings so far
     /// after each folder. `goOn` is asked often; false stops the search. It never follows links.
-    public static func run(_ start: String, _ test: NameTest, _ options: Options = Options(), goOn: () -> Bool = { true },
+    public static func run(_ start: String, _ query: Query, _ options: Options = Options(), goOn: @escaping @Sendable () -> Bool = { true },
                            progress: (Result) -> Void = { _ in }) -> Result {
         var result = Result()
+        let test = query.names, text = query.inside.map(TextSearch.init), isPlain = text == nil && !query.hasConditions
         var waiting: [String] = [""]
         var next = 0
         while next < waiting.count {
@@ -46,8 +47,9 @@ public enum TreeSearch {
             let before = result.found.count
             var scratch: [UInt8] = [], leftOut: [String] = []
             var found = Listing()
-            swap(&found, &result.found)
-            try? FolderReader.read(open: folder, place: number, into: &found, keep: { entry, name in
+            // With conditions the folder is read by itself first, and only what fits goes to the finds.
+            if isPlain { swap(&found, &result.found) }
+            try? FolderReader.read(open: folder, place: isPlain ? number : 0, into: &found, keep: { entry, name in
                 if entry.flags.contains(.hidden), !options.showHidden { return false }
                 if entry.flags.contains(.folder), entry.flags.isDisjoint(with: [.onlyInCloud, .package]) {
                     let path = (place.isEmpty ? "" : place + "/") + String(decoding: name, as: UTF8.self)
@@ -56,8 +58,14 @@ public enum TreeSearch {
                 let bytes = name.bindMemory(to: UInt8.self)
                 return test.accepts(bytes[...], scratch: &scratch)
             }, goOn: { _ in goOn() })
-            if found.count > before { found.places.append(place) }
-            swap(&found, &result.found)
+            if isPlain {
+                if found.count > before { found.places.append(place) }
+                swap(&found, &result.found)
+            } else {
+                var fitting = found.entries.indices.filter { query.acceptsConditions(found, $0) }
+                if let text { fitting = text.filter(fitting.filter { TextSearch.mayBeText(found.entries[$0]) }, found, folder, goOn: goOn) }
+                for i in fitting { result.found.append(found.entries[i], name: found.name(i), in: place) }
+            }
             result.leftOut += leftOut
             if !goOn() { return result }
             progress(result)

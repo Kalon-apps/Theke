@@ -199,8 +199,11 @@ public final class FolderModel {
     private func visible() -> [Int32] {
         var shown = order
         if !showHidden { shown = branches.without({ listing.entries[Int($0)].flags.contains(.hidden) }, shown) }
-        let test = NameTest(words: filter)
-        return test.acceptsAll ? shown : branches.withFoldersAbove(listing.filter(shown, test), in: shown)
+        let query = Query(filter)
+        guard !query.acceptsAll else { return shown }
+        var found = query.names.acceptsAll ? shown : listing.filter(shown, query.names)
+        if query.hasConditions { found = found.filter { query.acceptsConditions(listing, Int($0)) } }
+        return branches.withFoldersAbove(found, in: shown)
     }
 
     /// Runs a change of order or filter. The cursor follows its item, and what is no longer on show is no longer selected.
