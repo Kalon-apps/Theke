@@ -46,24 +46,27 @@ import BrowserCore
     private var viewRects: [(Settings.View, CGRect)] {
         [(.list, CGRect(x: bounds.width - 84, y: 12, width: 34, height: 30)), (.columns, CGRect(x: bounds.width - 46, y: 12, width: 34, height: 30))]
     }
-    private var findRect: CGRect {
-        let width: CGFloat = bounds.width < 700 ? 130 : 180
-        return CGRect(x: viewRects[0].1.minX - 12 - width, y: 12, width: width, height: 30)
+    var findRect: CGRect {
+        let end = viewRects[0].1.minX - 12, room = end - pathStart
+        var width: CGFloat = bounds.width < 700 ? 130 : 180
+        // In a small window the filter is only its symbol, and while it is used it takes the place of the path.
+        if room - width < 150 { width = editing == .find || editing == .pattern || !content.findText.isEmpty && editing != .path ? room : 34 }
+        return CGRect(x: end - width, y: 12, width: width, height: 30)
     }
-    var pathRect: CGRect {
-        let x = content.left + 72
-        return CGRect(x: x, y: 12, width: max(60, findRect.minX - 10 - x), height: 30)
-    }
+    private var pathStart: CGFloat { content.left + 72 }
+    /// Empty if there is no room for it.
+    var pathRect: CGRect { CGRect(x: pathStart, y: 12, width: max(0, findRect.minX - 10 - pathStart), height: 30) }
     private func arrow(_ i: CGFloat) -> CGRect { CGRect(x: content.left + 6 + i * 30, y: 12, width: 28, height: 30) }
 
     /// Crumbs from the right, as many as fit; the folder one is in always shows.
     private var crumbs: (items: [(crumb: Paths.Crumb, x: CGFloat, width: CGFloat)], isCut: Bool) {
         let box = pathRect
+        guard !box.isEmpty else { return ([], false) }
         var room = box.width - 28, shown: [(Paths.Crumb, CGFloat)] = []
         for (i, crumb) in content.crumbs.enumerated().reversed() {
             let isLast = i == content.crumbs.count - 1
             let full = look.lines.line(crumb.title, .init(font: isLast ? .strong : .normal, role: .text)).width.rounded(.up)
-            let width = isLast ? min(full, room) : min(full, 180)
+            let width = isLast ? min(full, room - (i > 0 ? 28 : 0)) : min(full, 180)
             let needs = width + (isLast ? 0 : 20)
             guard isLast || room - needs >= (i > 0 ? 24 : 0) else { break }
             room -= needs
@@ -83,7 +86,7 @@ import BrowserCore
             Zone(rect: arrow(0), name: "Back", isEnabled: content.canGoBack, action: does(.back)),
             Zone(rect: arrow(1), name: "Forward", isEnabled: content.canGoForward, action: does(.forward)),
         ]
-        if editing != .path {
+        if editing != .path, !pathRect.isEmpty {
             all.append(Zone(rect: pathRect, name: "Type a path", action: does(.edit_path)))
             for item in crumbs.items {
                 let path = item.crumb.path
@@ -92,11 +95,11 @@ import BrowserCore
             }
         }
         if editing != .find, editing != .pattern { all.append(Zone(rect: findRect, name: content.findKind == .filter ? "Filter this folder" : "Search below this folder", action: does(content.findKind == .filter ? .filter : .search))) }
-        if editing != .pattern {
+        if editing != .pattern, findRect.width > 40 {
             all.append(Zone(rect: CGRect(x: findRect.minX, y: 12, width: 28, height: 30), name: content.findKind == .filter ? "Search below instead" : "Filter this folder instead",
                             action: does(content.findKind == .filter ? .search : .filter)))
         }
-        if !content.findText.isEmpty { all.append(Zone(rect: CGRect(x: findRect.maxX - 26, y: 12, width: 26, height: 30), name: "Clear", action: does(.clear))) }
+        if !content.findText.isEmpty, findRect.width > 40 { all.append(Zone(rect: CGRect(x: findRect.maxX - 26, y: 12, width: 26, height: 30), name: "Clear", action: does(.clear))) }
         for (view, rect) in viewRects { all.append(Zone(rect: rect, name: view == .list ? "List" : "Columns", isOn: content.view == view, action: does(view == .list ? .view_list : .view_columns))) }
         return all
     }
@@ -113,7 +116,7 @@ import BrowserCore
             if !on { p.context.restoreGState() }
         }
 
-        p.fill(pathRect, .field, radius: radius)
+        if !pathRect.isEmpty { p.fill(pathRect, .field, radius: radius) }
         if editing == .path { p.frame(pathRect, .accent, radius: radius, width: 1.5) } else {
             let (items, isCut) = crumbs
             if isCut { p.text("…", .normal, .muted, x: pathRect.minX + 14, middle: middle) ; p.symbol("chevron.right", .muted, at: CGPoint(x: pathRect.minX + 33, y: middle), size: 8, bold: true) }
@@ -130,11 +133,11 @@ import BrowserCore
         if isFinding { p.frame(find, .accent, radius: radius, width: 1.5) }
         let symbol = editing == .pattern ? "asterisk" : content.findKind == .filter ? "line.3.horizontal.decrease" : "magnifyingglass"
         p.symbol(symbol, isFinding || !content.findText.isEmpty ? .accent : .muted, at: CGPoint(x: find.minX + 17, y: middle), size: 12)
-        if !isFinding {
+        if !isFinding, find.width > 40 {
             let text = content.findText.isEmpty ? (content.findKind == .filter ? "Filter" : "Search") : content.findText
             p.text(text, .normal, content.findText.isEmpty ? .muted : .text, x: find.minX + 32, middle: middle, width: find.width - 58)
         }
-        if !content.findText.isEmpty, editing != .pattern { p.symbol("xmark.circle.fill", .muted, at: CGPoint(x: find.maxX - 14, y: middle), size: 11) }
+        if !content.findText.isEmpty, editing != .pattern, find.width > 40 { p.symbol("xmark.circle.fill", .muted, at: CGPoint(x: find.maxX - 14, y: middle), size: 11) }
 
         for (view, rect) in viewRects {
             let isOn = content.view == view

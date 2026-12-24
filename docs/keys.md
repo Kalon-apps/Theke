@@ -87,7 +87,7 @@ This page is made by `scripts/make-docs.sh` from the list in `Command.swift`.
 | Next tab | `g t` `ctrl+tab` `cmd+shift+]` | `next_tab` |
 | Previous tab | `g T` `ctrl+shift+tab` `cmd+shift+[` | `previous_tab` |
 | Open in a new tab | `T` `cmd+return` | `open_in_tab` |
-| Open in a tab behind this one | `cmd+shift+return` | `open_in_background_tab` |
+| Open in a tab behind | `cmd+shift+return` | `open_in_background_tab` |
 | Tab 1 | `alt+1` | `tab_1` |
 | Tab 2 | `alt+2` | `tab_2` |
 | Tab 3 | `alt+3` | `tab_3` |

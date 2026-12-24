@@ -75,7 +75,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .next_tab: return ("Next tab", .tabs, ["g t", "ctrl+tab", "cmd+shift+]"])
         case .previous_tab: return ("Previous tab", .tabs, ["g T", "ctrl+shift+tab", "cmd+shift+["])
         case .open_in_tab: return ("Open in a new tab", .tabs, ["T", "cmd+return"])
-        case .open_in_background_tab: return ("Open in a tab behind this one", .tabs, ["cmd+shift+return"])
+        case .open_in_background_tab: return ("Open in a tab behind", .tabs, ["cmd+shift+return"])
         case .tab_1: return ("Tab 1", .tabs, ["alt+1"])
         case .tab_2: return ("Tab 2", .tabs, ["alt+2"])
         case .tab_3: return ("Tab 3", .tabs, ["alt+3"])

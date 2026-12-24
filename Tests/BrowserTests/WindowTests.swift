@@ -274,6 +274,17 @@ import Testing
         let narrow = await Stage(.ordinary(), size: NSSize(width: 500, height: 400))
         #expect(narrow.window.preview.isHidden && narrow.window.sidebar.scroll.isHidden)
     }
+    @Test(arguments: [460, 500, 620, 740, 1000]) func nothingInTheTopRowOverlaps(width: Double) async {
+        for keys in ["escape", "/", "/ jpg return", "/ jpg return :"] {
+            let s = await Stage(.ordinary(), at: "Documents/Notes", size: NSSize(width: width, height: 400)), top = s.window.top
+            await s.press(keys)
+            let views = top.zones.first { $0.name == "List" }!.rect
+            #expect(top.pathRect.isEmpty || top.pathRect.maxX < top.findRect.minX)
+            #expect(top.findRect.maxX < views.minX && views.maxX < width)
+            #expect(!top.pathRect.isEmpty || top.editing != .path, "one must see what one types")
+            for zone in top.zones where zone.name == "Notes" { #expect(top.pathRect.contains(zone.rect)) }
+        }
+    }
     @Test func thePreviewShowsText() async {
         let s = await Stage(.ordinary(), at: "Documents/Notes")
         #expect(s.window.preview.preview?.name == "a.md")
