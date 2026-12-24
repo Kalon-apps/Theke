@@ -6,12 +6,15 @@ struct TextSearch: Sendable {
     /// Larger files are left out: they are films and disks, not texts.
     static let most: Int64 = 64 << 20
     private static let piece = 256 << 10
-    private let word: [UInt8]
+    /// The word with "ä" as one letter, and as two (a and its dots) where that differs. A text may hold either.
+    private let words: [[UInt8]]
 
-    init(_ word: String) { 
-        var bytes = Array(word.precomposedStringWithCanonicalMapping.utf8)
-        bytes.withUnsafeMutableBufferPointer { TextSearch.makeSmall($0.baseAddress!, 0, $0.count) }
-        self.word = bytes
+    init(_ word: String) {
+        words = [word.precomposedStringWithCanonicalMapping, word.decomposedStringWithCanonicalMapping].reduce(into: []) { all, text in
+            var bytes = Array(text.utf8)
+            bytes.withUnsafeMutableBufferPointer { if let start = $0.baseAddress { TextSearch.makeSmall(start, 0, $0.count) } }
+            if !all.contains(bytes) { all.append(bytes) }
+        }
     }
 
     /// The small letter for each letter of two bytes (Ü, Σ, Ж), where that has two bytes as well.
@@ -48,7 +51,7 @@ struct TextSearch: Sendable {
         var s = stat()
         guard fstat(file, &s) == 0, s.st_mode & S_IFMT == S_IFREG, s.st_flags & UInt32(SF_DATALESS) == 0 else { return false }
         // The end of a piece is kept, for a word that lies across two.
-        let keep = max(1, word.count - 1)
+        let keep = max(1, words.reduce(0) { max($0, $1.count) } - 1)
         return withUnsafeTemporaryAllocation(byteCount: keep + TextSearch.piece, alignment: 16) { room in
             let base = room.baseAddress!.assumingMemoryBound(to: UInt8.self)
             var kept = 0, isFirst = true
@@ -60,7 +63,7 @@ struct TextSearch: Sendable {
                 isFirst = false
                 // The last letter may lie across the two pieces.
                 TextSearch.makeSmall(base, max(0, kept - 1), kept + count)
-                if memmem(base, kept + count, word, word.count) != nil { return true }
+                if words.contains(where: { memmem(base, kept + count, $0, $0.count) != nil }) { return true }
                 let all = kept + count
                 kept = min(keep, all)
                 memmove(base, base + all - kept, kept)

@@ -71,6 +71,21 @@ import Testing
         t.data("d.txt", Data(repeating: 120, count: piece - 1) + Data("ÜX9".utf8)); t.data("e.txt", Data(repeating: 120, count: piece - 1) + Data("É".utf8))
         #expect(finds(t, "in:üx9") == ["d.txt"] && finds(t, "in:é") == ["e.txt"])
     }
+    /// Texts from some programs keep "ä" as an a and its two dots.
+    @Test func lettersOfTwoParts() {
+        let t = TestFolder()
+        t.file("one.txt", "die \u{C4}pfel"); t.file("two.txt", "die A\u{308}pfel"); t.file("other.txt", "die Apfel")
+        for typed in ["in:äpfel", "in:a\u{308}pfel", "in:ÄPFEL"] { #expect(finds(t, typed) == ["one.txt", "two.txt"], "\(typed)") }
+        t.file("long.txt", String(repeating: "x", count: (256 << 10) - 4) + "a\u{308}pfel")
+        #expect(finds(t, "in:äpfel") == ["long.txt", "one.txt", "two.txt"], "also across two pieces")
+    }
+    /// What a file holds says whether it is a text, not how its name ends.
+    @Test func textsOfAnyName() {
+        let t = TestFolder(), names = ["Makefile", "README", "nginx.conf", "server.log", "strange.q7", "tool"]
+        for name in names { t.file(name, "a needle in it\n") }
+        t.data("picture.txt", Data([0x89, 0x50, 0, 0]) + Data("needle".utf8))
+        #expect(finds(t, "in:needle") == names)
+    }
     /// A word that lies across two pieces of a large file, and one at its very end.
     @Test func largeFiles() {
         let t = TestFolder(), piece = 256 << 10
