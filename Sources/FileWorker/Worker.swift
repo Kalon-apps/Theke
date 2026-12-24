@@ -288,9 +288,15 @@ public final class Worker: @unchecked Sendable {
         /// What came with this change. It is not replaced by the next one without asking.
         var arrived: Set<String> = []
         init(_ ask: @escaping Ask) { self.ask = ask }
+        /// By itself, or in a folder.
+        private func hasArrived(_ path: String) -> Bool {
+            var up = path
+            while up.count > 1 { if arrived.contains(up) { return true }; up = (up as NSString).deletingLastPathComponent }
+            return false
+        }
         mutating func answer(_ conflict: Conflict) -> Conflict.Answer {
             let kinds = [conflict.sourceFacts, conflict.targetFacts].map { $0.kind == .folder }
-            if let known = kept[kinds], known != .replace || conflict.canReplace && !arrived.contains(conflict.target) { return known }
+            if let known = kept[kinds], known != .replace || conflict.canReplace && !hasArrived(conflict.target) { return known }
             let (answer, forAll) = ask(conflict)
             if forAll { kept[kinds] = answer }
             return answer
@@ -341,7 +347,7 @@ public final class Worker: @unchecked Sendable {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
                     let conflict = Conflict(source: path, target: target.path(goal), sourceFacts: facts, targetFacts: taken,
-                                            canReplace: !isAbove && Worker.canSwap(target), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove)
+                                            canReplace: !isAbove && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return
@@ -349,6 +355,7 @@ public final class Worker: @unchecked Sendable {
                     case .replace:
                         guard conflict.canReplace else { throw Trouble.cannotReplace }
                         if taken.isLocked { throw Trouble.oldLocked }
+                        if Worker.holdsDisk(target.path(goal)) { throw Trouble.holdsDisk }
                         old = taken
                         // As the old one is spelled (ä in one letter or two, upper or lower case), so that undo gives that back.
                         goal = target.stored(goal)
@@ -479,7 +486,8 @@ public final class Worker: @unchecked Sendable {
                 guard try hand.fingerprint(source, name) == before else { throw Trouble.changedMeanwhile }
             }
             if course.hasWritten { try journal.add(.written(at: Worker.now())) }
-            let ready = (mark: Mark(try work.facts(new)!), print: try hand.fingerprint(work, new))
+            guard let copied = try work.facts(new) else { throw Trouble.changedMeanwhile }
+            let ready = (mark: Mark(copied), print: try hand.fingerprint(work, new))
             try journal.add(.placing(ready.mark, print: ready.print))
             reached.placing = ready
             if let old {
@@ -527,7 +535,22 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
+    /// Whether a disk is mounted there or somewhere inside. Asks no disk, only the list of those that are there.
+    static func holdsDisk(_ path: String) -> Bool {
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return false }
+        // Some room for one that is mounted just now.
+        var all = Array(repeating: Darwin.statfs(), count: Int(count) + 4)
+        let got = getfsstat(&all, Int32(all.count * MemoryLayout<Darwin.statfs>.stride), MNT_NOWAIT)
+        return all.prefix(max(0, Int(got))).contains { disk in
+            let place = withUnsafeBytes(of: disk.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            return place == path || place.hasPrefix(path + "/")
+        }
+    }
+
     func putInTrash(_ folder: Folder, _ name: String) throws -> String {
+        // It would go along, and emptying the Trash would delete what is on it.
+        if Worker.holdsDisk(folder.path(name)) { throw Trouble.holdsDisk }
         hand.beforeChange?("trash")
         // The Trash wants a path. If a folder on the way was renamed at this very moment, the next one is right.
         do { return try trashCan.put(folder.path(name)) } catch Trouble.notThere where folder.facts(orNil: name) != nil { return try trashCan.put(folder.path(name)) } catch Trouble.noPermission {

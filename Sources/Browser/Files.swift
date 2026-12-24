@@ -52,7 +52,7 @@ extension BrowserController {
                 changes.arriving = paths
             }
             let changes = changes
-            start(isMove ? .move(paths, to: pane.folder) : .copy(paths, to: pane.folder)) { if isMove { changes.arriving = nil; if $0.count > 0 { changes.setCut(nil) } } }
+            start(isMove ? .move(paths, to: pane.folder) : .copy(paths, to: pane.folder)) { if isMove { changes.arriving = nil; if $0.count > 0, changes.isCut(paths) { changes.setCut(nil) } } }
         case .duplicate:
             guard let paths = chosen(), let folder = Paths.parent(paths[0]) else { return }
             guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("These are in different folders") }
@@ -64,7 +64,9 @@ extension BrowserController {
                 .init(title: "Cancel", key: "escape") { _ in },
                 .init(title: "Delete", key: "d") { [weak self] _ in self?.start(.deleteForGood(paths)) },
             ]))
-        case .rename: if chosen() != nil, let row = pane.shown.cursor { beginRenaming(row) }
+        case .rename:
+            guard chosen() != nil, let first = pane.shown.selectedRows.first else { return }
+            beginRenaming(pane.shown.cursor.flatMap { pane.shown.isSelected($0) ? $0 : nil } ?? first)
         case .new_folder: askName("New folder in “\(pane.title)”") { .newFolder(in: $0, name: $1) }
         case .new_file: askName("New file in “\(pane.title)”") { .newFile(in: $0, name: $1) }
         case .undo, .redo:
@@ -99,7 +101,9 @@ extension BrowserController {
             pane.haveLeft = true
             then(outcome)
             guard let self else { return }
-            finished(outcome, "", isAlone: acts == self.acts, since: began)
+            var hint = ""
+            if case .trash = change, outcome.problems.contains(where: { $0.trouble == .noTrash }), let key = app.keyMap.keys(for: .delete_for_good).first { hint = "\(key.map(\.symbols).joined(separator: " ")) deletes at once" }
+            finished(outcome, "", isAlone: acts == self.acts, since: began, hint: hint)
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
             // Made, but not to be seen.
             let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .rename(_, let n), .gather(_, _, let n): n; default: nil }
@@ -114,7 +118,7 @@ extension BrowserController {
     func tell(_ title: String, _ text: String) { ask(.init(title: title, lines: [("", text)], answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false) }
 
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
-    func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime) {
+    func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime, hint: String = "") {
         app.windows.forEach { $0.pane.refresh() }
         if isAlone {
             let made = outcome.results.filter { Paths.parent($0).map { $0 == pane.folder || outcome.places[$0] == pane.folder } == true }.map(Paths.name)
@@ -129,15 +133,15 @@ extension BrowserController {
         showStatus()
         let done = outcome.count == 0 ? "" : outcome.count == 1 ? "1 item is done" : "\(Wording.grouped(outcome.count)) items are done"
         if outcome.problems.count > 1 {
-            let shown = outcome.problems.prefix(8).map { (name: "", text: "“\($0.name)”: \($0.trouble.reason)") }
+            let shown = outcome.problems.prefix(8).map { (name: "", text: "“\(Wording.brief($0.name))”: \($0.trouble.reason)") }
             let more = outcome.problems.count - shown.count
-            return ask(.init(title: "\(outcome.title): \(Wording.grouped(outcome.problems.count)) not done", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]),
+            return ask(.init(title: "\(outcome.title): \(Wording.grouped(outcome.problems.count)) not done", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]) + (hint.isEmpty ? [] : [("", hint + ".")]),
                              answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false)
         }
         if let problem = outcome.problems.first {
             let what = problem.name.isEmpty ? problem.trouble.reason : "“\(problem.name)”: \(problem.trouble.reason)"
             if [.restStays, .originalStays, .partDeleted].contains(problem.trouble), done.isEmpty { return report(outcome.title, what, since: began) }
-            return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)"), since: began)
+            return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)") + (hint.isEmpty ? "" : ". " + hint), since: began)
         }
         if outcome.isStopped { return say("Stopped. " + (done.isEmpty ? "Everything is as it was" : "\(done), the others are as they were")) }
         if outcome.count == 0 { return say("Nothing was changed") }
@@ -227,6 +231,10 @@ extension BrowserController {
             guard let self else { return true }
             if isReturn, let new, new != name, Paths.parent(path) == pane.folder, pane.model.row(named: new) != nil {
                 say("There is already “\(new)” here. Another name, or Esc to leave it")
+                return false
+            }
+            if isReturn, let new, !new.isEmpty, let trouble = Names.check(new, was: name) {
+                say(trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() + ". Another name, or Esc to leave it")
                 return false
             }
             defer { afterRenaming(path, name, new) }

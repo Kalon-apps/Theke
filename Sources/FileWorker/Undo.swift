@@ -158,6 +158,11 @@ extension Worker {
         }
     }
 
+    private func isEmpty(_ path: String) throws -> Bool {
+        let (parent, name) = Worker.split(path), folder = try Folder(parent)
+        guard let facts = try folder.facts(name) else { return false }
+        return switch facts.kind { case .file: facts.size == 0; case .folder: try Folder(name, in: folder).names().isEmpty; case .link: true; case .special: false }
+    }
     /// Turns the steps of one item around, the last one first. Returns what is there again.
     private func turn(_ steps: [Step]) throws -> [String] {
         var results: [String] = []
@@ -167,10 +172,12 @@ extension Worker {
                 let (parent, made) = Worker.split(path)
                 guard try hand.fingerprint(Folder(parent), made) == print else { throw Trouble.changedSince }
                 do { try trash(path) } catch Trouble.noTrash {
-                    // No Trash on this disk. If the original is there and the same, the copy may go.
+                    // No Trash on this disk. What is new and still empty may go; there is nothing in it to lose.
+                    if try twin == nil && isEmpty(path) { try delete(path, print: print); continue }
+                    // If the original is there and the same, the copy may go.
                     guard let twin else { throw Trouble.noTrash }
                     let (a, name) = Worker.split(twin), (b, other) = Worker.split(path)
-                    try hand.compare(try Folder(a), name, try Folder(b), other, Course())
+                    try hand.compare(try Folder(a), name, try Folder(b), other, Course(), isExact: true)
                     try delete(path, twin: twin, print: print)
                 }
             case .moved(let from, let to, _): results.append(try move(to, to: from, replacing: nil))

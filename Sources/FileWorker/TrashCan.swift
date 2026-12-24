@@ -4,11 +4,17 @@ import Foundation
 /// Where things go instead of being deleted. Returns where the item is now.
 public protocol TrashCan: Sendable {
     func put(_ path: String) throws -> String
+    /// Whether the disk of that folder has one, as far as can be said beforehand.
+    func isThere(for folder: String) -> Bool
 }
+extension TrashCan { public func isThere(for folder: String) -> Bool { true } }
 
 /// The Trash of macOS. Tests never use it.
 public struct MacTrash: TrashCan {
     public init() {}
+    public func isThere(for folder: String) -> Bool {
+        (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: URL(fileURLWithPath: folder), create: false)) != nil
+    }
     public func put(_ path: String) throws -> String {
         var place: NSURL?
         do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path, isDirectory: false), resultingItemURL: &place) } catch let error as NSError {

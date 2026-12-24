@@ -10,11 +10,14 @@ extension NSTextField {
         field.focusRingType = .none
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.font = look.lines.font(.normal)
-        field.textColor = look.palette[.text].nsColor
-        field.placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: field.font!, .foregroundColor: look.palette[.muted].nsColor])
+        field.wear(look, hint: hint)
         field.setAccessibilityLabel(hint)
         return field
+    }
+    @MainActor func wear(_ look: Look, hint: String) {
+        font = look.lines.font(.normal)
+        textColor = look.palette[.text].nsColor
+        placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: font!, .foregroundColor: look.palette[.muted].nsColor])
     }
     /// In the middle of a box.
     @MainActor func place(in box: CGRect) {

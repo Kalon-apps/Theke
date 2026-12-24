@@ -233,6 +233,7 @@ import FileWorker
         list.look = look
         preview.look = look
         grid?.look = look
+        question?.look = look
         columns.apply(look)
         reader.reset()
         closeOverlays()
@@ -510,6 +511,7 @@ import FileWorker
 
     func closeTab(_ i: Int) {
         guard panes.indices.contains(i) else { return }
+        guard panes.count > 1 || windowShouldClose(window) else { return }
         app.closedTabs.append(.init(panes[i].folder, item: panes[i].model.cursor.map(panes[i].model.name)))
         guard panes.count > 1 else { window.close(); return }
         top.stopEditing()

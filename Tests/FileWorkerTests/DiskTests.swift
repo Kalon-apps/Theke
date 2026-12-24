@@ -55,7 +55,7 @@ import Testing
         // The name is taken.
         b.folder.file("in/a.txt", "other")
         let canReplace = Worker.canSwap(try Folder(out))
-        #expect(canReplace == system.contains("APFS") || system == "HFS+")
+        #expect(canReplace == system.contains("APFS"))
         for change in [Change.copy([b.p("in/a.txt")], to: out), .move([b.p("in/a.txt")], to: out)] {
             var offered: Bool?
             let o = b.worker.perform(change, ask: { offered = $0.canReplace; return (.replace, false) })
