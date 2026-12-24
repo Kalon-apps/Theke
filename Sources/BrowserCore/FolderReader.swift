@@ -100,7 +100,7 @@ public enum FolderReader {
         switch kind {
         case VREG.rawValue: if access & 0o111 != 0 { entry.flags.insert(.executable) }
         case VDIR.rawValue: entry.flags.insert(.folder)
-        case VLNK.rawValue: entry.flags.formUnion(link(name, in: folder))
+        case VLNK.rawValue: link(name, in: folder, &entry)
         case VNON.rawValue: break
         default: entry.flags.insert(.special)
         }
@@ -110,14 +110,21 @@ public enum FolderReader {
         return (entry, name)
     }
 
-    private static func link(_ name: UnsafeRawBufferPointer, in folder: Int32) -> Entry.Flags {
+    private static func link(_ name: UnsafeRawBufferPointer, in folder: Int32, _ entry: inout Entry) {
         var target = stat()
-        let found = String(decoding: name, as: UTF8.self).withCString { fstatat(folder, $0, &target, 0) }
-        guard found == 0 else { return [.link, .brokenLink] }
-        var flags: Entry.Flags = target.st_mode & S_IFMT == S_IFDIR ? [.link, .linkToFolder] : .link
+        let link = String(decoding: name, as: UTF8.self)
+        entry.flags.insert(.link)
+        guard fstatat(folder, link, &target, 0) == 0 else { entry.flags.insert(.brokenLink); return }
+        if target.st_mode & S_IFMT == S_IFDIR {
+            entry.flags.insert(.linkToFolder)
+            // The one it leads to has the ending that counts.
+            var goal = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+            let count = goal.withUnsafeMutableBytes { readlinkat(folder, link, $0.bindMemory(to: CChar.self).baseAddress!, $0.count) }
+            let last = goal.prefix(max(0, count)).split(separator: UInt8(ascii: "/")).last.map(Array.init) ?? []
+            if Packages.isPackage(name) || last.withUnsafeBytes(Packages.isPackage) { entry.flags.insert(.package) }
+        } else { entry.size = Int64(target.st_size) }
         // Opening the link would fetch its target.
-        if target.st_flags & UInt32(SF_DATALESS) != 0 { flags.insert(.onlyInCloud) }
-        return flags
+        if target.st_flags & UInt32(SF_DATALESS) != 0 { entry.flags.insert(.onlyInCloud) }
     }
 
     private static func seconds(_ time: timespec) -> UInt32 { UInt32(clamping: time.tv_sec) }

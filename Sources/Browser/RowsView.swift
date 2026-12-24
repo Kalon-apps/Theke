@@ -239,7 +239,7 @@ import BrowserCore
         let to = convert(event.locationInWindow, from: nil)
         area = CGRect(x: min(start.x, to.x), y: min(start.y, to.y), width: abs(to.x - start.x), height: abs(to.y - start.y))
         let first = Int(((area!.minY - RowsView.top) / rowHeight).rounded(.down)), last = Int(((area!.maxY - RowsView.top) / rowHeight).rounded(.down))
-        let touches = area!.maxX >= RowLayout.inset && area!.minX <= bounds.width - RowLayout.inset && last >= 0 && first < model.count
+        let touches = model.count > 0 && area!.maxX >= RowLayout.inset && area!.minX <= bounds.width - RowLayout.inset && last >= 0 && first < model.count
         owner?.rows(self, dragged: touches ? max(0, first)...min(model.count - 1, max(0, last)) : nil)
         needsDisplay = true
     }

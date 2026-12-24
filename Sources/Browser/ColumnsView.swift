@@ -74,6 +74,8 @@ import BrowserCore
     /// The finds of a search stand in the column of their folder, but they are not what is in it.
     private weak var finds: FolderModel?
     /// Whether a folder may be read before the user goes there.
+    var iconFromMac: (RowsView, Int) -> CGImage? = { _, _ in nil }
+    func folder(of rows: RowsView) -> String? { columns.first { $0.rows === rows }?.path }
     var mayLook: (String) -> Bool = { _ in true }
 
     /// The folders from Home, or from the disk, down to the one the tab is in.
@@ -104,6 +106,7 @@ import BrowserCore
             rows.part = part
             rows.isActive = isActive && part == .column
             rows.owner = owner
+            if rows.iconFromMac == nil { rows.iconFromMac = { [weak self, weak rows] row in rows.flatMap { self?.iconFromMac($0, row) } } }
             rows.spokenName = "Items in \(Paths.name(path))"
             if part == .trail { mark(Paths.name(trail[i + 1]), in: rows) }
             if part == .peek, model.cursor != nil { model.setCursor(nil) }
@@ -124,7 +127,8 @@ import BrowserCore
     private func peekPath(_ pane: Pane) -> String? {
         guard let row = pane.model.cursor, pane.model.selectedCount <= 1, pane.model.entry(row).opensAsFolder else { return nil }
         let path = pane.path(row)
-        return mayLook(path) ? path : nil
+        // Nobody knows where a link leads before asking the disk; it may be a place of the user's.
+        return mayLook(path) && !pane.model.entry(row).flags.contains(.link) ? path : nil
     }
 
     private func mark(_ name: String, in rows: RowsView) {

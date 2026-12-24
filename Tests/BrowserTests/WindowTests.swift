@@ -207,6 +207,7 @@ import Testing
     }
     @Test func searchBelowAndGoThere() async {
         let s = await Stage(.ordinary())
+        s.haveBeen(in: "Documents")
         await s.press("F a.md return")
         #expect(s.rows == ["a.md"] && s.status.hasPrefix("1 found"))
         #expect(s.window.list.showsPlaces)
@@ -217,6 +218,7 @@ import Testing
     }
     @Test func theSameKeyAgainChangesBetweenBoth() async {
         let s = await Stage(.ordinary())
+        s.haveBeen(in: "Documents")
         await s.press("cmd+f plan")
         #expect(s.rows.isEmpty && s.window.message.content?.button == "Search below this folder")
         await s.press("cmd+f")

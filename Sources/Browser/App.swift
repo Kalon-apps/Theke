@@ -231,6 +231,10 @@ import BrowserCore
     func mayLook(into folder: String) -> Bool {
         Places.askedFor(folder, home: surroundings.home).map { remembered.entered?.contains($0) == true } ?? true
     }
+    var placesToLook: @Sendable (String) -> Bool {
+        let home = surroundings.home, entered = remembered.entered ?? []
+        return { Places.askedFor($0, home: home).map(entered.contains) ?? true }
+    }
     func entered(_ folder: String) {
         guard let place = Places.askedFor(folder, home: surroundings.home), remembered.entered?.contains(place) != true else { return }
         remembered.entered = (remembered.entered ?? []).union([place])

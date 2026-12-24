@@ -40,7 +40,7 @@ import Testing
 @Suite struct ReadOnlyTests {
     static let changing = [
         "removeItem", "moveItem", "copyItem", "trashItem", "replaceItem", "createFile(", "createDirectory", "createSymbolicLink", "linkItem", "setAttributes",
-        "setResourceValue", ".write(to", "FileHandle(for", "O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "unlink(", "rmdir(", " rename(", "(rename(", "!rename(", "renameat", "renamex",
+        "setResourceValue", ".write(to", "FileHandle(for", "O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "unlink(", "rmdir(", "= rename(", "(rename(", "!rename(", "try rename(", "renameat", "renamex",
         "clonefile", "copyfile(", "mkdir(", "truncate(", "chmod(", "chown(", "chflags(", "setxattr", "utimes(", "fopen(", "recycle(", "performFileOperation",
         "OutputStream", "Process(", "posix_spawn", "exchangedata", "NSFileCoordinator", "symlink(",
     ]

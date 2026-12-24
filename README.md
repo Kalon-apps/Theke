@@ -29,7 +29,7 @@ make app        # builds .build/Theke.app, for the kind of processor this Mac ha
 To use it from the Terminal, too, add this to `~/.zshrc`, with the folder in which you keep it:
 
 ```sh
-alias theke="$HOME/Theke/.build/Theke.app/Contents/MacOS/theke"
+theke() { open -a "$HOME/Theke/.build/Theke.app" "${@:-$HOME}"; }
 ```
 
 Try it on a small made-up Home folder first, if you like:

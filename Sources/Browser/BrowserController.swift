@@ -105,6 +105,10 @@ import BrowserCore
         grip.onDrag = { [weak app] x in app?.change { $0.sidebarWidth = min(400, max(140, Double(x))) } }
         message.onButton = { [weak self] in self?.messageButton() }
         list.iconFromMac = { [weak self] row in self.flatMap { me in me.look.symbols.icon(path: me.pane.path(row), size: me.look.settings.iconSize) { [weak me] in me?.list.needsDisplay = true } } }
+        columns.iconFromMac = { [weak self] view, row in
+            guard let self, let folder = self.columns.folder(of: view) else { return nil }
+            return self.look.symbols.icon(path: Paths.join(folder, view.model.name(row)), size: self.look.settings.iconSize) { [weak view] in view?.needsDisplay = true }
+        }
         quickLook.onKey = { [weak self] in self?.handle($0) ?? false }
     }
 
@@ -274,7 +278,7 @@ import BrowserCore
         guard pane.shown.count == 0 else { return nil }
         if let finding = pane.finding, !finding.text.isEmpty {
             if pane.isSearching { return nil }
-            return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it",
+            return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it" + (pane.searchLeftOut.isEmpty ? "" : ",\nwithout \(leftOut), where you have not been yet"),
                          button: finding.kind == .filter ? "Search below this folder" : nil)
         }
         // In columns an empty folder is just an empty column.
@@ -282,6 +286,8 @@ import BrowserCore
         let hidden = pane.model.hiddenCount
         return .init(symbol: "folder", title: "Empty", text: hidden > 0 ? "\(Wording.count(hidden, "hidden item")) here" : "", button: hidden > 0 ? "Show hidden files" : nil)
     }
+
+    private var leftOut: String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
 
     private func messageButton() {
         if case .failed = pane.state { run(.refresh) } else if pane.finding != nil { beginFinding(.search) } else { run(.toggle_hidden) }
@@ -305,7 +311,7 @@ import BrowserCore
             var parts: [String] = []
             if let finding = pane.finding, !finding.text.isEmpty {
                 if finding.kind == .filter { parts.append("\(Wording.grouped(shown.count)) of \(Wording.count(pane.model.listing.count - pane.model.hiddenCount, "item"))") } else {
-                    parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", still searching…" : pane.searchReachedLimit ? "; the search stopped there" : ""))
+                    parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", still searching…" : pane.searchReachedLimit ? "; the search stopped there" : pane.searchLeftOut.isEmpty ? "" : ", without " + leftOut))
                 }
             } else if pane.state == .reading { parts.append("Reading…") } else if pane.state == .ready { parts.append(Wording.count(shown.count, "item")) }
             if shown.selectedCount > 0 {
@@ -349,7 +355,7 @@ import BrowserCore
         guard let row = shown.cursor else { previewLoader.cancel(); preview.preview = nil; return }
         let kind = shown.kind(row), name = Paths.name(shown.name(row))
         let item = PreviewLoader.Item(path: pane.path(row), name: name, entry: shown.entry(row), kind: kind, ending: shown.listing.fileExtension(Int(shown.rows[row])),
-                                      mayLook: app.mayLook(into: pane.path(row)))
+                                      mayLook: !shown.entry(row).flags.contains(.linkToFolder) && app.mayLook(into: pane.path(row)))
         previewLoader.load(item, side: look.settings.previewWidth - 40, look) { [weak self] in self?.preview.preview = $0 }
     }
 
@@ -406,7 +412,7 @@ import BrowserCore
         app.outside.open(url, with: program, done: done)
     }
     func openChosen(with program: URL) {
-        let rows = pane.shown.selectedRows.filter { !pane.shown.entry($0).opensAsFolder }
+        let rows = pane.chosenRows.filter { !pane.shown.entry($0).opensAsFolder }
         guard !isTooMuch(rows.count) else { return }
         for row in rows { openFile(pane.path(row), pane.shown.entry(row), with: program) }
     }
@@ -519,8 +525,9 @@ import BrowserCore
     private func offerPaths(_ text: String) {
         let folder = pane.folder, home = app.surroundings.home, isLonger = text.count > lastPath.count
         lastPath = text
+        let asked = Paths.expand(text.hasSuffix("/") ? text : Paths.parent(Paths.expand(text, from: folder, home: home)) ?? "/", from: folder, home: home), mayLook = text.isEmpty || app.mayLook(into: asked)
         DispatchQueue.global(qos: .userInitiated).async {
-            let all = Paths.completions(of: text, from: folder, home: home)
+            let all = mayLook ? Paths.completions(of: text, from: folder, home: home) : []
             DispatchQueue.main.async { [weak self] in
                 // By now more may have been typed.
                 guard let self, self.top.editing == .path, self.lastPath == text else { return }
@@ -865,7 +872,10 @@ import BrowserCore
         showSelection()
         if look.settings.singleClick { openChosen() }
     }
+    var placesToLook: @Sendable (String) -> Bool { app.placesToLook }
     func rows(_ view: RowsView, opened row: Int) {
+        // The first click has opened it already.
+        if look.settings.singleClick { return }
         leaveOtherAreas()
         if let folder = other(view) {
             let entry = view.model.entry(row), path = Paths.join(folder, view.model.name(row))

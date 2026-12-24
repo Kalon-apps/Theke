@@ -18,6 +18,9 @@ import TestFolders
         await settle()
     }
 
+    /// As if the user had been in these folders of Home before.
+    func haveBeen(in folders: String...) { folders.forEach { app.entered(home.path + "/" + $0) } }
+
     /// Until nothing is under way any more, at most ten seconds.
     func settle() async {
         for _ in 0..<2000 {

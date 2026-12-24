@@ -185,7 +185,7 @@ struct Fonts {
     /// One line, its small letters centred on `middle`. Returns how wide it is.
     @discardableResult func text(_ text: String, _ font: TextFont, _ role: Palette.Role, x: CGFloat, middle: CGFloat, width: CGFloat? = nil,
                                  cutMiddle: Bool = false, fromRight: Bool = false) -> CGFloat {
-        if let width, width < 8 { return 0 }
+        if let width, width < 2 { return 0 }
         let line = look.lines.line(text, .init(font: font, role: role), width: width, middle: cutMiddle)
         let base = ((middle + look.lines.font(font).capHeight / 2) * 2).rounded() / 2
         context.textPosition = CGPoint(x: fromRight ? x - line.width : x, y: base)

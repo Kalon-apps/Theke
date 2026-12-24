@@ -5,6 +5,8 @@ import Foundation
     func pane(_ pane: Pane, changed what: Pane.Change)
     /// One sentence for the line at the bottom.
     func pane(_ pane: Pane, says message: String)
+    /// Says which folders a search may read without a question of macOS.
+    var placesToLook: @Sendable (String) -> Bool { get }
 }
 
 /// One tab: a folder, its history, and the filter or search in it. It has no views of its own.
@@ -25,6 +27,8 @@ import Foundation
     private(set) var finding: (kind: Finding, text: String)?
     private(set) var isSearching = false
     private(set) var searchReachedLimit = false
+    /// Places the search did not go into, because the user has not been there yet and macOS would ask.
+    private(set) var searchLeftOut: [String] = []
     /// What moving does to the selection: takes it along, makes it longer, or leaves it alone.
     enum Moving { case plain, range, marks }
     var moving = Moving.plain
@@ -60,6 +64,8 @@ import Foundation
     var cursorPath: String? { shown.cursor.map(path) }
     var selectedPaths: [String] { shown.selectedRows.map(path) }
     /// The selected items, or else the one under the cursor.
+    /// The selected rows, or the one with the cursor.
+    var chosenRows: [Int] { shown.selectedCount > 0 ? shown.selectedRows : shown.cursor.map { [$0] } ?? [] }
     var chosenPaths: [String] { shown.selectedCount > 0 ? selectedPaths : cursorPath.map { [$0] } ?? [] }
 
     // MARK: Going somewhere
@@ -262,9 +268,9 @@ import Foundation
         let results = again ? found! : FolderModel(sort: sort, showHidden: true)
         // The finds before stay on the screen until there are new ones.
         if found == nil { found = results }
-        let options = TreeSearch.Options(showHidden: model.showHidden, limit: searchLimit)
+        let options = TreeSearch.Options(showHidden: model.showHidden, limit: searchLimit, mayLook: owner?.placesToLook ?? { @Sendable _ in true })
         @Sendable func show(_ result: TreeSearch.Result, isLast: Bool) {
-            let listing = result.found, limited = result.reachedLimit
+            let listing = result.found, limited = result.reachedLimit, leftOut = result.leftOut
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { [weak self] in
                     if isLast { Work.end() }
@@ -277,6 +283,7 @@ import Foundation
                     self.found = results
                     self.isSearching = !isLast
                     self.searchReachedLimit = limited
+                    self.searchLeftOut = leftOut
                     self.owner?.pane(self, changed: .rows)
                 }
             }

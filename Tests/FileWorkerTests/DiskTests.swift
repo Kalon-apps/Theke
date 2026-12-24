@@ -206,6 +206,31 @@ final class SmallDisk: @unchecked Sendable {
         #expect(wasLeaving)
     }
 
+    /// What arrives on the other disk is not what was sent: the original stays.
+    @Test func aCopyThatIsNotTheSame() {
+        let b = Bench(), disk = SmallDisk(b, "APFS")
+        defer { disk.takeAway() }
+        let big = b.folder.file("in/big", String(repeating: "x", count: 5_000_000)), root = disk.path
+        nonisolated(unsafe) var writes = 0
+        b.worker.hand.beforeChange = { what in
+            guard what == "write" else { return }
+            writes += 1
+            guard writes == 4, let hidden = try? FileManager.default.contentsOfDirectory(atPath: root).first(where: { $0.hasPrefix(".test-") }) else { return }
+            let f = open(root + "/" + hidden + "/big", O_WRONLY); pwrite(f, "?", 1, 100); close(f)
+        }
+        let o = b.worker.perform(.move([big], to: disk.path))
+        #expect(o.problems == [.init(name: "big", trouble: .differs)] && tree(disk.path)["/big"] == nil && b.leftovers.isEmpty && b.folder.text("in/big")?.count == 5_000_000)
+    }
+    @Test func aFileChangedWhileItIsBeingCopied() {
+        let b = Bench(), disk = SmallDisk(b, "APFS")
+        defer { disk.takeAway() }
+        let big = b.folder.file("in/big", String(repeating: "x", count: 5_000_000))
+        nonisolated(unsafe) var writes = 0
+        b.worker.hand.beforeChange = { if $0 == "write" { writes += 1; if writes == 3 { let f = open(big, O_WRONLY); pwrite(f, "new", 3, 0); close(f) } } }
+        let o = b.worker.perform(.copy([big], to: disk.path))
+        #expect(o.problems == [.init(name: "big", trouble: .changedMeanwhile)] && tree(disk.path)["/big"] == nil && b.leftovers.isEmpty)
+    }
+
     @Test func aFileChangedWhileItIsBeingMoved() {
         let b = Bench(), disk = SmallDisk(b, "APFS")
         defer { disk.takeAway() }

@@ -43,6 +43,7 @@ public enum Places {
 }
 
 /// Pinned folders: one path in each line of pins.txt, and a name after " | " if it should have another one.
+/// A path that would be misunderstood, with " | " in it or a space at its end, stands in quotes.
 /// Lines with "#" and empty lines stay as they are.
 public struct Pins: Equatable, Sendable {
     public private(set) var lines: [String]
@@ -56,9 +57,31 @@ public struct Pins: Equatable, Sendable {
     private static func parse(_ line: String, home: String) -> Place? {
         let line = line.trimmingCharacters(in: .whitespaces)
         guard !line.isEmpty, !line.hasPrefix("#") else { return nil }
+        if line.hasPrefix("\""), let (path, rest) = quoted(line) {
+            let path = Paths.expand(path, from: home, home: home), name = rest.hasPrefix(" | ") ? rest.dropFirst(3).trimmingCharacters(in: .whitespaces) : Paths.name(path)
+            return Place(title: name, path: path, symbol: "folder")
+        }
         let cut = line.range(of: " | ")
         let path = Paths.expand(cut.map { line[..<$0.lowerBound].trimmingCharacters(in: .whitespaces) } ?? line, from: home, home: home)
         return Place(title: cut.map { line[$0.upperBound...].trimmingCharacters(in: .whitespaces) } ?? Paths.name(path), path: path, symbol: "folder")
+    }
+
+    private static func quoted(_ line: String) -> (path: String, rest: Substring)? {
+        var path = "", i = line.index(after: line.startIndex)
+        while i < line.endIndex {
+            let c = line[i]
+            i = line.index(after: i)
+            if c == "\"" { return (path, line[i...]) }
+            guard c == "\\", i < line.endIndex else { path.append(c); continue }
+            path.append(line[i] == "n" ? "\n" : line[i])
+            i = line.index(after: i)
+        }
+        return nil
+    }
+    private static func line(for path: String) -> String {
+        let isPlain = path == path.trimmingCharacters(in: .whitespacesAndNewlines) && !path.contains(" | ") && !path.contains(where: \.isNewline) && !path.hasPrefix("#") && !path.hasPrefix("\"")
+        if isPlain { return path }
+        return "\"" + path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"").replacingOccurrences(of: "\n", with: "\\n") + "\""
     }
 
     public func places(home: String) -> [Place] { lines.compactMap { Pins.parse($0, home: home) } }
@@ -69,7 +92,7 @@ public struct Pins: Equatable, Sendable {
         lines.removeAll { Pins.parse($0, home: home)?.path == path }
         guard lines.count == before else { return }
         while lines.last?.isEmpty == true { lines.removeLast() }
-        lines.append(Paths.short(path, home: home))
+        lines.append(Pins.line(for: Paths.short(path, home: home)))
     }
 }
 

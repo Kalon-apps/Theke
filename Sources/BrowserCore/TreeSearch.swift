@@ -7,7 +7,10 @@ public enum TreeSearch {
         public var showHidden = false
         /// After this many the search stops; nobody reads further.
         public var limit = 10_000
-        public init(showHidden: Bool = false, limit: Int = 10_000) {
+        /// Says which folders below the start may be read.
+        public var mayLook: @Sendable (String) -> Bool = { _ in true }
+        public init(showHidden: Bool = false, limit: Int = 10_000, mayLook: @escaping @Sendable (String) -> Bool = { _ in true }) {
+            self.mayLook = mayLook
             self.showHidden = showHidden
             self.limit = limit
         }
@@ -19,6 +22,8 @@ public enum TreeSearch {
         /// Folders that macOS did not let us read.
         public var refused = 0
         public var reachedLimit = false
+        /// Folders that were not read because `mayLook` said no.
+        public var leftOut: [String] = []
     }
 
     /// Goes level by level, so that what is near is found first. `progress` gets the findings so far
@@ -38,20 +43,21 @@ public enum TreeSearch {
             result.foldersRead += 1
             let number = UInt32(result.found.places.count)
             let before = result.found.count
-            var scratch: [UInt8] = []
+            var scratch: [UInt8] = [], leftOut: [String] = []
             var found = Listing()
             swap(&found, &result.found)
             try? FolderReader.read(open: folder, place: number, into: &found, keep: { entry, name in
                 if entry.flags.contains(.hidden), !options.showHidden { return false }
                 if entry.flags.contains(.folder), entry.flags.isDisjoint(with: [.onlyInCloud, .package]) {
                     let path = (place.isEmpty ? "" : place + "/") + String(decoding: name, as: UTF8.self)
-                    if !isLeftOut(start, path) { waiting.append(path) }
+                    if isLeftOut(start, path) {} else if !options.mayLook(start == "/" ? "/" + path : start + "/" + path) { leftOut.append(path) } else { waiting.append(path) }
                 }
                 let bytes = name.bindMemory(to: UInt8.self)
                 return test.accepts(bytes[...], scratch: &scratch)
             }, goOn: { _ in goOn() })
             if found.count > before { found.places.append(place) }
             swap(&found, &result.found)
+            result.leftOut += leftOut
             if !goOn() { return result }
             progress(result)
             if result.found.count >= options.limit { result.reachedLimit = true; return result }

@@ -80,6 +80,7 @@ import Testing
     }
     @Test func findsAreLookedForAgain() async {
         let s = await Stage(.ordinary())
+        s.haveBeen(in: "Documents")
         await s.press("F txt return j")
         #expect(s.rows == ["plan.txt", "b.txt"] && s.cursor == "b.txt")
         s.home.remove("Documents/plan.txt")

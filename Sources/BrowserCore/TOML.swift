@@ -42,7 +42,7 @@ public struct TOMLParser {
     private var line = 1
 
     public static func parse(_ text: String) throws -> (values: [String: TOMLValue], lines: [String: Int]) {
-        var parser = TOMLParser(chars: Array(text.replacingOccurrences(of: "\r\n", with: "\n")))
+        var parser = TOMLParser(chars: Array(text.drop { $0 == "\u{FEFF}" }.replacingOccurrences(of: "\r\n", with: "\n")))
         let values = try parser.document()
         return (values, parser.lines)
     }

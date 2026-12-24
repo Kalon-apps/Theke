@@ -21,9 +21,16 @@ import BrowserCore
         let total = wanted.reduce(0) { $0 + $1 + 4 }
         let most = total <= room ? 220 : max(44, room / CGFloat(max(1, items.count)) - 4)
         var x: CGFloat = 14
-        return wanted.map { w in
+        let all = wanted.map { w in
             defer { x += min(w, most) + 4 }
             return CGRect(x: x, y: 10, width: min(w, most), height: TabsView.high)
+        }
+        // Too many for the row: those around the one in front are shown.
+        guard x - 14 > room + 1, all.indices.contains(front) else { return all }
+        let start = min(max(0, all[front].midX - 14 - room / 2), x - 18 - room)
+        return all.map { rect in
+            let moved = rect.offsetBy(dx: -start, dy: 0)
+            return moved.minX >= 13 && moved.maxX <= 15 + room ? moved : CGRect(x: moved.minX < 13 ? 0 : 14 + room, y: 10, width: 0, height: 0)
         }
     }
 
@@ -36,13 +43,13 @@ import BrowserCore
         for (i, rect) in tabs.enumerated() where items.count > 1 && rect.width >= 60 {
             all.append(Zone(rect: cross(rect), name: "Close \(items[i].title)", action: { [weak self] in self?.onClose(i) }))
         }
-        all.append(Zone(rect: CGRect(x: (tabs.last?.maxX ?? 10) + 6, y: 10, width: 28, height: TabsView.high), name: "New tab", action: { [weak self] in self?.onNew() }))
+        all.append(Zone(rect: CGRect(x: min(bounds.width - 34, (tabs.last?.maxX ?? 10) + 6), y: 10, width: 28, height: TabsView.high), name: "New tab", action: { [weak self] in self?.onNew() }))
         return all
     }
     private func cross(_ tab: CGRect) -> CGRect { CGRect(x: tab.maxX - 24, y: tab.midY - 9, width: 18, height: 18) }
 
     override func paint(_ p: Painter) {
-        for (i, rect) in tabs.enumerated() {
+        for (i, rect) in tabs.enumerated() where rect.width > 0 {
             let isFront = i == front, isLit = hovered.map { zones[$0].rect.intersects(rect) } ?? false
             if isFront { p.fill(rect, .field, radius: look.radius * 0.7) } else if isLit { p.fill(rect, .field, radius: look.radius * 0.7, opacity: 0.5) }
             let hasCross = items.count > 1 && isLit && rect.width >= 60

@@ -185,12 +185,18 @@ import BrowserCore
     /// Offers the rest of a path: it is there, but selected, so the next letter replaces it.
     func suggest(_ whole: String) {
         guard editing == .path, let editor = field.currentEditor() as? NSTextView else { return }
-        let typed = editor.string as NSString
+        // A copy, since the text of the editor itself grows below.
+        let typed = NSString(string: String(decoding: editor.string.utf8, as: UTF8.self))
         guard editor.selectedRange == NSRange(location: typed.length, length: 0), whole.lowercased().hasPrefix((typed as String).lowercased()), whole != typed as String else { return }
         let rest = String(whole.dropFirst((typed as String).count))
+        isOffering = true
         editor.insertText(rest, replacementRange: editor.selectedRange)
+        isOffering = false
         editor.selectedRange = NSRange(location: typed.length, length: (rest as NSString).length)
     }
+
+    /// What is offered isn't typed, so nothing more is offered for it.
+    private var isOffering = false
 
     func replaceTyped(_ text: String) {
         guard let editor = field.currentEditor() else { return }
@@ -210,7 +216,7 @@ import BrowserCore
     }
 
     func controlTextDidChange(_ note: Notification) {
-        guard let editing else { return }
+        guard let editing, !isOffering else { return }
         onText(editing, field.stringValue)
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
