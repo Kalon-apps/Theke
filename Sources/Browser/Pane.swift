@@ -18,6 +18,8 @@ import Foundation
     enum Finding { case filter, search }
 
     weak var owner: PaneOwner?
+    /// How a folder wants to be shown, if it keeps a view of its own.
+    var folderView: (String) -> Remembered.FolderView? = { _ in nil }
     /// The other folder of the tab while two are side by side; only the one in use knows of the other.
     var beside: Pane?
     var onRight = false
@@ -127,15 +129,16 @@ import Foundation
             return
         }
         var hasArrived = false
-        let fresh = FolderModel(sort: model.sort, showHidden: model.showHidden)
+        let own = folderView(visit.folder), sort = order(own)
+        let fresh = FolderModel(sort: sort, showHidden: model.showHidden)
         group(fresh)
-        let began = DispatchTime.now(), sort = model.sort
+        let began = DispatchTime.now()
         isStale = false
         let stop = Reading.start(visit.folder, sort) { [weak self] result in
             guard let self else { return }
             self.lastReadTook = seconds(since: began)
-            // The order may have been changed while the folder was being read.
-            fresh.setSort(self.model.sort)
+            // The order may have been changed meanwhile, unless the folder has one of its own.
+            fresh.setSort(own == nil ? self.model.sort : sort)
             fresh.setShowHidden(self.model.showHidden)
             self.group(fresh)
             switch result {
@@ -165,8 +168,10 @@ import Foundation
     private func arrive(_ next: History, _ new: FolderModel, _ state: State) {
         if state != .reading { reading?.raise(); reading = nil }
         dropFinding()
+        let from = folder
         history = next
         model = new
+        show(folderView(folder), from: from)
         group()
         self.state = state
         moving = .plain
@@ -176,6 +181,20 @@ import Foundation
             watch()
         } else { watcher = nil }
         owner?.pane(self, changed: .folder)
+    }
+
+    private func order(_ own: Remembered.FolderView?) -> Sort {
+        var sort = model.sort
+        if let own { (sort.key, sort.reversed) = (own.sort, own.reversed) }
+        return sort
+    }
+    private func show(_ own: Remembered.FolderView?, from: String) {
+        guard let own else { return }
+        // A step within the columns stays in columns, whatever the folder was last shown as.
+        let isStep = view == .columns && from != folder && (Paths.parent(folder) == from || Paths.isInside(from, folder))
+        if !isStep { view = own.view }
+        model.setSort(order(own))
+        grouping = own.group
     }
 
     // MARK: Staying up to date

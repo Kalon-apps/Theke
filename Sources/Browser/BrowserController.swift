@@ -73,6 +73,7 @@ import FileWorker
         let look = app.look, s = app.settings
         panes = folders.map { Pane($0, s, home: app.surroundings.home) }
         self.front = min(max(0, front), folders.count - 1)
+        panes.forEach { $0.folderView = { [weak app] in app?.folderView($0) } }
         // The folder is read while the window is being made.
         panes[self.front].go(folders[self.front], item: item)
 
@@ -504,6 +505,7 @@ import FileWorker
         let new = Pane(folder, app.settings, home: app.surroundings.home)
         new.view = pane.view
         new.owner = self
+        new.folderView = { [weak app] in app?.folderView($0) }
         panes.insert(new, at: front + 1)
         new.go(folder, item: visit?.item)
         if inFront ?? look.settings.newTabInFront { selectTab(front + 1) } else { updateTabs(); layout() }
@@ -555,14 +557,14 @@ import FileWorker
     private func set(_ sort: Sort) {
         columns.setSort(sort)
         pane.setSort(sort)
-        app.prefer { $0.sortBy = sort.key; $0.sortReversed = sort.reversed }
+        keepView { $0.sortBy = sort.key; $0.sortReversed = sort.reversed }
         if let c = pane.shown.cursor { active?.reveal(c) }
     }
     func set(_ view: Settings.View) {
         guard pane.view != view else { return }
         keepScroll()
         pane.view = view
-        app.prefer { $0.view = view }
+        keepView { $0.view = view }
         showPane()
     }
 
@@ -913,6 +915,7 @@ import FileWorker
             say(show ? "Hidden files are shown" : "Hidden files are left out")
         case .view_list: set(Settings.View.list)
         case .view_columns: set(Settings.View.columns)
+        case .forget_view: forgetView()
         case .bigger, .smaller, .usual_zoom: arrange(command)
         case .full_screen: if app.outside.showsWindows { window.toggleFullScreen(nil) }
         case .sort_name: sort(by: .name)

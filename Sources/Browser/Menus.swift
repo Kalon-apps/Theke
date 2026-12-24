@@ -81,7 +81,7 @@ extension App: NSMenuDelegate {
                                 + all(.invert_selection, .select_pattern, nil, .filter, .search))
         edit.autoenablesItems = true
         let view = NSMenu.make("View", all(.view_list, .view_columns, .view_grid, nil) + [sortMenu(), groupMenu()]
-                                + all(nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .folder_sizes, .refresh, nil, .bigger, .smaller, .usual_zoom, nil, .full_screen))
+                                + all(.forget_view, nil, .toggle_sidebar, .toggle_preview, .two_panes, .toggle_hidden, nil, .folder_sizes, .refresh, nil, .bigger, .smaller, .usual_zoom, nil, .full_screen))
         for menu in [view] + view.items.compactMap(\.submenu) { menu.delegate = self }
         let go = NSMenu.make("Go", all(.back, .forward, .parent_folder, nil, .go_home, .go_desktop, .go_documents, .go_downloads, .go_applications, .go_root, .go_trash, nil,
                                        .recent_places, .edit_path, nil, .connect_server, .eject))
@@ -158,7 +158,7 @@ extension BrowserController {
     func menuForFolder() -> NSMenu {
         func all(_ commands: Command?...) -> [NSMenuItem?] { commands.map { $0.map { MenuLine($0, app, isOn: isOn($0)) } } }
         let changes = isInTrash ? all(.empty_trash) : all(.new_folder, .new_file, .paste, .move_here)
-        return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + all(.toggle_hidden, .folder_sizes, nil) + [
+        return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + (app.hasOwnView(pane.folder) ? all(.forget_view) : []) + all(.toggle_hidden, .folder_sizes, nil) + [
             MenuLine(.open_terminal, app), MenuLine("Copy the path of this folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
             MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } },
             MenuLine(.show_info, app, title: "Info about this folder") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh))

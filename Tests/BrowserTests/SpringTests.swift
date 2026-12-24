@@ -106,6 +106,33 @@ import Testing
         s.outside.buttonIsDown = false
         #expect(await s.until { s.window.front == 0 })
     }
+    /// Two folders side by side: a drag ends on the other side, and a folder there opens on that side.
+    @Test func theOtherSide() async throws {
+        let s = await stage(at: "Documents")
+        s.window.run(.two_panes)
+        await s.settle()
+        let right = try #require(s.pane.beside), area = try #require(s.window.otherArea)
+        right.go(s.home.path)
+        await s.settle()
+        let file = s.home.path + "/Documents/plan.txt", list = area.list
+        let row = try #require(right.shown.row(named: "Empty"))
+        let drag = FakeDrag([file]).at(centre(list.rect(row)), in: list)
+        #expect(list.draggingUpdated(drag) != [])
+        s.picture("spring-side")
+        #expect(await s.until { s.folder == "/Empty" })
+        #expect(s.pane === right && s.pane.beside?.folder == s.home.path + "/Documents")
+        s.outside.buttonIsDown = false
+        #expect(await s.until { s.pane !== right && right.folder == s.home.path })
+        await s.settle()
+        #expect(s.folder == "/Documents")
+
+        s.outside.buttonIsDown = true
+        let other = try #require(s.window.otherArea).list
+        let drop = FakeDrag([file]).at(centre(other.rect(try #require(right.shown.row(named: "Empty")))), in: other)
+        #expect(other.draggingUpdated(drop) != [] && other.performDragOperation(drop))
+        await s.settle()
+        #expect(s.has("Empty/plan.txt") && !s.has("Documents/plan.txt"))
+    }
     @Test func aDropOnATabGoesIntoItsFolder() async {
         let s = await stage(at: "Documents")
         s.window.openTab(s.home.path + "/Empty", inFront: false)

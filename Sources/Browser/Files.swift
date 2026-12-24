@@ -335,7 +335,8 @@ extension BrowserController {
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation {
         let paths = app.outside.files(on: info.draggingPasteboard), folder = folder(in: view, at: row)
         // Only a folder in a row can open, not the one that is shown.
-        spring.over(row == nil ? nil : folder.map(Spring.Target.folder), dragging: paths)
+        let beside = side(of: view).pane !== pane
+        spring.over(row == nil ? nil : folder.map { .folder($0, beside: beside) }, dragging: paths)
         return drop(paths, on: folder, info.draggingSourceOperationMask)
     }
     func rowsDragLeft() { dragLeft() }

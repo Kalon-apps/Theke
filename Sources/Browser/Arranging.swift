@@ -23,7 +23,7 @@ extension BrowserController {
 
     private func group(_ grouping: Grouping) {
         pane.grouping = grouping
-        app.prefer { $0.group = grouping }
+        keepView { $0.group = grouping }
         if let cursor = pane.shown.cursor { active?.reveal(cursor) }
         if pane.view == .columns, grouping != .none { say("Columns have no groups; list and grid show them") }
     }
@@ -44,6 +44,7 @@ extension BrowserController {
         other.setShowHidden(pane.model.showHidden)
         other.onRight = true
         other.owner = self
+        other.folderView = { [weak app] in app?.folderView($0) }
         pane.beside = other
         other.go(pane.folder, item: pane.cursorPath.map(Paths.name))
         layout()

@@ -58,6 +58,8 @@ public struct Settings: Equatable, Sendable {
     public var hiddenLast = false
     public var group = Grouping.none
     public var showHidden = false
+    /// Off: a view, order or grouping that is chosen counts for all folders.
+    public var rememberPerFolder = false
     public var longNames = Cut.middle
     public var dates = Wording.Dates.friendly
     public var clock = Clock.h24

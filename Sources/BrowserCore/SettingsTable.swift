@@ -78,6 +78,7 @@ public struct SettingRow: Sendable {
         flag("list", "folders_first", \.foldersFirst, "folders before files"),
         flag("list", "hidden_last", \.hiddenLast, "hidden files after all others"),
         flag("list", "show_hidden", \.showHidden, "show hidden files"),
+        flag("list", "remember_per_folder", \.rememberPerFolder, "each folder keeps the view, order and grouping chosen in it"),
         choice("list", "long_names", \.longNames, "where a name that is too long is cut"),
         choice("list", "dates", \.dates, "\"Yesterday 19:34\", \"2026-12-03 19:34\" or \"3 weeks ago\""),
         choice("list", "clock", \.clock, "\"19:34\" or \"7:34 pm\""),
