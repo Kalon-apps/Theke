@@ -135,7 +135,7 @@ final class Journal {
         lock = -1
     }
 
-    private var numbers: [Int] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.sorted() }
+    var numbers: [Int] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { $0.hasSuffix(".jsonl") ? Int($0.dropLast(6)) : nil }.sorted() }
 
     /// The two lists follow from the first lines of the notes.
     func load() {

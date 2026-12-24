@@ -198,8 +198,82 @@ extension Worker {
         let shared = zip(goal.dropLast(), here).prefix { $0 == $1 }.count
         return (Array(repeating: "..", count: here.count - shared) + goal.dropFirst(shared).map(String.init)).joined(separator: "/")
     }
-    func putBack(_ paths: [String], _ outcome: inout Outcome) throws { throw Trouble.other(ENOTSUP) }
-    func emptyTrash(_ outcome: inout Outcome) throws { throw Trouble.other(ENOTSUP) }
+
+    // MARK: The Trash
+
+    /// Out of the Trash, each to where it was, as a move: nothing is written over without asking.
+    func putBack(_ all: [PutBack], _ answers: inout Answers, _ outcome: inout Outcome) throws {
+        var made: [String] = []
+        // A folder that was made again for something that then stayed in the Trash does not stay.
+        defer { if !made.isEmpty, cleanWorkFolders() { made.reversed().forEach { try? takeAway($0) } } }
+        for one in all {
+            let (from, name) = Worker.split(one.path), (folder, old) = Worker.split(one.to)
+            do {
+                guard Trash.holds(from, home: home) else { throw Trouble.forbidden }
+                var missing: [String] = [], up = folder
+                while up != "/", (try? Folder(up)) == nil { missing.append(up); up = Worker.split(up).folder }
+                guard missing.isEmpty || one.makesFolder else { throw Trouble.folderGone }
+                for path in missing.reversed() {
+                    try makeNew(path) { work, name in try hand.makeFolder(name, in: work) }
+                    made.append(path)
+                }
+                let target = try Folder(folder)
+                outcome.places[target.path] = folder
+                try bring(one.path, target, isCopy: false, as: old, &answers, &outcome)
+            } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble { outcome.problems.append(.init(name: name, trouble: trouble)) }
+        }
+    }
+
+    /// Deletes for good what is named, and only out of a Trash.
+    func emptyTrash(_ paths: [String], _ outcome: inout Outcome) throws {
+        var there: [String] = []
+        for path in paths {
+            let (folder, name) = Worker.split(path)
+            guard Trash.holds(folder, home: home) else { outcome.problems.append(.init(name: name, trouble: .forbidden)); continue }
+            // What has gone meanwhile is no problem.
+            if let real = try? Folder(folder), (try? real.facts(real.stored(name))) != nil { there.append(path) }
+        }
+        try deleteAll(there, &outcome)
+    }
+
+    /// What lies in these Trash folders now. Links are counted and not followed. Reads only.
+    public func trashContents(_ folders: [String]) -> Trash.Contents {
+        var all = Trash.Contents()
+        // Its own, since this may run beside a change.
+        let reader = Hand(mayTouch: { _ in false })
+        for path in folders {
+            do {
+                let folder = try Folder(path)
+                for name in try folder.items().sorted() where name != ".DS_Store" && !name.hasPrefix(mark) {
+                    all.paths.append(folder.path(name))
+                    try? reader.walk(folder, name) { _, f in all.size += f.kind == .file ? f.size : 0 }
+                }
+            } catch Trouble.noPermission { all.closed.append(path) } catch {}
+        }
+        return all
+    }
+
+    /// Where these items of a Trash were: as the notes of our own changes say, or else the Finder's. Reads only.
+    public func origins(_ paths: [String]) -> [String: String] {
+        var found: [String: String] = [:], resolved: [String: [(path: String, facts: Facts)]] = [:], folders: [String: [String]] = [:]
+        for path in paths {
+            let (parent, name) = Worker.split(path)
+            guard let folder = try? Folder(parent), let facts = try? folder.facts(folder.stored(name)) else { continue }
+            resolved[folder.path(folder.stored(name)), default: []].append((path, facts))
+            folders[parent, default: []].append(name)
+        }
+        // A later note is nearer to the truth.
+        for number in journal.numbers {
+            for case .trashed(let from, let to?, let mark) in journal.items(number).joined() {
+                for item in resolved[to] ?? [] where mark.fits(item.facts) { found[item.path] = from }
+            }
+        }
+        for (parent, names) in folders where Trash.holds(parent, home: home) {
+            let notes = Trash.notes(in: parent)
+            for name in names where found[Worker.join(parent, name)] == nil { found[Worker.join(parent, name)] = notes[name] }
+        }
+        return found
+    }
 }
 
 extension Hand {
