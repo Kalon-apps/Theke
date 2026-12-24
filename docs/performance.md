@@ -13,8 +13,7 @@ process to the first complete picture of the window with the files in it.
 | Memory | 35 MB, 100,000 in 50 MB | 24 MB | 23 MB | 36 MB |
 
 Times are the middle of 80 steps, and the middle of three starts. The memory is without the 13 MB of the picture that the
-measurement itself makes. A window on the screen has pictures of its own, about 10 MB at this size; that is to be
-measured with a shown window.
+measurement itself makes. A window on the screen has pictures of its own; see below.
 
 The start with 100,000 files was measured again after the review on the same day, while other builds ran on this Mac:
 218 ms, and 218 ms for the version before it as well. The numbers in the table are from a quieter moment.
@@ -22,5 +21,23 @@ The start with 100,000 files was measured again after the review on the same day
 Since it can change files, measured on the same evening while the Mac was warm and other builds ran: 100,000 files in
 271 to 313 ms, and the version before in 282 to 315 ms, by turns, so nothing got slower. 10,000 files start in 73 ms and
 take 24 MB, 100,000 take 36 MB; scrolling and jumping are as in the table.
+
+## In a real window
+
+`scripts/measure-window.sh` shows a window for about a minute, lets it scroll, and looks at every frame. On 24 December 2026,
+737 x 936 points on the 120 Hz screen of the M5 Pro, scrolling for 2.5 seconds with small steps of the wheel:
+
+| Late frames, longest frame | First version (902bf14) | Now (245102c) |
+| --- | --- | --- |
+| 400 programs that macOS has not seen before | **66 %, 77 ms** | 0 %, 8.3 ms |
+| 10,000 files | 0 %, 8.3 ms | 0 %, 8.3 ms |
+| 10,000 files, very fast | 0 %, 8.3 ms | 0 %, 8.3 ms |
+| 300 kinds of files | 0 %, 8.3 ms | 0 %, 8.3 ms |
+
+The cause of the slow scrolling: each program's icon was asked for while the row was drawn, and macOS needs up to 60 ms for a few
+new ones. They are now read in the background, and a row shows a simple icon until its own is there.
+
+The memory of a window on the screen is about 120 MB in its first second, and 43 MB after six quiet seconds, in both versions.
+Strokes on a real trackpad can't be made by the script; they are to be tried by hand.
 
 A new number replaces an old one only when it is not worse, or the reason is written here.

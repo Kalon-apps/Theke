@@ -171,6 +171,16 @@ import BrowserCore
             await settled()
             await frames("arrow held, 10,000 names", 2.5) { n in if n % 4 == 0 { self.key(125, Trial.down, [.function, .numericPad]) }; return true }
         }
+        if wants("typing") {
+            window.go(root + "/10000")
+            await settled()
+            window.run(.filter)
+            let letters = Array("data 10")
+            // Seven keys, about eight in a second.
+            await frames("typing a name, 10,000 names", 1.5) { n in if n % 15 == 0, n / 15 <= letters.count { self.key(200, String(letters[n / 15 - 1])) }; return true }
+            say("    \(window.pane.shown.count) names are left")
+            window.run(.clear); window.run(.clear)
+        }
         if wants("columns") {
             await time("to columns", { window.run(.view_columns) }, until: { true })
             if let rows = window.active?.scroll { await scroll("columns, 10,000 names", rows, 1.5, speed: 45) }

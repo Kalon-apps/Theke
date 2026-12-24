@@ -1,6 +1,6 @@
 #!/bin/sh
 # Every frame of a real window while the program scrolls, moves, opens and closes by itself. The window is on the screen for about a minute.
-#   scripts/measure-window.sh FOLDER OUT [PARTS: folders list icons rest keys columns resize tabs]     PROGRAM=... measures another build
+#   scripts/measure-window.sh FOLDER OUT [PARTS: folders list icons rest keys typing columns resize tabs]     PROGRAM=... measures another build
 # FOLDER gets the made-up files (scripts/measure.sh makes the big ones). Nothing else is read, nothing is changed.
 set -eu
 cd "$(dirname "$0")/.."
