@@ -198,6 +198,32 @@ import Testing
         board.setString("no file", forType: .string)
         #expect(s.outside.files(on: board) == [])
     }
+    @Test func heldOverRowsAndPlaces() async throws {
+        let s = await Stage.changing(at: "Documents"), list = s.window.list, side = s.window.sidebar
+        let held = HeldFiles([s.home.path + "/Downloads/one.jpg"])
+        defer { held.end() }
+        let folder = list.rect(0), file = list.rect(1)
+        #expect(list.draggingUpdated(held.over(list, 80, file.midY)) == .move)
+        s.picture("drop-here")
+        #expect(list.draggingUpdated(held.over(list, 80, folder.midY)) == .move)
+        s.picture("drop-row")
+        #expect(list.performDragOperation(held.over(list, 80, folder.midY)))
+        await s.settle()
+        #expect(s.has("Documents/Notes/one.jpg") && !s.has("Downloads/one.jpg") && s.rows == ["Notes", "plan.txt"])
+
+        // Its own folder can't take it, and the folder around it has it already.
+        let own = HeldFiles([s.home.path + "/Documents/Notes"])
+        defer { own.end() }
+        #expect(list.draggingUpdated(own.over(list, 80, folder.midY)) == [] && !list.performDragOperation(own.over(list, 80, folder.midY)))
+
+        let trash = try #require(side.zones.first { $0.name == "Trash" }?.rect), plan = HeldFiles([s.home.path + "/Documents/plan.txt"])
+        defer { plan.end() }
+        #expect(side.draggingUpdated(plan.over(side, trash.midX, trash.midY)) == .move)
+        s.picture("drop-trash")
+        #expect(side.performDragOperation(plan.over(side, trash.midX, trash.midY)))
+        await s.settle()
+        #expect(s.has(".Trash/plan.txt") && s.rows == ["Notes"])
+    }
     @Test func droppingMoves() async {
         let s = await Stage.changing(at: "Documents"), home = s.home.path
         #expect(s.window.dropped([home + "/Downloads/one.jpg"], on: home + "/Documents", .move))

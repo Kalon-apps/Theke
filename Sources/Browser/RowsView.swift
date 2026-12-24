@@ -153,7 +153,11 @@ import BrowserCore
             p.fill(area, .accent, radius: 3, opacity: 0.15)
             p.frame(area, .accent, radius: 3)
         }
-        if let dropRow { p.frame(rect(dropRow).insetBy(dx: RowLayout.inset, dy: 1), .accent, radius: look.radius * 0.7, width: 2) }
+        if let dropRow {
+            let box = rect(dropRow).insetBy(dx: RowLayout.inset, dy: 1)
+            p.fill(box, .accent, radius: look.radius * 0.7, opacity: 0.25)
+            p.frame(box, .accent, radius: look.radius * 0.7, width: 2)
+        }
         else if isDropGoal { p.frame(visibleRect.insetBy(dx: 3, dy: 3), .accent, radius: look.radius * 0.7, width: 2) }
     }
 

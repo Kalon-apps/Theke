@@ -93,7 +93,7 @@ import BrowserCore
             let hasBar = rect.height > SidebarView.rowHeight
             let box = !hasBar ? rect : CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - 4)
             if isHere { p.fill(box, .accent, radius: look.radius * 0.7) } else if hovered == i || canEject { p.fill(box, .field, radius: look.radius * 0.7) }
-            if goal == i { p.frame(box, .accent, radius: look.radius * 0.7, width: 2) }
+            if goal == i { p.fill(box, .accent, radius: look.radius * 0.7, opacity: 0.25); p.frame(box, .accent, radius: look.radius * 0.7, width: 2) }
             if cursor == i { p.frame(box.insetBy(dx: isHere ? 2 : 0, dy: isHere ? 2 : 0), isHere ? .on_accent : .accent, radius: look.radius * 0.6, width: 1.5) }
             let role: Palette.Role = isHere ? .on_accent : .text
             let middle = !hasBar ? rect.midY : rect.minY + 15
