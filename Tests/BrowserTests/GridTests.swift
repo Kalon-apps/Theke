@@ -150,12 +150,12 @@ extension TestFolder {
         grid.thumbnails!.make = asked.maker
         grid.thumbnails!.close()
         grid.needsDisplay = true
-        s.picture("unused-grid")
+        s.draw()
         await s.settle()
         let first = asked.names.count
         #expect(first > 0 && first == grid.visibleRows.count && first < 80, "\(first)")
         await s.press("end")
-        s.picture("unused-grid-end")
+        s.draw()
         await s.settle()
         #expect(asked.names.count > first && asked.names.count < 3 * first && asked.names.contains("1399.jpg") && !asked.names.contains("1200.jpg"))
     }

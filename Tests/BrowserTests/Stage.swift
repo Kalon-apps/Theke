@@ -30,6 +30,8 @@ import TestFolders
         await Stage(home, config: "[general]\nfile_changes = true\n" + config, at: folder, size: size, dark: dark, vim: vim)
     }
     /// Keeps what the window looks like, if somebody wants to look at it.
+    /// As if it were seen, for what happens only then.
+    func draw() { _ = Snapshot.picture(of: window.window) }
     func picture(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["BROWSER_TEST_PICTURES"] else { return }
         try? Snapshot.picture(of: window.window)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder + "/" + name + ".png"))
