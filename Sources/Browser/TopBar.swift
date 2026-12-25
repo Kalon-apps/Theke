@@ -246,8 +246,7 @@ import BrowserCore
     private func placeField() {
         guard let editing else { return }
         let box = editing == .path ? pathRect.insetBy(dx: 12, dy: 0) : CGRect(x: findRect.minX + 30, y: 12, width: findRect.width - (content.findText.isEmpty ? 38 : 56), height: 30)
-        let height = ceil(field.font!.boundingRectForFont.height)
-        field.frame = CGRect(x: box.minX, y: (box.midY - height / 2).rounded(), width: box.width, height: height)
+        field.place(in: box)
     }
     override func rebuild() {
         super.rebuild()

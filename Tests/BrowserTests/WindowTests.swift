@@ -467,4 +467,16 @@ import Testing
         await s.press("m")
         #expect(!s.window.sidebar.rows.contains { $0.place.title == "Notes" })
     }
+
+    /// A field draws its text at its upper edge, so it must be as high as one line, in the middle of its box.
+    @Test(arguments: ["", "Menlo", "Zapfino", "CaskaydiaMono Nerd Font Mono"]) func whatIsTypedAtTheTopStandsInTheMiddle(font: String) async throws {
+        let s = await Stage(.ordinary(), config: "[look]\nfont = \"\(font)\"\nfont_size = 14\n")
+        for command in [Command.filter, .search, .edit_path] {
+            s.window.run(command)
+            let field = try #require(s.window.top.subviews.compactMap { $0 as? NSTextField }.first)
+            let line = try #require(field.cell?.cellSize.height)
+            #expect(abs(field.frame.height - line) <= 1 && abs(field.frame.midY - 27) <= 1, "\(font) \(command): \(field.frame), a line is \(line)")
+            s.window.top.stopEditing()
+        }
+    }
 }
