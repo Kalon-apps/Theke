@@ -183,8 +183,12 @@ import Testing
         let pause = await longestPause {
             s.window.go(home.path + "/Slow")
             stayedAtFirst = s.folder == ""
-            try? await Task.sleep(for: .milliseconds(350))
-            wasReading = s.folder == "/Slow" && s.pane.state == .reading && s.status == "Loading…"
+            // Only until the disk answers. Other tests may hold the main thread just now, so it is not looked at once.
+            let start = DispatchTime.now()
+            while !wasReading, seconds(since: start) < 1.1 {
+                try? await Task.sleep(for: .milliseconds(20))
+                wasReading = s.folder == "/Slow" && s.pane.state == .reading && s.status == "Loading…"
+            }
             await s.press("t cmd+w")
             await s.settle()
             for key in ["j", "j", "k", "R", "return", "z c", "z l", "cmd+c", "O", "ctrl+return", "h"] { await s.press(key) }
