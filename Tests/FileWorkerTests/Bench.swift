@@ -63,13 +63,15 @@ private final class DiskPool: @unchecked Sendable {
     private func names(_ path: String) -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] }
     private func giveBack(_ b: Bench, _ disk: SmallDisk, _ system: String, _ kept: Set<String>) {
         chmod(b.path, 0o755)
+        // macOS remembers the Trash it has made on a disk, and fails when that is gone.
+        let hasTrash = names(disk.path).contains(".Trashes")
         for (place, kept) in [(disk.path, kept), (b.path, Set(["disk", "disk.dmg"]))] {
             for name in names(place) where !kept.contains(name) {
                 b.folder.loosenAll(String((place + "/" + name).dropFirst(b.path.count + 1)))
                 try? FileManager.default.removeItem(atPath: place + "/" + name)
             }
         }
-        guard Set(names(disk.path)).subtracting(kept).isEmpty, Set(names(b.path)) == ["disk", "disk.dmg"] else {
+        guard !hasTrash, Set(names(disk.path)).subtracting(kept).isEmpty, Set(names(b.path)) == ["disk", "disk.dmg"] else {
             disk.whenDone = nil
             return disk.takeAway(force: true)
         }
