@@ -116,7 +116,6 @@ extension BrowserController {
         view.takeKeys()
     }
 
-    /// An alias leads on: into its folder, or to its file. `asItIs` opens what is none.
     /// Goes to where a link or an alias leads.
     func showOriginal() {
         guard let path = pane.cursorPath else { return }
@@ -139,6 +138,7 @@ extension BrowserController {
         }
     }
 
+    /// An alias leads on: into its folder, or to its file. `asItIs` opens what is none.
     func follow(_ path: String, asItIs: @escaping @MainActor () -> Void) {
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {

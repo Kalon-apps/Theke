@@ -137,10 +137,10 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
-    /// Other programs can paste the files, or their paths where only text fits.
     override func receive(_ promises: [NSFilePromiseReceiver], into folder: String, done: @escaping @MainActor @Sendable (_ files: [String], _ isWhole: Bool) -> Void) -> () -> [String] {
         Tray.fill(promises, folder, done)
     }
+    /// Other programs can paste the files, or their paths where only text fits.
     override func copyFiles(_ paths: [String]) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects(paths.map { NSURL(fileURLWithPath: $0, isDirectory: false) })
