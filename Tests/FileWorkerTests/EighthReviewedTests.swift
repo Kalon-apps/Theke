@@ -89,7 +89,7 @@ import Testing
 
     /// Beside "x" macOS keeps its marks in "._x" on such a disk. But a file of that name can also be somebody's own.
     @Test(arguments: ["ExFAT", "MS-DOS FAT32"]) func aFileThatOnlyLooksLikeTheNotesOfMacOSIsKept(_ system: String) {
-        let b = Bench(), disk = SmallDisk(b, system)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway(force: true) }
         mkdir(disk.path + "/d", 0o755)
         write(disk.path + "/d/x", "content"); write(disk.path + "/d/._x", "somebody's own")
@@ -120,7 +120,7 @@ import Testing
     }
     /// The original may be read, but not taken away.
     @Test func whatMayNotBeTakenAwayIsNotCopiedFirst() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway(force: true) }
         b.folder.file("in/a", "a")
         runTool("/bin/chmod", ["+a", "everyone deny delete", b.p("in/a")], in: b.path)
@@ -131,7 +131,7 @@ import Testing
     }
     /// Whatever ends the move after the copy is in its place: both are there, and that is said.
     @Test(arguments: [true, false]) func aCopyThatIsInItsPlaceIsNotCalledUndone(isStopped: Bool) {
-        let b = Bench(), disk = SmallDisk(b, "APFS"), original = b.p("in/a"), goal = disk.path + "/a"
+        let (b, disk) = Bench.withDisk("APFS"); let original = b.p("in/a"), goal = disk.path + "/a"
         defer { runTool("/bin/chmod", ["-N", original], in: b.path); disk.takeAway(force: true) }
         b.folder.file("in/a", "a")
         nonisolated(unsafe) var isClosed = false

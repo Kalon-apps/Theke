@@ -13,7 +13,7 @@ import Testing
     }
 
     @Test(arguments: systems) func thereAndBack(system: String) throws {
-        let b = Bench(), disk = SmallDisk(b, system, megabytes: 60)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway() }
         let marked = b.folder.file("in/a.txt", "a", changed: 1_600_000_000)
         setxattr(marked, "org.test.mark", "hello", 5, 0, 0)
@@ -73,7 +73,7 @@ import Testing
     }
 
     @Test func upperAndLowerCaseToldApart() {
-        let b = Bench(), disk = SmallDisk(b, "Case-sensitive APFS")
+        let (b, disk) = Bench.withDisk("Case-sensitive APFS")
         defer { disk.takeAway() }
         let from = disk.path + "/both"
         mkdir(from, 0o755)
@@ -135,7 +135,7 @@ import Testing
         try! p.run(); p.waitUntilExit()
     }
     @Test func anOriginalThatCanNotBeRemovedWholly() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         b.folder.file("in/dir/keep", "k"); b.folder.file("in/dir/x", "x")
         denyRemoving(b.p("in/dir/keep"))
@@ -171,7 +171,7 @@ import Testing
 
     /// What arrives on the other disk is not what was sent: the original stays.
     @Test func aCopyThatIsNotTheSame() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         let big = b.folder.file("in/big", String(repeating: "x", count: 5_000_000)), root = disk.path
         nonisolated(unsafe) var writes = 0
@@ -185,7 +185,7 @@ import Testing
         #expect(o.problems == [.init(name: "big", trouble: .differs)] && tree(disk.path)["/big"] == nil && b.leftovers.isEmpty && b.folder.text("in/big")?.count == 5_000_000)
     }
     @Test func aFileChangedWhileItIsBeingCopied() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         let big = b.folder.file("in/big", String(repeating: "x", count: 5_000_000))
         nonisolated(unsafe) var writes = 0
@@ -195,7 +195,7 @@ import Testing
     }
 
     @Test func aFileChangedWhileItIsBeingMoved() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         let big = b.folder.file("in/big", String(repeating: "x", count: 5_000_000))
         nonisolated(unsafe) var writes = 0

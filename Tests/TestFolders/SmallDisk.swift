@@ -5,6 +5,8 @@ import Foundation
 public final class SmallDisk: @unchecked Sendable {
     public let path: String
     private var device = ""
+    /// Set for a disk that several tests use one after the other: called instead of taking it away.
+    public var whenDone: (() -> Void)?
     public static let areWanted = ProcessInfo.processInfo.environment["BROWSER_TEST_DISKS"] != nil
 
     /// It stands in the folder as "disk".
@@ -23,6 +25,7 @@ public final class SmallDisk: @unchecked Sendable {
         precondition(device.hasPrefix("/dev/disk"), "no disk: \(said)")
     }
     public func takeAway(force: Bool = false) {
+        if let whenDone { return whenDone() }
         guard !device.isEmpty else { return }
         for _ in 0..<5 { if SmallDisk.hdiutil(["detach", device] + (force ? ["-force"] : [])).contains("ejected") { break }; usleep(200_000) }
         device = ""

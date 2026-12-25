@@ -38,7 +38,7 @@ import Testing
     }
 
     @Test(arguments: [false, true]) func endedAndNotesMissing(isBroken: Bool) {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         var step = 1, cuts = 0, inTheMiddle = 0, found = 0
         while step < 400 {
@@ -76,7 +76,7 @@ import Testing
 
     /// One wait for a group, and none of them holds up the first file.
     @Test func fewWaitsForManyFiles() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         for n in 0..<500 { b.folder.file("in/\(n).txt", "x\(n)") }
         b.folder.folder("disk/out")
@@ -92,7 +92,7 @@ import Testing
     }
     /// Stopped in the middle of a group: what is copied is whole, the rest was never there.
     @Test func stoppedInTheMiddle() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         for n in 0..<40 { b.folder.file("in/\(n).txt", "x\(n)") }
         b.folder.folder("disk/out")
@@ -103,7 +103,7 @@ import Testing
     }
     /// Somebody else has put a file of that name there after the crash. It is not taken for a copy.
     @Test func whatIsNotOursStays() throws {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         for n in 0..<3 { b.folder.file("in/\(n).txt", "text \(n)") }
         b.folder.folder("disk/out")
@@ -121,7 +121,7 @@ import Testing
     }
     /// Sticks keep dates less exactly.
     @Test func brokenOnesAreFoundOnAStick() throws {
-        let b = Bench(), disk = SmallDisk(b, "ExFAT")
+        let (b, disk) = Bench.withDisk("ExFAT")
         defer { disk.takeAway() }
         for n in 0..<5 { b.folder.file("in/\(n).txt", "text \(n)") }
         b.folder.folder("disk/out")

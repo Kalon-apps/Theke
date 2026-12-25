@@ -164,7 +164,9 @@ choose Theke among Kalon's themes. If you have an `apps.toml` there already, add
 
 ## For developers
 
-`make test` runs the tests; they work only in folders they make themselves, and make no sound. `make docs` writes the two pages from the
+`make test` runs the tests; they work only in folders they make themselves, and make no sound. `make test-disks` also uses small
+made-up disks. Since macOS tells every program about each of them, which disturbs whoever is choosing a file, it runs only when
+the last key or click was 5 minutes ago, and stops when you come back; `ANYWAY=1 make test-disks` runs it at any time. `make docs` writes the two pages from the
 lists in the program, `make measure` measures it ([results](docs/performance.md)). `Sources/BrowserCore` has everything
 without windows, `Sources/Browser` the windows. The name of the program stands in `Product.swift` only.
 
