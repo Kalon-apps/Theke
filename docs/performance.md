@@ -55,6 +55,10 @@ by turns, the best and the middle one; memory and drawing are the middle of five
 
 The first scroll after the start draws names for the first time; from the second one on it is 0.26 ms.
 
+The menus the program draws itself, a debug build without a screen, the middle of 21, twice: the largest menu of a file is there and
+drawn 6.4 and 6.7 ms after the click. 5.2 ms of that go into what stands in it, as with the menus of macOS before; those needed up to
+0.4 ms more only to be measured, without their drawing. Nothing of a menu stays in memory once it is closed.
+
 ## In a real window
 
 `scripts/measure-window.sh` shows a window for about a minute, lets it scroll, and looks at every frame. On 24 December 2026,
