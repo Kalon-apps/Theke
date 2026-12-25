@@ -11,16 +11,24 @@ A quick file manager for the Mac, for the keyboard and for the mouse. *Theke* (Î
 
 ## Features
 
-- Shows a folder with 100,000 files in under a third of a second
-- List, columns and grid, with a preview beside the files
-- Two folders side by side with `F3`
-- Searches names and contents, by kind, date, size and tag
-- Renames many files at once and shows every new name first
-- Undo and redo for files, even after a restart
-- Never writes over a file without asking
-- Opens and makes zip and tar archives, and extracts 7z and rar
-- The Mac shortcuts you know, Vim if you prefer, and one palette with every command
-- Your own commands, and colors from a palette or from your wallpaper
+- **List, column and grid view**
+- **Tabs and Split View**
+- **Preview pane and Quick Look**
+- **Command Palette**
+- **Instant filter** for the folder you are in
+- **Recursive search** in names and contents, with filters for kind, date, size and tag
+- **Batch rename** with live preview
+- **Undo and redo** for file operations, also after a restart
+- **Copy queue** with speed, pause and cancel
+- **Archives:** create zip and tar, extract zip, tar, 7z and rar
+- **Tags, aliases and symbolic links**
+- **Pinned folders**, with a view for each folder
+- **Network drives** with Connect to Server
+- **Vim keybindings**
+- **Custom commands** and custom shortcuts
+- **File templates**
+- **Color themes,** or colors from the wallpaper through Kalon
+- **Fast:** 100,000 files in under a third of a second
 
 ## Install
 
