@@ -168,27 +168,27 @@ import Testing
 
     /// Other tests share the main thread and may hold it while they make their files. A fault of the program shows every time.
     @Test(arguments: ["list", "columns"]) func aDiskThatDoesNotAnswerNeverHoldsUpTheWindow(view: String) async {
-        var pauses: [Double] = []
-        repeat { pauses.append(await pauseWithASlowDisk(view)) } while pauses.last! >= 4 && pauses.count < 3
-        #expect(pauses.last! < 4, "the window stood still for \(pauses) s")
+        var tries: [(pause: Double, untilItSaysSo: Double)] = []
+        func isGood() -> Bool { tries.last!.pause < 4 && tries.last!.untilItSaysSo < 0.5 }
+        repeat { tries.append(await withASlowDisk(view)) } while !isGood() && tries.count < 3
+        #expect(isGood(), "the window stood still, and said only then that it reads: \(tries) s")
     }
-    private func pauseWithASlowDisk(_ view: String) async -> Double {
+    private func withASlowDisk(_ view: String) async -> (Double, Double) {
         let home = TestFolder.ordinary()
         home.file("Slow/in/file.txt"); home.file("Slow/a.txt"); home.folder("Slow/Tool.app")
         let s = await Stage(home, config: "[list]\nview = \"\(view)\"\n[look]\nicons = \"system\"")
-        nonisolated(unsafe) var isAskedHere: [String] = []
-        Fence.slowDisk = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; usleep(1_200_000) } }
+        nonisolated(unsafe) var isAskedHere: [String] = [], isSilent = true
+        Fence.slowDisk = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; for _ in 0..<600 where isSilent { usleep(10_000) }; usleep(1_200_000) } }
         defer { Fence.slowDisk = nil }
-        var wasReading = false, stayedAtFirst = false
+        var wasReading = false, stayedAtFirst = false, untilItSaysSo = 0.0
         let pause = await longestPause {
             s.window.go(home.path + "/Slow")
             stayedAtFirst = s.folder == ""
-            // Only until the disk answers. Other tests may hold the main thread just now, so it is not looked at once.
+            // The disk says nothing before that.
             let start = DispatchTime.now()
-            while !wasReading, seconds(since: start) < 1.1 {
-                try? await Task.sleep(for: .milliseconds(20))
-                wasReading = s.folder == "/Slow" && s.pane.state == .reading && s.status == "Loading…"
-            }
+            wasReading = await s.until { s.folder == "/Slow" && s.pane.state == .reading && s.status == "Loading…" }
+            untilItSaysSo = seconds(since: start)
+            isSilent = false
             await s.press("t cmd+w")
             await s.settle()
             for key in ["j", "j", "k", "R", "return", "z c", "z l", "cmd+c", "O", "ctrl+return", "h"] { await s.press(key) }
@@ -198,7 +198,7 @@ import Testing
         }
         #expect(stayedAtFirst && wasReading, "the old folder stays for a moment, then the window says that it reads")
         #expect(isAskedHere.isEmpty)
-        return pause
+        return (pause, untilItSaysSo)
     }
 
     @Test func nothingInTheWindowAsksADiskByItself() throws {
