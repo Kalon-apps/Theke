@@ -41,6 +41,8 @@ import UniformTypeIdentifiers
     /// Tests give their own; without one nothing can be changed.
     var trash: TrashCan = NoTrash()
     var mayTouch: @Sendable (String) -> Bool = { _ in false }
+    /// Asks for the administrator. None in tests, unless one that asks nobody.
+    var administrator: AdministratorWindow?
     /// Goes up with every change of the clipboard.
     var clipboardState: Int { notes.filter { $0.hasPrefix("copy") }.count }
     var clipboard: [String] = []
@@ -89,6 +91,7 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
     override init() {
         super.init()
         trash = MacTrash()
+        administrator = PasswordWindow()
         programFolders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
         patience = 0.5
         landingPlace = NSTemporaryDirectory()

@@ -79,6 +79,7 @@ private final class Gate: @unchecked Sendable {
         self.app = app
         worker = Worker(journal: app.surroundings.stateFolder + "/changes", trash: app.outside.trash, name: Product.command, mayTouch: app.outside.mayTouch)
         worker.home = app.surroundings.home
+        worker.administrator = app.outside.administrator
     }
 
     var isBusy: Bool { !jobs.isEmpty }
@@ -132,11 +133,11 @@ private final class Gate: @unchecked Sendable {
         }
     }
 
-    func start(_ change: Change, agreed: Held = Held(), in window: BrowserController, done: @escaping (Outcome) -> Void) {
+    func start(_ change: Change, agreed: Held = Held(), confirmed: [String: Worker.Identity] = [:], in window: BrowserController, done: @escaping (Outcome) -> Void) {
         let worker = worker
         run(Worker.title(change), window, { job in
             worker.perform(change, ask: { conflict in Changes.ask(job, unanswered: (.stop, false)) { window, answer in window.ask(conflict) { answer(($0, $1)) } } },
-                           loosen: { held in agreed.covers(held) || Changes.ask(job, unanswered: false) { window, answer in window.ask(held, for: change, answer: answer) } }, goOn: { job.goOn() }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } })
+                           loosen: { held in agreed.covers(held) || Changes.ask(job, unanswered: false) { window, answer in window.ask(held, for: change, answer: answer) } }, confirmed: confirmed, goOn: { job.goOn() }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } })
         }, done: { $0.map(done) })
     }
 

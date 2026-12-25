@@ -30,7 +30,7 @@ extension BrowserController {
 
     /// How many items are in these folders, if that is known soon enough; else those that were seen so far. Nothing comes of it when something else was done meanwhile.
     /// And what of `paths` is held where it is, found in the same time.
-    private func countAll(_ folders: [String], of paths: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool, Held) -> Void) {
+    private func countAll(_ folders: [String], of paths: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool, Held, [String: Worker.Identity]) -> Void) {
         let acts = acts, mayLook = app.placesToLook, until = DispatchTime.now() + 1, worker = changes.worker
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
@@ -41,11 +41,11 @@ extension BrowserController {
                 items += (all ?? seen).items
                 if all == nil || all!.leftOut > 0 { isAll = false }
             }
-            let (count, isWhole) = (items, isAll), held = worker.held(paths, inside: true, goOn: { .now() < until })
+            let (count, isWhole) = (items, isAll), held = worker.held(paths, inside: true, goOn: { .now() < until }), seen = Worker.identities(of: paths)
             DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in
                 Work.end()
                 guard let self, acts == self.acts, question == nil else { return }
-                then(count, isWhole, held)
+                then(count, isWhole, held, seen)
             } }
         }
     }
@@ -102,12 +102,12 @@ extension BrowserController {
             if paths.contains(where: isInTrash) { change(.delete_for_good) } else { trash(paths) }
         case .delete_for_good:
             guard let paths = chosen() else { return }
-            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path), of: paths) { [weak self] inside, isAll, held in
+            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path), of: paths) { [weak self] inside, isAll, held, seen in
                 guard let self else { return }
                 let count = inside == 0 ? (isAll ? "" : "The contents will be deleted, too. They could not be counted.") : "Including the contents, \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be deleted."
                 ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + lines(about: held, of: paths.count, isDeleting: true) + [("", "This can't be undone.")], answers: [
                     .init(title: "Cancel", key: "escape") { _ in },
-                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths), agreed: held) },
+                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths), agreed: held, confirmed: seen) },
                 ]))
             }
         case .rename:
@@ -139,8 +139,8 @@ extension BrowserController {
 
     func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
-    /// `agreed`: what the user has said yes to already.
-    func start(_ change: Change, agreed: Held = Held(), note: String? = nil, then: @escaping (Outcome) -> Void = { _ in }) {
+    /// `agreed`: what the user has said yes to already. `confirmed`: what the question was about.
+    func start(_ change: Change, agreed: Held = Held(), confirmed: [String: Worker.Identity] = [:], note: String? = nil, then: @escaping (Outcome) -> Void = { _ in }) {
         let acts = acts, began = DispatchTime.now(), pane = pane
         switch change {
         case .move(let paths, _), .gather(let paths, _, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
@@ -150,7 +150,7 @@ extension BrowserController {
         case .emptyTrash(let paths): pane.willLeave(paths)
         default: break
         }
-        changes.start(change, agreed: agreed, in: self) { [weak self] outcome in
+        changes.start(change, agreed: agreed, confirmed: confirmed, in: self) { [weak self] outcome in
             pane.haveLeft = true
             then(outcome)
             guard let self else { return }

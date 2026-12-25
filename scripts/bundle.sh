@@ -13,8 +13,13 @@ NAME=$(product name); ID=$(product identifier); COMMAND=$(echo "$NAME" | tr '[:u
 
 OUT=${1:-.build}
 APP="$OUT/$NAME.app"
-swift build -c release --product browser
 BIN="$(swift build -c release --show-bin-path)/Browser"
+# The helper for items of the administrator goes into the program itself as data. See Sources/Browser/PasswordWindow.swift.
+swift build -c release --product AdminHelper
+strip -x "$(dirname "$BIN")/AdminHelper" && codesign -f -s - "$(dirname "$BIN")/AdminHelper"
+# Linked anew each time, or a changed helper would not get in.
+rm -f "$BIN"
+swift build -c release --product browser -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __admin -Xlinker "$(dirname "$BIN")/AdminHelper"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

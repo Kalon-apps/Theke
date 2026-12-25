@@ -87,10 +87,10 @@ extension BrowserController {
             if all.closed.isEmpty { return say("The Trash is empty") }
             return tell("Full Disk Access is needed to show the Trash", "Turn it on for \(Product.name) in System Settings, under Privacy & Security, then reopen the app.")
         }
-        let paths = all.paths, disks = Set(paths.compactMap(Paths.parent)).count
+        let paths = all.paths, seen = Worker.identities(of: paths), disks = Set(paths.compactMap(Paths.parent)).count
         ask(.init(title: "Empty Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")")] + lines(about: all.held, of: paths.count, isDeleting: true) + [("", "This can't be undone.")], answers: [
             .init(title: "Cancel", key: "escape") { _ in },
-            .init(title: "Empty Trash", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths), agreed: all.held) },
+            .init(title: "Empty Trash", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths), agreed: all.held, confirmed: seen) },
         ]))
     }
 
