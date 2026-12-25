@@ -33,6 +33,10 @@ public struct Facts: Equatable, Sendable {
     static let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
     let owner: UInt32
     var isOwn: Bool { owner == geteuid() }
+    /// A part of macOS, which not even the administrator may take away.
+    var isRestricted: Bool { flags & UInt32(SF_RESTRICTED | SF_NOUNLINK) != 0 }
+    /// Only the administrator, or nobody, may change that.
+    var isSealed: Bool { isRestricted || flags & UInt32(SF_IMMUTABLE | SF_APPEND) != 0 }
     var isLocked: Bool { flags & (Facts.locks | UInt32(SF_IMMUTABLE | SF_APPEND)) != 0 }
     func isSameItem(as other: Facts) -> Bool { number == other.number && device == other.device }
     public static func == (a: Facts, b: Facts) -> Bool { a.isSameItem(as: b) && a.kind == b.kind && a.size == b.size && a.modified == b.modified }
@@ -185,6 +189,8 @@ final class Hand: @unchecked Sendable {
     /// Told before an empty item is made that holds a name: its path, and that of the item that shall have the name.
     var onHolding: ((String, String) throws -> Void)?
 
+    /// The user has said yes to deleting also what nobody may delete.
+    var mayUnprotect = false
     /// The way down to the item that ended the last work on a whole folder.
     var culprit: [String] = []
 
@@ -389,7 +395,12 @@ final class Hand: @unchecked Sendable {
             }
             try check(folder, name, "remove")
             if let isKnown, facts.kind == .file, name != ".DS_Store", try !isKnown(path, folder, name) { throw Trouble.changedMeanwhile }
-            try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
+            let how = facts.kind == .folder ? AT_REMOVEDIR : 0
+            if unlinkat(folder.descriptor, name, how) != 0 {
+                let number = errno
+                guard force, mayUnprotect, number == EACCES, try unprotect(name, in: folder) else { throw Trouble(number) }
+                try succeed(unlinkat(folder.descriptor, name, how))
+            }
             try each()
         }
     }

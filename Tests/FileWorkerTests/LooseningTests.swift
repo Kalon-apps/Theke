@@ -99,6 +99,37 @@ import Testing
 
 /// The program ends before every single step. Whatever was reached: the folder is at home and protected, or in the Trash and comes back protected.
 @Suite struct LooseningCrashTests {
+    /// Locked, protected and in a read-only folder, all at once.
+    @Test(arguments: ["trash", "move", "rename", "delete", "undo trash", "undo move", "undo rename", "redo trash", "redo move", "redo rename"]) func heldInEveryWay(what: String) {
+        let words = what.split(separator: " ").map(String.init), kind = words.last!
+        for step in 1...300 {
+            let b = Bench()
+            b.folder.file("shut/a.txt", "a"); b.folder.file("shut/dir/b.txt", "b"); b.folder.folder("out")
+            b.folder.lock("shut/a.txt"); b.folder.protect("shut/dir", also: TestFolder.friend); b.folder.lock("shut/dir"); b.folder.mode("shut", 0o555)
+            func state() -> [String: String] { ["shut", "shut/a.txt", "shut/dir", "shut/dir/b.txt"].reduce(into: [:]) { $0[$1] = b.folder.hold($1) } }
+            let start = state(), paths = [b.p("shut/a.txt"), b.p("shut/dir")], named = [paths[0], "dir", paths[1], "a.txt"]
+            if words.count == 2 {
+                let change: Change = kind == "trash" ? .trash(paths) : kind == "move" ? .move(paths, to: b.p("out")) : .renameMany([Renaming(paths[0], to: "dir"), Renaming(paths[1], to: "a.txt")])
+                #expect(b.worker.perform(change, loosen: { _ in true }).problems == [])
+                if words[0] == "redo" { #expect(b.worker.undo()?.problems == [] && state() == start) }
+            }
+            let ended = CrashTests.run([b.path, b.p("notes"), b.p("trash"), "\(step)", words[0], "loosen", b.p("out")] + (words[0] == "rename" ? named : paths))
+            let again = Bench.worker(b.p("notes"), b.trash, b.path)
+            _ = again.recover()
+            #expect(again.recover().isEmpty && b.leftovers.isEmpty && b.folder.hold("shut") == "555", "\(what), step \(step)")
+            if words[0] == "delete" {
+                // Each is whole, and held as it was, or gone.
+                for path in ["shut/a.txt", "shut/dir"] { #expect([start[path], "not there"].contains(b.folder.hold(path)), "\(what), step \(step): \(path)") }
+                #expect(b.folder.hold("shut/dir") == "not there" || b.folder.text("shut/dir/b.txt") == "b")
+            } else {
+                for _ in 0..<4 { guard let o = again.undo() else { break }; #expect(o.problems == [], "\(what), step \(step): \(o)") }
+                #expect(state() == start && b.folder.text("shut/a.txt") == "a" && b.folder.text("shut/dir/b.txt") == "b", "\(what), step \(step), was killed: \(ended == nil): \(state())")
+                #expect(b.folder.hold("shut") == "555")
+            }
+            if let ended { #expect(ended == 0 && step > 6, "\(what) needs \(step) steps"); return }
+        }
+        Issue.record("it never came to an end")
+    }
     @Test(arguments: ["trash", "undo", "redo", "putBack"]) func endedBeforeEveryStep(what: String) {
         for step in 1...200 {
             let b = Bench()
@@ -125,6 +156,125 @@ import Testing
             if let ended { #expect(ended == 0 && step > 4, "\(what) needs \(step) steps"); return }
         }
         Issue.record("it never came to an end")
+    }
+}
+
+/// The same yes for locks, read-only folders and protected folders, whatever is done with them.
+@Suite struct LooseningTests {
+    let b = Bench()
+    init() {
+        b.folder.file("in/Music/song.txt", "song"); b.folder.protect("in/Music", also: TestFolder.friend)
+        b.folder.file("in/locked.txt", "locked"); b.folder.lock("in/locked.txt")
+        b.folder.file("in/both/x.txt", "x"); b.folder.protect("in/both"); b.folder.lock("in/both")
+        b.folder.file("shut/a.txt", "a"); b.folder.file("shut/deep/b.txt", "b"); b.folder.lock("shut/a.txt"); b.folder.mode("shut", 0o555)
+        b.folder.folder("out")
+    }
+    static let all = ["in/Music", "in/locked.txt", "in/both", "shut/a.txt", "shut/deep"], folders = ["in", "shut"]
+    /// All that matters: what is where, and what holds it.
+    private func state() -> [String: String] {
+        var all: [String: String] = [:]
+        for place in ["in", "out", "shut", "trash"] { for (path, what) in b.tree(place) { all[place + path] = what.prefix { $0 != " " } + " " + (b.folder.text(place + path) ?? "") + " " + b.folder.hold(place + path) } }
+        // The folder that was made for the others, thrown away again.
+        return all.filter { $0.key != "trash/new" }
+    }
+    private static func held(_ b: Bench) -> Held { Held(protected: ["in/Music", "in/both"].map(b.p), locked: ["in/locked.txt", "in/both", "shut/a.txt"].map(b.p), readOnly: [b.p("shut")]) }
+
+    @Test(arguments: ["trash", "move", "rename", "gather"]) func thereAndBack(what: String) {
+        let start = state(), paths = Self.all.map(b.p)
+        let change: Change = switch what {
+        case "trash": .trash(paths)
+        case "move": .move(paths, to: b.p("out"))
+        case "gather": .gather(paths, in: b.p("out"), name: "new")
+        default: .renameMany(paths.map { Renaming($0, to: "new " + ($0 as NSString).lastPathComponent) })
+        }
+        var asked: [Held] = []
+        #expect(b.worker.perform(change, loosen: { asked.append($0); return false }).isStopped && state() == start && !b.worker.canUndo)
+        let o = b.worker.perform(change, loosen: { asked.append($0); return true })
+        #expect(o.problems == [] && o.count >= paths.count && b.leftovers.isEmpty, "\(o)")
+        #expect(asked == [Self.held(b), Self.held(b)], "one question for all")
+        #expect(b.folder.hold("shut") == "555", "the folder is as it was")
+        let after = state(), place = what == "trash" ? "trash/" : what == "move" ? "out/" : what == "gather" ? "out/new/" : "in/new "
+        if what == "trash" { #expect(!b.folder.hold("trash/both").contains("locked") && !b.folder.hold("trash/both").contains("deny") && b.folder.hold("trash/locked.txt") == "644") } else {
+            #expect(b.folder.hold(place + "Music") == start["in/Music"]!.dropFirst(8) && b.folder.hold(place + "both").hasPrefix("locked") && b.folder.hold(place + "locked.txt") == "locked 644", "it is held at its new place too")
+        }
+        #expect(b.worker.undo()?.problems == [] && state() == start)
+        #expect(b.worker.redo()?.problems == [] && state() == after)
+        #expect(b.worker.undo()?.problems == [] && state() == start && b.leftovers.isEmpty)
+    }
+    @Test func renamingOne() {
+        let start = state()
+        var asked: [Held] = []
+        #expect(b.worker.perform(.rename(b.p("in/both"), to: "BOTH"), loosen: { asked.append($0); return true }).problems == [])
+        #expect(asked == [Held(protected: [b.p("in/both")], locked: [b.p("in/both")])] && b.folder.hold("in/BOTH") == start["in/both"]!.dropFirst(8))
+        #expect(b.worker.undo()?.problems == [] && state() == start)
+    }
+    @Test func deletingPermanently() {
+        var asked: [Held] = []
+        let o = b.worker.perform(.deleteForGood(Self.all.map(b.p)), loosen: { asked.append($0); return true })
+        #expect(o.problems == [] && o.count == 5 && asked == [Self.held(b)] && b.tree("in") == ["": "folder"] && b.tree("shut") == ["": "folder"] && b.folder.hold("shut") == "555", "\(o)")
+        #expect(b.worker.undo()?.problems.map(\.trouble) == [.gone])
+    }
+    /// Something deep inside is found only on the way, before anything has gone.
+    @Test(arguments: [true, false]) func whatIsHeldInsideIsAskedAboutBeforeAnythingGoes(yes: Bool) {
+        b.folder.file("in/dir/one/a", "a"); b.folder.file("in/dir/two/b", "b"); b.folder.lock("in/dir/one/a"); b.folder.protect("in/dir/two")
+        b.folder.file("in/last/c", "c"); b.folder.lock("in/last/c"); b.folder.file("in/plain", "p")
+        let start = state()
+        #expect(b.worker.held([b.p("in/dir"), b.p("in/plain")], inside: true) == Held(inside: [b.p("in/dir")]))
+        var asked: [Held] = []
+        let o = b.worker.perform(.deleteForGood(["in/dir", "in/plain", "in/last"].map(b.p)), loosen: { asked.append($0); return yes })
+        #expect(asked == [Held(inside: [b.p("in/dir")])], "once: \(asked)")
+        if yes { #expect(o.problems == [] && o.count == 3 && !b.tree("in").keys.contains { $0.hasPrefix("/dir") || $0.hasPrefix("/last") || $0 == "/plain" }, "\(o)") } else { #expect(o.isStopped && state() == start) }
+        #expect(b.leftovers.isEmpty)
+    }
+    @Test func whatIsLockedInTheTrashCanBeDeletedThere() {
+        b.folder.remove("trash"); b.trash = StandInTrash(b.p(".Trash")); b.folder.file(".Trash/dir/x", "x"); b.folder.lock(".Trash/dir/x"); b.folder.file(".Trash/y", "y"); b.folder.lock(".Trash/y")
+        let c = b.worker.trashContents([b.p(".Trash")])
+        #expect(c.held == Held(locked: [b.p(".Trash/y")], inside: [b.p(".Trash/dir")]))
+        #expect(b.worker.perform(.emptyTrash(c.paths), loosen: c.held.covers).problems == [] && b.tree(".Trash") == ["": "folder"])
+    }
+    @Test func backIntoAReadOnlyFolderIsAskedToo() {
+        b.folder.remove("trash"); b.trash = StandInTrash(b.p(".Trash"))
+        let start = b.folder.hold("shut/a.txt"), there = b.p(".Trash/a.txt")
+        _ = b.worker.perform(.trash([b.p("shut/a.txt")]), loosen: { _ in true })
+        var asked: [Held] = []
+        #expect(b.worker.perform(.putBack([PutBack(there, to: b.p("shut/a.txt"), makesFolder: false)]), loosen: { asked.append($0); return true }).problems == [])
+        #expect(asked == [Held(readOnly: [b.p("shut")])] && b.folder.hold("shut/a.txt") == start && b.folder.hold("shut") == "555")
+    }
+    @Test func nothingIsPutIntoAReadOnlyFolderUnasked() {
+        let start = state()
+        #expect(b.worker.perform(.move([b.p("in/locked.txt")], to: b.p("shut")), loosen: { _ in true }).problems == [.init(name: "locked.txt", trouble: .noPermission)] && state() == start)
+    }
+    @Test func theReasonIsSaid() {
+        func why(_ change: Change) -> [Trouble] { b.worker.perform(change).problems.map(\.trouble) }
+        for path in ["in/Music", "in/locked.txt", "shut/deep"].map(b.p) {
+            let wanted: Trouble = path.hasSuffix("Music") ? .protected : path.hasSuffix("txt") ? .locked : .folderReadOnly
+            #expect(why(.trash([path])) == [wanted] && why(.move([path], to: b.p("out"))) == [wanted] && why(.rename(path, to: "z")) == [wanted] && why(.deleteForGood([path])) == [wanted], "\(path)")
+            #expect(!wanted.reason.contains("permission"))
+        }
+    }
+    @Test func aProtectedOneIsNotOfferedForReplacing() {
+        b.folder.file("out/Music/other", "o")
+        var offered: Bool?
+        _ = b.worker.perform(.move([b.p("out/Music")], to: b.p("in")), ask: { offered = $0.canReplace; return (.stop, false) })
+        #expect(offered == false)
+    }
+}
+
+/// To another disk and back.
+@Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct LooseningDiskTests {
+    @Test(arguments: ["APFS", "HFS+", "ExFAT"]) func moved(system: String) {
+        let b = Bench(), disk = SmallDisk(b, system)
+        defer { disk.takeAway() }
+        b.folder.file("in/Music/song.txt", "song"); b.folder.file("in/Music/deep/x", "x"); b.folder.lock("in/Music/deep/x"); b.folder.protect("in/Music"); b.folder.lock("in/Music"); b.folder.mode("in", 0o555)
+        b.folder.folder("disk/out")
+        func state() -> [String] { ["in", "in/Music", "in/Music/song.txt", "in/Music/deep", "in/Music/deep/x"].map { b.folder.hold($0) } }
+        let start = state(), paths = [b.p("in/Music")]
+        #expect(b.worker.perform(.move(paths, to: b.p("disk/out"))).problems.map(\.trouble) == [.locked] && state() == start && b.leftovers.isEmpty)
+        let o = b.worker.perform(.move(paths, to: b.p("disk/out")), loosen: { _ in true })
+        #expect(o.problems == [] && b.folder.text("disk/out/Music/song.txt") == "song" && b.tree("in") == ["": "folder"] && b.folder.hold("in") == "555" && b.leftovers.isEmpty, "\(o)")
+        if system != "ExFAT" { #expect(b.folder.hold("disk/out/Music") == start[1], "\(system)") }
+        #expect(b.worker.undo()?.problems == [] && b.folder.text("in/Music/song.txt") == "song" && b.folder.hold("disk/out/Music") == "not there" && b.leftovers.isEmpty)
+        if system != "ExFAT" { #expect(state() == start, "\(system)"); #expect(b.worker.redo()?.problems == [] && b.folder.hold("disk/out/Music") == start[1]) }
     }
 }
 

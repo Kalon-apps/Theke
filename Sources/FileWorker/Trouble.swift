@@ -7,6 +7,10 @@ public enum Trouble: Error, Equatable, Sendable {
     case forbidden
     /// The user's own, but nobody may delete it, as macOS has it for the folders of Home.
     case protected
+    /// It is a part of macOS.
+    case sealed
+    /// The user's own and nothing holds it, but macOS says no.
+    case guarded
     /// The folder it is in can't be changed.
     case folderReadOnly
     /// It belongs to another user.
@@ -94,6 +98,8 @@ public enum Trouble: Error, Equatable, Sendable {
         case .stopped: return "it was stopped"
         case .forbidden: return "macOS needs it"
         case .protected: return "macOS protects it from being moved or deleted"
+        case .sealed: return "it is a part of macOS"
+        case .guarded: return "macOS doesn't allow it"
         case .folderReadOnly: return "the folder it is in is read-only"
         case .notYours: return "it belongs to another user"
         case .intoItself: return "a folder can't go into itself"

@@ -26,7 +26,7 @@ import Testing
         b.folder.link("in/dir/lost", to: "/nowhere")
         SecondReviewedTests.protect(b.p("in/dir/deep/keep"), true)
         let before = b.tree("in")
-        #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [.init(name: "dir/deep/keep", trouble: .noPermission)])
+        #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [.init(name: "dir/deep/keep", trouble: .protected)])
         #expect(b.tree("in") == before && b.leftovers.isEmpty)
         SecondReviewedTests.protect(b.p("in/dir/deep/keep"), false)
         #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [] && b.tree("in") == ["": "folder"])

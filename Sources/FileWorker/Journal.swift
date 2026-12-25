@@ -94,6 +94,10 @@ enum Line: Codable {
     /// The copy was compared; the original is being removed.
     case removing
     case done([Step])
+    /// The user has said yes to taking off what holds something, in the middle of the change.
+    case loosening
+    /// This is open until the change is over.
+    case opened(Opened)
     /// These renamings are about to be made, in this order. `done` follows when all of them are.
     case renaming([Moved], in: [Place])
     /// Undo and redo: the item with this number is being turned around, by all steps up to `turned`; or it was turned back.
@@ -239,6 +243,7 @@ final class Journal {
         // in between, the item is found as after a crash just before them. That halves the waiting for many small items.
         case .done, .turned, .written: return
         case .workFolder(_, let there, _) where there != disk: try wait(F_FULLFSYNC)
+        case .opened(let one) where one.disk != disk: try wait(F_FULLFSYNC)
         // Another disk could lose this note and still keep that the lock is off.
         case .begin(let plan) where plan.loosening != nil && plan.sourceDisk != disk: try wait(F_FULLFSYNC)
         case .coming, .placing where isElsewhere, .removing where isElsewhere: try wait(F_FULLFSYNC)
@@ -275,6 +280,8 @@ final class Journal {
         return (first ? parts.prefix(1) : parts[...]).compactMap { try? JSONDecoder().decode(Line.self, from: $0) }
     }
     func note(_ number: Int) -> ChangeNote? { if case .change(let note)? = lines(number, first: true).first { return note }; return nil }
+    /// Whether the user has said yes to taking off what holds something.
+    func isLoosening(_ number: Int) -> Bool { note(number)?.isLoosening == true || lines(number).contains { if case .loosening = $0 { return true }; return false } }
     /// Whether an item in it was begun and not brought to an end.
     func isOpen(_ number: Int) -> Bool {
         var open = false

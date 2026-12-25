@@ -23,9 +23,11 @@ extension Worker {
         }
         if found.note.isFinal == true { return refused(found.items.first?.steps.first.map { Worker.name($0.place) } ?? "", .gone) }
         tell(Progress(title: found.note.title, name: "", part: nil, done: 0, total: 0))
+        isLoosening = journal.isLoosening(found.number)
+        opensGoals = true
+        defer { opensGoals = false }
         do { try look(found.items.map(\.steps), goOn) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { return refused("", .changedSince) }
-        isLoosening = found.note.isLoosening == true
-        let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title, isLoosening: found.note.isLoosening), goOn, tell) { outcome in
+        let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title, isLoosening: isLoosening ? true : nil), goOn, tell) { outcome in
             let sizes = found.items.map { self.size($0.steps) }
             self.course.total = sizes.reduce(0, +)
             var done: Int64 = 0
@@ -138,7 +140,7 @@ extension Worker {
         var writable: [String: Bool] = [:]
         func mayWrite(_ folder: String) -> Bool {
             if let known = writable[folder] { return known }
-            let may = access(folder, W_OK) == 0
+            let may = access(folder, W_OK) == 0 || isLoosening && (try? Folder(folder).facts).map { $0.isOwn && !$0.isSealed } == true
             writable[folder] = may
             return may
         }
@@ -155,7 +157,7 @@ extension Worker {
                 continue
             }
             guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
-            if now.isLocked { throw Refusal(name: name, trouble: .locked) }
+            if now.isLocked, !(isLoosening && now.isOwn && !now.isSealed) { throw Refusal(name: name, trouble: .locked) }
             guard mayWrite(folder) else { throw Refusal(name: name, trouble: .noPermission) }
         }
         // The folders that something comes back to, unless they come back themselves.
