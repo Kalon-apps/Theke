@@ -141,9 +141,9 @@ import Testing
         denyRemoving(b.p("in/dir/keep"))
         let o = b.worker.perform(.move([b.p("in/dir")], to: disk.path))
         // Said before anything is copied, and nothing is touched.
-        #expect(o.problems == [.init(name: "dir/keep", trouble: .noPermission)] && b.leftovers.isEmpty, "\(o.problems)")
+        #expect(o.problems == [.init(name: "dir/keep", trouble: .protected)] && b.leftovers.isEmpty, "\(o.problems)")
         #expect(tree(disk.path)["/dir"] == nil && b.folder.text("in/dir/keep") == "k" && b.folder.text("in/dir/x") == "x")
-        #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [.init(name: "dir/keep", trouble: .noPermission)])
+        #expect(b.worker.perform(.deleteForGood([b.p("in/dir")])).problems == [.init(name: "dir/keep", trouble: .protected)])
         #expect(b.leftovers.isEmpty && b.folder.text("in/dir/keep") == "k")
         let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/chmod"); p.arguments = ["-N", b.p("in/dir/keep")]; try! p.run(); p.waitUntilExit()
     }
