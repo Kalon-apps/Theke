@@ -277,7 +277,10 @@ import Foundation
         DispatchQueue.global(qos: .userInitiated).async {
             let parent = AskDisk.nearestFolder(above: gone)
             DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { if let self, self.folder == gone { self.go(parent) } }
+                MainActor.assumeIsolated {
+                    // Not when the user is on the way to another folder already.
+                    if let self, self.folder == gone, self.reading == nil { self.go(parent) }
+                }
             }
         }
     }

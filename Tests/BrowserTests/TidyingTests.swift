@@ -181,6 +181,18 @@ import Testing
         await s.press("d p return")
         #expect(s.has("Documents/Notes/a.md") && !s.has(".Trash/a.md"), "\(s.status)")
     }
+    /// The window leaves a folder that is gone by itself, but not when the user is on the way to another one.
+    @Test func leavingAFolderThatIsGoneTakesNobodyElsewhere() async {
+        for _ in 0..<5 {
+            let s = await Stage.changing(at: "Documents/Notes")
+            try? FileManager.default.removeItem(atPath: s.home.path + "/Documents/Notes")
+            s.pane.refresh()
+            while !s.status.contains("no longer there") { await Task.yield() }
+            s.window.go(s.home.path + "/Downloads")
+            await s.settle(); try? await Task.sleep(for: .milliseconds(50)); await s.settle()
+            #expect(s.folder == "/Downloads")
+        }
+    }
     @Test func orItIsTakenSomewhereElse() async {
         let s = await Stage.changing(at: "Documents/Notes")
         await s.press("d d")
@@ -221,7 +233,7 @@ import Testing
     @Test func emptyingFromElsewhereSaysWhatStays() async {
         let s = await Stage.changing(at: "Downloads", size: NSSize(width: 560, height: 420), dark: false)
         await s.press("shift+down d d")
-        chflags(s.home.path + "/.Trash/one.jpg", UInt32(UF_IMMUTABLE))
+        chflags(s.home.path + "/.Trash/one.jpg", UInt32(UF_APPEND))
         defer { chflags(s.home.path + "/.Trash/one.jpg", 0) }
         await s.press("d E")
         s.picture("trash-ask-narrow-light")
