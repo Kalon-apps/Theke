@@ -178,16 +178,19 @@ import Testing
         home.file("Slow/in/file.txt"); home.file("Slow/a.txt"); home.folder("Slow/Tool.app")
         let s = await Stage(home, config: "[list]\nview = \"\(view)\"\n[look]\nicons = \"system\"")
         nonisolated(unsafe) var isAskedHere: [String] = [], isSilent = true
-        Fence.slowDisk = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; for _ in 0..<600 where isSilent { usleep(10_000) }; usleep(1_200_000) } }
+        Fence.slowDisk = { if $0.hasPrefix(home.path + "/Slow") { if Thread.isMainThread { isAskedHere.append($0) }; for _ in 0..<6000 where isSilent { usleep(10_000) }; usleep(1_200_000) } }
         defer { Fence.slowDisk = nil }
-        var wasReading = false, stayedAtFirst = false, untilItSaysSo = 0.0
+        var wasReading = false, stayedAtFirst = false, untilItSaysSo = 0.0, seen = ""
         let pause = await longestPause {
             s.window.go(home.path + "/Slow")
             stayedAtFirst = s.folder == ""
-            // The disk says nothing before that.
+            // The disk says nothing before that. Tests that make disks can hold the main thread for many seconds.
             let start = DispatchTime.now()
-            wasReading = await s.until { s.folder == "/Slow" && s.pane.state == .reading && s.status == "Loading…" }
+            @MainActor func isSaid() -> Bool { s.folder == "/Slow" && s.pane.state == .reading && s.status == "Loading…" }
+            while !isSaid(), seconds(since: start) < 30 { try? await Task.sleep(for: .milliseconds(10)) }
+            wasReading = isSaid()
             untilItSaysSo = seconds(since: start)
+            seen = "\(s.folder), \(s.pane.state), \(s.status), after \(untilItSaysSo) s"
             isSilent = false
             await s.press("t cmd+w")
             await s.settle()
@@ -196,7 +199,7 @@ import Testing
             s.window.open(typed: "~/Slow/in")
             await s.settle()
         }
-        #expect(stayedAtFirst && wasReading, "the old folder stays for a moment, then the window says that it reads")
+        #expect(stayedAtFirst && wasReading, "the old folder stays for a moment, then the window says that it reads: \(seen)")
         #expect(isAskedHere.isEmpty)
         return (pause, untilItSaysSo)
     }
