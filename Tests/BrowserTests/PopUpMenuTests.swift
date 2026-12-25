@@ -92,6 +92,15 @@ import Testing
         #expect(mouse(.leftMouseDragged, at, m) && mouse(.leftMouseUp, at, m) && !mouse(.leftMouseDown, at, m))
         #expect(notes.all.isEmpty && s.selected == before)
     }
+    /// The next menu opens with one click, not with two.
+    @Test func theRightButtonOutsideOpensTheNextMenu() async {
+        let s = await Stage(vim: false), at = CGPoint(x: 300, y: 700)
+        for control in [false, true] {
+            let m = open(s), event = NSEvent.mouseEvent(with: control ? .leftMouseDown : .rightMouseDown, location: at, modifierFlags: control ? .control : [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            #expect(!m.handle(event) && !m.isOpen, "the window gets it")
+            #expect(!mouse(.rightMouseUp, at, m))
+        }
+    }
     @Test func aSubmenuOpensAfterAPause() async {
         let s = await Stage(vim: false), m = open(s), more = middle(m, 0, "More")
         _ = mouse(.mouseMoved, more, m)
@@ -236,12 +245,48 @@ import Testing
         s.window.run(.bigger)
         #expect(!m.isOpen && s.app.popUpMenu == nil)
     }
+    @Test func theSameSettingsReadAgainLeaveItOpen() async {
+        let s = await Stage(vim: false), m = open(s)
+        s.app.filesChanged()
+        #expect(m.isOpen)
+    }
     @Test func onlyOneIsOpen() async {
         let s = await Stage(vim: false), first = open(s), second = open(s)
         #expect(!first.isOpen && second.isOpen && s.app.popUpMenu === second)
     }
 
+    /// What the pointer began a moment ago doesn't undo what the keys did since.
+    @Test func theKeysWinOverAPointerThatRests() async {
+        let s = await Stage(vim: false), m = open(s), more = middle(m, 0, "More")
+        _ = mouse(.mouseMoved, more, m)
+        #expect(await s.until { m.levels.count == 2 })
+        _ = mouse(.mouseMoved, CGPoint(x: m.levels[0].place.maxX - 10, y: middle(m, 0, "Remove").y), m)
+        #expect(lit(m) == ["More", nil], "it may be on its way into the submenu")
+        keys("right down", m, s)
+        try? await Task.sleep(for: .seconds(PopUpMenu.rest + 0.1))
+        #expect(lit(m) == ["More", "Two"])
+    }
+    @Test func leftClosesASubmenuThePointerOpened() async {
+        let s = await Stage(vim: false), m = open(s)
+        _ = mouse(.mouseMoved, middle(m, 0, "More"), m)
+        #expect(await s.until { m.levels.count == 2 })
+        keys("left", m, s)
+        #expect(lit(m) == ["More"])
+    }
+
     // MARK: Longer than the screen
+
+    /// An entry lies under the sign that there are more; nobody sees it.
+    @Test func aClickOnTheSignRunsNothing() async {
+        let s = await Stage(vim: false), m = open(s, .make("", (1...100).map { line("Entry \($0)") })), view = m.levels[0]
+        let sign = CGPoint(x: view.place.midX, y: view.place.minY + 8)
+        _ = mouse(.mouseMoved, sign, m); _ = mouse(.leftMouseDown, sign, m); _ = mouse(.leftMouseUp, sign, m)
+        #expect(notes.all.isEmpty && m.isOpen)
+        // At the end the sign is gone, and what is under the pointer is marked.
+        view.scroll(by: 1e6); view.scroll(by: -30)
+        _ = mouse(.mouseMoved, sign, m)
+        #expect(await s.until { lit(m) == ["Entry 100"] })
+    }
 
     @Test func aLongMenuScrolls() async {
         let s = await Stage(vim: false), m = open(s, .make("", (1...100).map { line("Entry \($0)", isOn: $0 == 60) }))
@@ -303,9 +348,14 @@ import Testing
         #expect(s.window.window.firstResponder === text && text.selectedRange.length == (text.string as NSString).length && s.window.renaming != nil)
         text.selectedRange = NSRange(location: 1, length: 0)
         press(.rightMouseDown, CGPoint(x: 3, y: 5), in: text)
+        #expect(s.app.popUpMenu?.levels[0].items.map(\.isEnabled) == [true, true, true, false, true], "\(titles(s))")
+        #expect((text.string as NSString).substring(with: text.selectedRange).hasPrefix("one"), "the word under the pointer")
+        keys("escape", s.app.popUpMenu!, s)
+        // Behind the text there is no word, only the place to paste.
+        press(.rightMouseDown, CGPoint(x: text.bounds.maxX - 1, y: 5), in: text)
         #expect(s.app.popUpMenu?.levels[0].items.map(\.isEnabled) == [false, false, true, false, true], "\(titles(s))")
         keys("escape", s.app.popUpMenu!, s)
-        #expect(s.window.window.firstResponder === text && text.selectedRange == NSRange(location: 1, length: 0))
+        #expect(s.window.window.firstResponder === text && text.selectedRange == NSRange(location: (text.string as NSString).length, length: 0))
     }
     @Test func theDropDownsOfTheSettings() async {
         let s = await Stage(.ordinary(), config: "[look]\nfont_size = 13\n", vim: false)
@@ -319,7 +369,7 @@ import Testing
     @Test func shortcutsStandInWords() async {
         let s = await Stage.changing(.ordinary(), at: "Downloads", vim: false)
         s.window.run(.show_menu)
-        func shortcut(_ title: String) -> String? { (s.app.popUpMenu?.levels[0].items.first { $0.title == title } as? MenuLine)?.shortcut }
+        func shortcut(_ title: String) -> String? { s.app.popUpMenu?.levels[0].items.first { $0.title == title }?.shortcut }
         #expect(shortcut("Rename") == "Cmd + R" && shortcut("Move to Trash") == "Cmd + Backspace" && shortcut("Get Info") == "Cmd + I")
         let vim = await Stage.changing(.ordinary(), at: "Downloads")
         vim.window.run(.show_menu)
@@ -332,7 +382,7 @@ import Testing
         s.window.run(.show_menu)
         let view = s.app.popUpMenu!.levels[0]
         func wide(_ text: String, _ font: TextFont) -> CGFloat { s.app.look.lines.line(text, .init(font: font, role: .text)).width }
-        for item in view.items { #expect(wide(item.title, .normal) + 16 + wide((item as? MenuLine)?.shortcut ?? "", .small) + 2 * view.padding <= view.place.width, "\(item.title)") }
+        for item in view.items { #expect(wide(item.title, .normal) + 16 + wide(item.shortcut ?? "", .small) + 2 * view.padding <= view.place.width, "\(item.title)") }
         // A name that never ends doesn't make a menu as wide as the screen.
         s.app.popUp(.make("", [line(String(repeating: "long ", count: 200))]), around: .zero, in: s.window.root)
         #expect(s.app.popUpMenu!.levels[0].place.width < 900)
@@ -382,7 +432,25 @@ import Testing
         #expect(light(6) < 0.3, "it is not as high as it is wide")
     }
 
+    @Test func aMarkAndAPictureStandSideBySide() async {
+        let s = await Stage(vim: false), picture = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+        func width(isOn: Bool, _ image: NSImage?) -> CGFloat {
+            let entry = line("The usual program of this kind", isOn: isOn)
+            entry.image = image
+            return open(s, .make("", [entry])).levels[0].place.width
+        }
+        let plain = width(isOn: false, nil), one = width(isOn: true, nil) - plain
+        #expect(one > 16 && width(isOn: false, picture) - plain == one && width(isOn: true, picture) - plain == 2 * one)
+    }
+
     // MARK: Services
+
+    /// macOS gives some of them a key; it stands there in words like ours.
+    @Test func theKeyOfAServiceStandsInWords() async {
+        let s = await Stage(vim: false), service = NSMenuItem(title: "Send", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "N")
+        let m = open(s, .make("", [service, line("Other")])), said = m.levels[0].entry(0)?.accessibilityLabel()
+        #expect(said == "Send, Shift + Cmd + N")
+    }
 
     /// Only macOS knows them, so the menu is filled when it is opened.
     @Test func servicesAreAskedForWhenTheyAreOpened() async throws {

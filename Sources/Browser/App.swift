@@ -20,7 +20,7 @@ import FileWorker
     /// From commands.toml; with a mistake in it, what it said before.
     private(set) var ownCommands: [OwnCommand] = []
     /// An open menu has the old colours and may belong to the old settings.
-    private(set) var look: Look { didSet { popUpMenu?.close() } }
+    private(set) var look: Look { didSet { if look.palette != oldValue.palette || look.settings != oldValue.settings { popUpMenu?.close() } } }
     var popUpMenu: PopUpMenu?
     private(set) var pins = Pins()
     private(set) var disks: [Disk] = []

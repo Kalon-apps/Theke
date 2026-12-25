@@ -48,11 +48,12 @@ import BrowserCore
     }()
     /// The height without scrolling.
     private var whole: CGFloat { (rects.last?.maxY ?? padding) + padding }
-    /// Room at the left for marks and pictures, if there are any.
-    private lazy var lead: CGFloat = items.contains { $0.state == .on || $0.image != nil } ? MenuView.mark : 0
+    /// Room at the left for marks, and beside it for pictures, if there are any.
+    private lazy var marks: CGFloat = items.contains { $0.state == .on } ? MenuView.mark : 0
+    private lazy var lead: CGFloat = marks + (items.contains { $0.image != nil } ? MenuView.mark : 0)
     private func wide(_ text: String, _ font: TextFont) -> CGFloat { look.lines.line(text, .init(font: font, role: .text)).width.rounded(.up) }
     /// What stands at the right end.
-    private func detail(_ item: NSMenuItem) -> String { (item as? MenuLine)?.shortcut ?? "" }
+    private func detail(_ item: NSMenuItem) -> String { item.shortcut ?? "" }
     /// As large as it wants to be.
     var fittingPlace: CGSize {
         let widths = items.map { item in
@@ -67,7 +68,8 @@ import BrowserCore
     /// The menu, and one of its entries from edge to edge, on the screen.
     var place: CGRect { window?.frame ?? .zero }
     func placeOnScreen(_ i: Int) -> CGRect { CGRect(x: place.minX, y: place.maxY - rect(i).maxY, width: place.width, height: rect(i).height) }
-    func row(at p: CGPoint) -> Int? { items.indices.first { placeOnScreen($0).contains(p) } }
+    /// Entries under the signs that there are more can't be seen, so they aren't there.
+    func row(at p: CGPoint) -> Int? { way(at: p) == nil ? items.indices.first { placeOnScreen($0).contains(p) } : nil }
 
     // MARK: Scrolling
 
@@ -117,7 +119,7 @@ import BrowserCore
         if item.state == .on { p.symbol("checkmark", isStrongest ? .on_selection : .accent, at: CGPoint(x: side + 5, y: r.midY), size: 10, bold: true) }
         if let image = item.image, image.size.width > 0, image.size.height > 0 {
             let part = 16 / max(image.size.width, image.size.height), size = CGSize(width: image.size.width * part, height: image.size.height * part)
-            let middle = (item.state == .on ? side + MenuView.mark : side - 1) + 8
+            let middle = side + marks + 7
             // A picture of one color is black by itself.
             if let drawn = Symbols.draw(image, size, tint: image.isTemplate ? look.palette[role].nsColor : nil) {
                 p.image(drawn, CGRect(x: middle - size.width / 2, y: r.midY - size.height / 2, width: size.width, height: size.height))
@@ -155,7 +157,7 @@ import BrowserCore
         let item = view.items[row]
         setAccessibilityParent(view)
         setAccessibilityRole(item.isSectionHeader ? .staticText : .menuItem)
-        let said = [item.title, item.state == .on ? "checked" : "", item.submenu != nil ? "submenu" : "", (item as? MenuLine)?.shortcut ?? ""]
+        let said = [item.title, item.state == .on ? "checked" : "", item.submenu != nil ? "submenu" : "", item.shortcut ?? ""]
         setAccessibilityLabel(said.filter { !$0.isEmpty }.joined(separator: ", "))
         setAccessibilityEnabled(item.isEnabled)
     }
@@ -172,6 +174,8 @@ import BrowserCore
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        // The right button works before the program is in front; closing is up to PopUpMenu.
+        hidesOnDeactivate = false
         level = .popUpMenu
         collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle, .transient]
         appearance = look.appearance

@@ -103,8 +103,11 @@ import BrowserCore
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: point(at: at)
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             opened = nil
-            isPressedOutside = level(at: at) == nil
-            if isPressedOutside { close() } else { point(at: at); openSubmenu(at: at) }
+            let isOutside = level(at: at) == nil
+            // The right button outside opens the next menu, so the window gets it.
+            if isOutside, event.asksForMenu { close(); return false }
+            isPressedOutside = isOutside
+            if isOutside { close() } else { point(at: at); openSubmenu(at: at) }
         case .leftMouseUp, .rightMouseUp, .otherMouseUp: release(at: at)
         case .scrollWheel: scroll(event, at)
         // Nothing behind the menu lights up under the pointer.
@@ -161,7 +164,11 @@ import BrowserCore
         }
         let view = levels[n], isOnItsWay = isOnItsWay(p, from: n)
         if let way = view.way(at: p) {
-            scrolling = after(0.05, repeats: true) { [weak view] in view?.scrollOneEntry(way) }
+            scrolling = after(0.05, repeats: true) { [weak self, weak view] in
+                view?.scrollOneEntry(way)
+                // At the end the pointer is on an entry again.
+                if view?.way(at: p) != way { self?.point(at: p) }
+            }
             return
         }
         let i = view.row(at: p).flatMap { view.canBeChosen($0) ? $0 : nil }
@@ -255,6 +262,8 @@ import BrowserCore
     private var typed: (text: String, until: DispatchTime) = ("", .now())
 
     private func press(_ event: NSEvent) {
+        // What the pointer began is over.
+        stopTimers()
         let chords = KeyChord.possible(event)
         guard let view = active, let n = levels.firstIndex(of: view), let chord = chords.first else { return }
         if !event.modifierFlags.isDisjoint(with: [.command, .control]) { return pressShortcut(chords) }
@@ -267,6 +276,8 @@ import BrowserCore
         case "pagedown": move(n, view.page)
         case "pageup": move(n, -view.page)
         case "right": if view.lit.map({ view.items[$0].submenu != nil }) == true { enterSubmenu(n) }
+        // One that the pointer opened, in which nothing is marked yet.
+        case "left" where levels.count > n + 1: keep(n + 1)
         case "left": if n > 0 { keep(n); light(n - 1, levels[n - 1].lit) }
         case "space" where isTyping && jump(n, " "): break
         case "return", "space": if let i = view.lit { if view.items[i].submenu != nil { enterSubmenu(n) } else { press(n, i) } }
@@ -292,7 +303,6 @@ import BrowserCore
     }
     private func choose(_ n: Int, _ i: Int) {
         if levels[n].lit != i { keep(n + 1) }
-        opening?.invalidate()
         light(n, i)
         levels[n].reveal(i)
     }
@@ -312,7 +322,7 @@ import BrowserCore
     /// The shortcut of an entry works while its menu is open. No other one does.
     private func pressShortcut(_ chords: [KeyChord]) {
         for (n, view) in levels.enumerated().reversed() {
-            if let i = view.items.firstIndex(where: { item in chords.contains { (item as? MenuLine)?.keys.contains([$0]) == true } }) { press(n, i); return }
+            if let i = view.items.firstIndex(where: { item in chords.contains { item.shortcuts.contains([$0]) } }) { press(n, i); return }
         }
     }
 }

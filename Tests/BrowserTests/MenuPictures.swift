@@ -50,6 +50,7 @@ import TestFolders
         } }
         rightClick(s, "one.jpg"); keep(s, "file-" + name)
         keys("down down right down", s); keep(s, "open-with-" + name)
+        keys("end right", s); keep(s, "always-" + name)
         rightClick(s, "one.jpg"); keys("end right", s); keep(s, "more-" + name)
         rightClick(s, nil); keys("s o r t right down", s); keep(s, "folder-" + name)
         rightClick(s, "one.jpg"); keys("s e r v right", s); keep(s, "services-" + name)

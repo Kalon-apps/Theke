@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
     private(set) var command: Command?
     /// The keys that do the same, the one people should learn first. A menu of ours shows it in words; the one at the top of the screen shows `keyEquivalent` with the signs of macOS.
     var keys: [KeySequence] = []
-    var shortcut: String? { keys.first?.spelled }
     private let mayRun: Bool
     init(_ title: String, isOn: Bool = false, isEnabled: Bool = true, _ run: @escaping () -> Void) {
         (self.run, mayRun) = (run, isEnabled)
@@ -32,6 +31,12 @@ import UniformTypeIdentifiers
             keyEquivalentModifierMask = key.modifiers
         }
     }
+}
+
+@MainActor extension NSMenuItem {
+    /// The keys that do the same: ours, or the one macOS gave to a service.
+    var shortcuts: [KeySequence] { (self as? MenuLine)?.keys ?? KeyChord(of: self).map { [[$0]] } ?? [] }
+    var shortcut: String? { shortcuts.first?.spelled }
 }
 
 extension NSMenu {
@@ -146,11 +151,12 @@ extension App {
 
     /// The right button, or the left one with Ctrl. true if there was a menu at that place. Without this macOS would show it in its own look.
     func opensMenu(_ event: NSEvent, in window: NSWindow) -> Bool {
-        guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control) else { return false }
+        guard event.asksForMenu else { return false }
         var place = window.contentView?.superview?.hitTest(event.locationInWindow)
         while let view = place {
             if let field = view as? NSTextField, field.isEditable, field.currentEditor() == nil { window.makeFirstResponder(field) }
             let text = view as? NSText ?? (view as? NSTextField)?.currentEditor()
+            (text as? NSTextView)?.selectWord(at: event)
             if let menu = text.map({ NSMenu.ofText($0, isSecret: $0.delegate is NSSecureTextField) }) ?? view.menu(for: event) {
                 popUp(menu, around: NSRect(origin: view.convert(event.locationInWindow, from: nil), size: .zero), in: view, isPressed: true)
                 return true
@@ -158,6 +164,22 @@ extension App {
             place = view.superview
         }
         return false
+    }
+}
+
+extension NSEvent {
+    /// The right button, or the left one with Ctrl.
+    var asksForMenu: Bool { type == .rightMouseDown || type == .leftMouseDown && modifierFlags.contains(.control) }
+}
+
+extension NSTextView {
+    /// As in every text of macOS, its menu is for the word under the pointer, unless that is part of what is selected.
+    fileprivate func selectWord(at event: NSEvent) {
+        guard let window else { return }
+        // The letter under the pointer; behind the text there is none, only the place to paste.
+        let i = characterIndex(for: window.convertPoint(toScreen: event.locationInWindow)), length = (string as NSString).length
+        guard i < length else { return setSelectedRange(NSRange(location: length, length: 0)) }
+        if !NSLocationInRange(i, selectedRange()) { setSelectedRange(selectionRange(forProposedRange: NSRange(location: i, length: 0), granularity: .selectByWord)) }
     }
 }
 
