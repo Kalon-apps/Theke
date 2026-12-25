@@ -32,13 +32,16 @@ extension BrowserController {
         case .putBack: ("Put Back", "Put", " back")
         default: ("Move", "Move", "")
         }
-        if paths.count == 1, held == Held(locked: paths) { return ("\(what(paths)) is locked. \(before) it\(after) anyway?", verb) }
+        if paths.count == 1, held == Held(locked: held.locked), are(held.locked, paths) { return ("\(what(paths)) is locked. \(before) it\(after) anyway?", verb) }
         return ("\(before) \(what(paths))\(after)?", verb)
     }
 
+    /// The same items, also when the way to them leads through a link.
+    private func are(_ held: [String], _ all: [String]) -> Bool { held.map(Paths.name) == all.map(Paths.name) }
+
     /// What holds them, and what follows from it. `all`: the items the question is about.
     func lines(about held: Held, of all: [String], isDeleting: Bool = false) -> [(name: String, text: String)] {
-        func these(_ paths: [String], _ one: String) -> String { all.count == 1 && paths.map(Paths.name) == all.map(Paths.name) ? one : names(paths) }
+        func these(_ paths: [String], _ one: String) -> String { all.count == 1 && self.are(paths, all) ? one : names(paths) }
         func are(_ paths: [String]) -> String { paths.count == 1 ? "is" : "are" }
         var lines: [String] = []
         if !held.protected.isEmpty {
@@ -46,7 +49,7 @@ extension BrowserController {
             lines.append("macOS protects \(these(held.protected, held.areFolders ? "this folder" : "this item"))." + (held.areFolders ? " Apps that use \(it) may create \(it) again." : ""))
         }
         // One alone is said in the title.
-        if !held.locked.isEmpty, isDeleting || all.count > 1 || held.locked != all || held != Held(locked: held.locked) { lines.append(these(held.locked, "It").prefix(1).uppercased() + these(held.locked, "It").dropFirst() + " \(are(held.locked)) locked.") }
+        if !held.locked.isEmpty, isDeleting || all.count > 1 || !self.are(held.locked, all) || held != Held(locked: held.locked) { lines.append(these(held.locked, "It").prefix(1).uppercased() + these(held.locked, "It").dropFirst() + " \(are(held.locked)) locked.") }
         if !held.readOnly.isEmpty { lines.append("The folder\(held.readOnly.count == 1 ? "" : "s") \(names(held.readOnly)) \(are(held.readOnly)) read-only.") }
         if !held.inside.isEmpty { lines.append("\(names(held.inside)) contain\(held.inside.count == 1 ? "s" : "") locked or protected items.") }
         return lines.map { ("", $0) }

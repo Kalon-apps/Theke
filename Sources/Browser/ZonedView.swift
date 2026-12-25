@@ -117,9 +117,14 @@ struct Zone {
 }
 
 @MainActor final class ZoneElement: NSAccessibilityElement {
-    private var action: (@MainActor () -> Void)?
+    private var action: (@MainActor () -> Void)?, showMenu: (@MainActor () -> Bool)?
     func show(_ zone: Zone, in view: NSView) {
         action = zone.isEnabled ? zone.action : nil
+        showMenu = { [weak view] in
+            guard let view, let app = (view.window as? BrowserWindow)?.controller?.app, let menu = zone.menu?() else { return false }
+            app.popUp(menu, around: zone.rect, in: view)
+            return true
+        }
         setAccessibilityParent(view)
         setAccessibilityRole(.button)
         setAccessibilityLabel(zone.name)
@@ -131,4 +136,5 @@ struct Zone {
         action?()
         return action != nil
     }
+    override func accessibilityPerformShowMenu() -> Bool { showMenu?() == true }
 }
