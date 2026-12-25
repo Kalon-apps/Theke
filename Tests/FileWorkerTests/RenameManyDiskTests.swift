@@ -90,7 +90,7 @@ import Testing
         func tree(_ path: String) -> [String: String] {
             Bench.tree(path).filter { !$0.key.contains("/._") && !$0.key.contains("/.DS_Store") && !$0.key.hasPrefix("/.fseventsd") }.mapValues { $0.hasPrefix("file") ? $0.split(separator: " ", omittingEmptySubsequences: false).dropLast(2).joined(separator: " ") : $0 }
         }
-        let b = Bench(), disk = SmallDisk(b, system, megabytes: 60), d = disk.path, out = d + "/out"
+        let (b, disk) = Bench.withDisk(system); let d = disk.path, out = d + "/out"
         defer { disk.takeAway(force: true) }
         for step in 1...300 {
             for old in ["in", "disk/d", "disk/out", "trash", "disk/trash", ".Trash", "notes", "other notes"] where access(b.p(old), F_OK) == 0 { b.folder.remove(old) }

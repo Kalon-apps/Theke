@@ -44,8 +44,11 @@ extension Worker {
         let places = Set(moves.flatMap { [Worker.split($0.from).folder, Worker.split($0.to).folder] }).compactMap { path in (try? Folder(path)).map { Place(path: path, number: $0.number, disk: $0.volume) } }
         if isLoosening {
             var seen: Set<UInt64> = []
-            for move in moves where seen.insert(move.mark.number).inserted {
-                let (parent, name) = Worker.split(move.from)
+            for (i, move) in moves.enumerated() where seen.insert(move.mark.number).inserted {
+                // Where it is now: its path is right only when those before it have got their new names.
+                var now = move.from
+                for before in moves[..<i].reversed() { if now == before.to { now = before.from } else if now.hasPrefix(before.to + "/") { now = before.from + now.dropFirst(before.to.count) } }
+                let (parent, name) = Worker.split(now)
                 guard let there = try? Folder(parent) else { continue }
                 try open(there)
                 if let facts = there.facts(orNil: name) { try open(there, name, facts) }
@@ -189,6 +192,8 @@ extension Worker {
         let target = try Folder(folder)
         outcome.places[target.path] = folder
         let new = target.path(name)
+        // Things in a read-only folder go into a new one in it.
+        if isLoosening, paths.contains(where: { (try? Folder(Worker.split($0).folder))?.number == target.number }) { try open(target) }
         try each([new], &outcome) { _ in
             if let trouble = Names.check(name) { throw trouble }
             try self.makeNew(new) { work, name in try self.hand.makeFolder(name, in: work) }
@@ -265,6 +270,7 @@ extension Worker {
     /// Out of the Trash, each to where it was, as a move: nothing is written over without asking.
     func putBack(_ all: [PutBack], _ answers: inout Answers, _ outcome: inout Outcome) throws {
         var made: [String] = []
+        let losses = allLost()
         // A folder that was made again for something that then stayed in the Trash does not stay.
         defer { if !made.isEmpty, cleanWorkFolders() { made.reversed().forEach { try? takeAway($0) } } }
         for (i, one) in all.enumerated() {
@@ -281,7 +287,7 @@ extension Worker {
                 }
                 let target = try Folder(folder)
                 outcome.places[target.path] = folder
-                returning = lost(one.path)
+                returning = lost(one.path, losses)
                 opensGoals = true
                 defer { returning = nil; opensGoals = false }
                 try bring(one.path, target, isCopy: false, as: old, &answers, &outcome)

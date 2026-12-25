@@ -11,9 +11,19 @@ import BrowserCore
         /// The row that stands for several disk images; it is no place.
         var fold: (count: Int, isOpen: Bool)?
         var isFolder: Bool { fold == nil }
+        var id: String { section.rawValue + place.path }
         static func == (a: Row, b: Row) -> Bool { a.section == b.section && a.place == b.place && a.disk == b.disk && a.fold?.count == b.fold?.count && a.fold?.isOpen == b.fold?.isOpen }
     }
-    var rows: [Row] = [] { didSet { if rows != oldValue { relayout() } } }
+    var rows: [Row] = [] {
+        didSet {
+            guard rows != oldValue else { return }
+            // A disk may come or go at any moment: the marks stay with their rows, not with their numbers.
+            func now(_ i: Int?) -> Int? { i.flatMap { oldValue.indices.contains($0) ? oldValue[$0].id : nil }.flatMap { id in rows.firstIndex { $0.id == id } } }
+            (goal, isGoalLost) = (now(goal), isGoalLost || goal != nil && now(goal) == nil)
+            if let i = cursor { cursor = now(i) ?? (rows.isEmpty ? nil : min(i, rows.count - 1)) }
+            relayout()
+        }
+    }
     /// The folder of the tab in front.
     var folder = "" { didSet { if folder != oldValue { rebuild() } } }
     /// The row under the cursor while the keys go to the sidebar.
@@ -35,6 +45,8 @@ import BrowserCore
     /// The pin that is being dragged to another place.
     private var moved: (path: String, start: CGPoint, isUnderWay: Bool)?
     private var goal: Int? { didSet { if goal != oldValue { needsDisplay = true } } }
+    /// The marked disk went away under the drag, and the pointer hasn't said since where to go instead.
+    private var isGoalLost = false
     var onEject: (Place) -> Void = { _ in }
     var onMenu: (Row) -> NSMenu? = { _ in nil }
     let scroll = NSScrollView()
@@ -88,13 +100,13 @@ import BrowserCore
         let frames = frames.rows
         let all = zip(rows, frames).enumerated().map { i, pair in
             let (row, rect) = pair
-            if let fold = row.fold { return Zone(rect: rect, name: "\(fold.isOpen ? "Hide" : "Show") \(row.place.title)", action: { [weak self] in self?.onFold() }) }
+            if let fold = row.fold { return Zone(rect: rect, name: "\(fold.isOpen ? "Hide" : "Show") \(row.place.title)", action: { [weak self] in self?.onFold() }, id: row.id) }
             let tip = row.disk.flatMap { $0.total == 0 ? nil : $0 }.map { "\(look.settings.wording.size($0.free)) free of \(look.settings.wording.size($0.total))" } ?? row.place.path
             return Zone(rect: rect, name: row.place.title, isOn: i == here, tip: tip, action: { [weak self] in self?.onOpen(row.place) },
-                        other: { [weak self] in self?.onOpenTab(row.place) }, menu: { [weak self] in self?.onMenu(row) })
+                        other: { [weak self] in self?.onOpenTab(row.place) }, menu: { [weak self] in self?.onMenu(row) }, id: row.id)
         }
         return all + zip(rows, frames).filter { $0.0.disk?.canEject == true }.map { row, rect in
-            Zone(rect: eject(rect), name: "Eject \(row.place.title)", action: { [weak self] in self?.onEject(row.place) })
+            Zone(rect: eject(rect), name: "Eject \(row.place.title)", action: { [weak self] in self?.onEject(row.place) }, id: "eject " + row.id)
         }
     }
     private func eject(_ row: CGRect) -> CGRect { CGRect(x: row.maxX - 30, y: row.minY + 3, width: 26, height: 24) }
@@ -186,23 +198,24 @@ import BrowserCore
     override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
         slot = newPin(info)
         if slot != nil {
-            goal = nil
+            (goal, isGoalLost) = (nil, false)
             onDragLeft()
             let offered = info.draggingSourceOperationMask
             return offered.contains(.generic) ? .generic : offered.contains(.link) ? .link : .copy
         }
         let i = place(info), operation = onDragOver(i.map { rows[$0].place }, info)
-        goal = operation == [] ? nil : i
+        (goal, isGoalLost) = (operation == [] ? nil : i, false)
         return operation
     }
     override func draggingExited(_ info: NSDraggingInfo?) {
-        (goal, slot) = (nil, nil)
+        (goal, slot, isGoalLost) = (nil, nil, false)
         onDragLeft()
     }
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
-        defer { (goal, slot) = (nil, nil) }
+        defer { (goal, slot, isGoalLost) = (nil, nil, false) }
+        guard !isGoalLost else { return false }
         if let new = newPin(info) { return onPin(info, new.before) }
-        return place(info).map { onDrop(rows[$0].place, info) } ?? false
+        return (goal ?? place(info)).map { onDrop(rows[$0].place, info) } ?? false
     }
     override func pressedNothing(_ event: NSEvent) { TopBar.moveWindow(window, event) }
 }

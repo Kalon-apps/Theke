@@ -32,7 +32,8 @@ enum Step: Codable, Equatable {
     /// `to` is nil if the place in the Trash isn't known.
     case trashed(String, to: String?, Mark)
     /// Gone for good. After a move to another disk `twin` is the copy there, which was compared.
-    case removed(String, twin: String?)
+    /// `marks`: how it and what is in it was held, by the path in it, for the way back.
+    case removed(String, twin: String?, marks: [String: Marks]? = nil)
     /// What stands here has lost a part of what was in it, for good.
     case partGone(String)
     /// Many names changed as one: all of them, or none.
@@ -46,7 +47,7 @@ enum Step: Codable, Equatable {
         case .trashed, .removed, .partGone, .renamed: return nil }
     }
     var place: String {
-        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _), .partGone(let p), .marked(let p, _, _, _): return p
+        switch self { case .made(let p, _, _), .moved(let p, _, _), .trashed(let p, _, _), .removed(let p, _, _), .partGone(let p), .marked(let p, _, _, _): return p
         case .renamed(let all): return all.first?.from ?? "" }
     }
 }
@@ -73,6 +74,8 @@ struct Plan: Codable, Equatable {
     var was: Marks?, now: Marks?
     /// Something keeps it where it is, and the user has said that it may be taken off.
     var loosening: Loosening?
+    /// Before it goes to another disk: see `Step.removed`.
+    var marks: [String: Marks]?
 }
 
 enum Line: Codable {
@@ -269,7 +272,16 @@ final class Journal {
         undo.removeFirst(max(0, undo.count - Journal.kept))
         let needed = Set(undo + redo)
         // One that turned only a part of another is needed as long as the other.
-        for (old, note) in notes where !needed.contains(old) && !(note.of.map(needed.contains) ?? false) && isEnded(old) { unlink(path(old)); known[old] = nil }
+        for (old, note) in notes where !needed.contains(old) && !(note.of.map(needed.contains) ?? false) && isEnded(old) && !isNeededInTrash(old) { unlink(path(old)); known[old] = nil }
+    }
+
+    /// Something lies in the Trash without the lock or protection it had, and only this note knows of that: Put Back asks for it.
+    private func isNeededInTrash(_ number: Int) -> Bool {
+        content(number).items.joined().contains { step in
+            guard case .marked(let path, let mark, let was, let now) = step, was.acl != nil, was.loose != was, now.loose == now else { return false }
+            let (folder, name) = Worker.split(path)
+            return mark.fits((try? Folder(folder))?.facts(orNil: name))
+        }
     }
 
     // MARK: Reading

@@ -43,6 +43,104 @@ import Testing
     }
 }
 
+/// Disks come and go while somebody is working, and nothing of that work is lost.
+@Suite(.serialized) @MainActor struct DisksThatComeAndGoTests {
+    private func disk(_ name: String) -> Disk { Disk(name: name, path: "/Volumes/" + name, free: 1, total: 2, canEject: true, isImage: false) }
+    private func comeAndGo(_ s: Stage) async {
+        for all in [[disk("A"), disk("Stick")], [disk("Stick")], [], [disk("New")]] { s.app.show(all); s.app.changes.recover(); await s.settle() }
+    }
+    private func mouse(_ s: Stage, _ type: NSEvent.EventType, _ at: CGPoint) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: s.window.sidebar.convert(at, to: nil), modifierFlags: [], timestamp: 0, windowNumber: s.window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    @Test func whatIsSelectedAndTypedStays() async {
+        let s = await Stage(.ordinary(), at: "Documents")
+        await s.press("cmd+a")
+        let selected = s.selected, folder = s.folder
+        await comeAndGo(s)
+        #expect(!selected.isEmpty && s.selected == selected && s.folder == folder)
+        await s.press("cmd+f x")
+        let typed = s.window.top.typed, editing = s.window.top.editing
+        await comeAndGo(s)
+        #expect(typed == "x" && s.window.top.typed == typed && s.window.top.editing == editing && editing != nil)
+    }
+    @Test func aNameThatIsBeingTypedStays() async {
+        let s = await Stage.changing(at: "Documents")
+        await s.press("f2")
+        await s.press("half")
+        let field = s.window.renaming?.field, text = field?.text.stringValue
+        await comeAndGo(s)
+        #expect(field != nil && s.window.renaming?.field === field && field?.text.stringValue == text && text?.hasPrefix("half") == true && field?.text.currentEditor() != nil, "\(text ?? "none")")
+    }
+    @Test func aQuestionStays() async {
+        let s = await Stage(.ordinary())
+        s.window.ask(.init(title: "Really?", lines: [], answers: [.init(title: "Cancel", key: "escape") { _ in }]))
+        let question = s.window.question
+        await comeAndGo(s)
+        #expect(question != nil && s.window.question === question)
+    }
+    @Test func anOpenMenuStays() async {
+        let s = await Stage(.ordinary())
+        s.app.popUp(.make("", [MenuLine("Open") {}, MenuLine("Rename") {}]), around: CGRect(x: 100, y: 100, width: 0, height: 0), in: s.window.root, isPressed: false)
+        let menu = s.app.popUpMenu
+        menu?.levels.first?.lit = 1
+        await comeAndGo(s)
+        #expect(menu?.isOpen == true && s.app.popUpMenu === menu && menu?.levels.first?.lit == 1)
+        menu?.close()
+    }
+    @Test(arguments: ["Stick", "Eject Stick"]) func aClickGoesToWhatWasPressed(name: String) async {
+        let s = await Stage(.ordinary()), sidebar = s.window.sidebar
+        var done: [String] = []
+        sidebar.onOpen = { done.append($0.path) }
+        sidebar.onEject = { done.append("Eject " + $0.path) }
+        s.app.show([disk("Stick")])
+        func middle() -> CGPoint { let r = sidebar.zones.first { $0.name == name }!.rect; return CGPoint(x: r.midX, y: r.midY) }
+        let at = middle()
+        sidebar.mouseDown(with: mouse(s, .leftMouseDown, at))
+        s.app.show([disk("A"), disk("Stick")])
+        sidebar.mouseUp(with: mouse(s, .leftMouseUp, at))
+        #expect(done == [name == "Stick" ? "/Volumes/Stick" : "Eject /Volumes/Stick"])
+        // Gone meanwhile: nothing, and surely not the one that is there now.
+        done = []
+        let again = middle()
+        s.app.show([disk("Stick"), disk("Z")]); s.app.show([disk("A"), disk("Stick")])
+        sidebar.mouseDown(with: mouse(s, .leftMouseDown, again))
+        s.app.show([disk("A"), disk("Z")])
+        sidebar.mouseUp(with: mouse(s, .leftMouseUp, again))
+        #expect(done.isEmpty)
+        // Let go elsewhere, a press is taken back, as always.
+        sidebar.mouseDown(with: mouse(s, .leftMouseDown, again))
+        sidebar.mouseUp(with: mouse(s, .leftMouseUp, CGPoint(x: again.x, y: 60)))
+        #expect(done.isEmpty)
+    }
+    @Test func theCursorStaysOnItsRow() async {
+        let s = await Stage(.ordinary()), sidebar = s.window.sidebar
+        s.app.show([disk("Stick")])
+        await s.press("tab")
+        sidebar.cursor = sidebar.rows.firstIndex { $0.place.title == "Stick" }
+        s.app.show([disk("A"), disk("Stick")])
+        #expect(sidebar.cursor.map { sidebar.rows[$0].place.title } == "Stick")
+        s.app.show([disk("A")])
+        #expect(sidebar.cursor.map(sidebar.rows.indices.contains) == true, "a row that is there")
+    }
+    @Test func whatIsDroppedGoesWhereTheMarkWas() async {
+        let s = await Stage(.ordinary()), sidebar = s.window.sidebar
+        var done: [String] = []
+        sidebar.onDragOver = { place, _ in place == nil ? [] : .copy }
+        sidebar.onDrop = { place, _ in done.append(place.path); return true }
+        sidebar.canPin = { _ in false }
+        s.app.show([disk("Stick")])
+        let r = sidebar.zones.first { $0.name == "Stick" }!.rect
+        let drag = FakeDrag([s.home.path + "/Work"]).at(NSPoint(x: r.midX, y: r.midY), in: sidebar)
+        #expect(sidebar.draggingUpdated(drag) == .copy)
+        s.app.show([disk("A"), disk("Stick")])
+        #expect(sidebar.performDragOperation(drag) && done == ["/Volumes/Stick"])
+        #expect(sidebar.draggingUpdated(drag) == .copy)
+        s.app.show([])
+        #expect(!sidebar.performDragOperation(drag) && done.count == 1, "its disk is gone")
+    }
+}
+
 @Suite(.serialized) @MainActor struct ColumnWidthTests {
     @Test(arguments: [460, 740, 1000, 1120, 1700]) func columnsFillTheWindow(width: Double) async {
         let s = await Stage(.ordinary(), config: "[list]\nview = \"columns\"", at: "Documents/Notes", size: NSSize(width: width, height: 500))

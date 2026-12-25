@@ -23,8 +23,10 @@ import BrowserCore
     }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, controller?.handle(event) == true { return }
+        if controller?.app.opensMenu(event, in: self) == true { return }
         super.sendEvent(event)
     }
+    override var accessibilityFocusedUIElement: Any? { controller?.app.popUpMenu?.focus ?? super.accessibilityFocusedUIElement }
     override func noResponder(for selector: Selector) { if selector == #selector(keyDown(with:)) { controller?.app.outside.alert() } }
 }
 

@@ -88,7 +88,7 @@ import Testing
 
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct FifthReviewedDiskTests {
     @Test func whatIsWrittenWhileTheOriginalGoesIsKept() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway(force: true) }
         for i in 1...5 { b.folder.file("in/d/f\(i)", "\(i)") }
         let file = open(b.p("in/d/f5"), O_WRONLY | O_APPEND)
@@ -104,7 +104,7 @@ import Testing
 
     /// The power went after an old file was replaced by a copy that did not get to the disk.
     @Test(arguments: [true, false]) func whatADamagedCopyReplacedComesBack(isTrashOpen: Bool) {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway(force: true) }
         b.folder.file("in/one", String(repeating: "x", count: 5000))
         var seen = 0, undone = 0

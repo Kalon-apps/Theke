@@ -292,7 +292,7 @@ enum MarksMaker { static func pack(_ marks: [String: String]) -> [UInt8] { Marks
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct ArchiveDiskTests {
     /// Archives on one disk, files on another, both ways, and on disks that know neither permissions nor marks.
     @Test(arguments: DiskTests.systems) func onAnotherDisk(system: String) {
-        let b = Bench(), disk = SmallDisk(b, system)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway() }
         ArchivingTests.fill(b)
         b.folder.mode("in/dir/shut", 0o755)
@@ -329,7 +329,7 @@ enum MarksMaker { static func pack(_ marks: [String: String]) -> [UInt8] { Marks
         #expect(b.tree("disk/out") == ["": "folder"] && b.leftovers.isEmpty)
     }
     @Test func endedBeforeEveryStepOnAnotherDisk() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         for what in ["compress zip", "extract several"] { ArchiveCrashTests.tryAll(what, on: b) }
     }

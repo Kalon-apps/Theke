@@ -222,7 +222,7 @@ import Testing
         #expect(b.worker.held([b.p("in/dir"), b.p("in/plain")], inside: true) == Held(inside: [b.p("in/dir")]))
         var asked: [Held] = []
         let o = b.worker.perform(.deleteForGood(["in/dir", "in/plain", "in/last"].map(b.p)), loosen: { asked.append($0); return yes })
-        #expect(asked == [Held(inside: [b.p("in/dir")])], "once: \(asked)")
+        #expect(asked == [Held(inside: ["in/dir", "in/last"].map(b.p))], "once, for both: \(asked)")
         if yes { #expect(o.problems == [] && o.count == 3 && !b.tree("in").keys.contains { $0.hasPrefix("/dir") || $0.hasPrefix("/last") || $0 == "/plain" }, "\(o)") } else { #expect(o.isStopped && state() == start) }
         #expect(b.leftovers.isEmpty)
     }
@@ -263,7 +263,7 @@ import Testing
 /// To another disk and back.
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct LooseningDiskTests {
     @Test(arguments: ["APFS", "HFS+", "ExFAT"]) func moved(system: String) {
-        let b = Bench(), disk = SmallDisk(b, system)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway() }
         b.folder.file("in/Music/song.txt", "song"); b.folder.file("in/Music/deep/x", "x"); b.folder.lock("in/Music/deep/x"); b.folder.protect("in/Music"); b.folder.lock("in/Music"); b.folder.mode("in", 0o555)
         b.folder.folder("disk/out")
@@ -273,15 +273,41 @@ import Testing
         let o = b.worker.perform(.move(paths, to: b.p("disk/out")), loosen: { _ in true })
         #expect(o.problems == [] && b.folder.text("disk/out/Music/song.txt") == "song" && b.tree("in") == ["": "folder"] && b.folder.hold("in") == "555" && b.leftovers.isEmpty, "\(o)")
         if system != "ExFAT" { #expect(b.folder.hold("disk/out/Music") == start[1], "\(system)") }
-        #expect(b.worker.undo()?.problems == [] && b.folder.text("in/Music/song.txt") == "song" && b.folder.hold("disk/out/Music") == "not there" && b.leftovers.isEmpty)
+        let undone = b.worker.undo()
+        #expect(undone?.problems == [] && b.folder.text("in/Music/song.txt") == "song" && b.folder.hold("disk/out/Music") == "not there" && b.leftovers.isEmpty, "\(system): \(String(describing: undone)) \(b.leftovers) \(b.folder.hold("disk/out/Music"))")
         if system != "ExFAT" { #expect(state() == start, "\(system)"); #expect(b.worker.redo()?.problems == [] && b.folder.hold("disk/out/Music") == start[1]) }
+    }
+}
+
+/// The same, ended before every step. All is whole and held as it was, on one of the two disks.
+@Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct LooseningDiskCrashTests {
+    @Test(arguments: ["move", "undo"]) func ended(what: String) {
+        let (b, disk) = Bench.withDisk("APFS")
+        defer { disk.takeAway() }
+        func state(_ place: String) -> [String] { ["", "/song.txt", "/deep", "/deep/x"].map { b.folder.hold(place + "/Music" + $0) } }
+        for step in 1...200 {
+            for old in ["shut", "disk/out", "notes"] where access(b.p(old), F_OK) == 0 { b.folder.mode(old, 0o755); b.folder.loosenAll(old); b.folder.remove(old) }
+            b.folder.folder("disk/out")
+            b.folder.file("shut/Music/song.txt", "song"); b.folder.file("shut/Music/deep/x", "x"); b.folder.lock("shut/Music/deep/x"); b.folder.protect("shut/Music/deep")
+            b.folder.protect("shut/Music", also: TestFolder.friend); b.folder.lock("shut/Music"); b.folder.mode("shut", 0o555)
+            let start = state("shut"), paths = [b.p("shut/Music")], first = Bench.worker(b.p("notes"), b.trash, b.path)
+            if what == "undo" { #expect(first.perform(.move(paths, to: b.p("disk/out")), loosen: { _ in true }).problems == []) }
+            let ended = CrashTests.run([b.path, b.p("notes"), b.p("trash"), "\(step)", what, "loosen", b.p("disk/out")] + paths)
+            let again = Bench.worker(b.p("notes"), b.trash, b.path)
+            _ = again.recover()
+            #expect(again.recover().isEmpty && b.leftovers.isEmpty && b.folder.hold("shut") == "555", "\(what), step \(step): \(b.leftovers)")
+            for _ in 0..<4 { guard let o = again.undo() else { break }; #expect(o.problems == [], "\(what), step \(step): \(o)") }
+            #expect(state("shut") == start && b.folder.text("shut/Music/song.txt") == "song" && b.folder.hold("disk/out/Music") == "not there", "\(what), step \(step): \(state("shut"))")
+            if let ended { #expect(ended == 0 && step > 10, "\(what) needs \(step) steps"); return }
+        }
+        Issue.record("it never came to an end")
     }
 }
 
 /// With the Trash of macOS itself, on a made-up disk that has one of its own.
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct RealTrashOnADiskTests {
     @Test func aProtectedFolderGoesAndComesBack() throws {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         rmdir(disk.path + "/trash")
         b.folder.file("disk/home/Music/song.txt", "song"); b.folder.file("disk/home/Movies/film.txt", "film"); b.folder.protect("disk/home/Music", also: TestFolder.friend)
@@ -301,7 +327,7 @@ import Testing
         #expect(b.folder.hold("disk/home/Music") == start && b.folder.text("disk/home/Music/song.txt") == "song" && b.folder.text("disk/home/Movies/film.txt") == "film")
     }
     @Test func lockedAndReadOnly() throws {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         rmdir(disk.path + "/trash")
         b.folder.file("disk/shut/a.txt", "a"); b.folder.lock("disk/shut/a.txt"); b.folder.file("disk/shut/dir/b", "b"); b.folder.mode("disk/shut", 0o555)

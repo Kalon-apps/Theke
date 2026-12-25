@@ -41,7 +41,7 @@ import Testing
         let s = await stage(dark: false)
         await s.press("cmd+shift+f i n v")
         await press(s, "Kind")
-        #expect(s.outside.notes.last?.hasPrefix("menu Any kind,") == true)
+        #expect(s.app.popUpMenu?.levels[0].items.first?.title == "Any kind")
         let line = try #require(bar(s)?.menu(0).items.first { $0.title == "Documents" })
         _ = line.target?.perform(line.action, with: line); await s.settle()
         #expect(s.window.top.typed == "inv kind:document" && s.rows.count == 2 && bar(s)!.zones.contains { $0.name == "Documents" && $0.isOn })

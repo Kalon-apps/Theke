@@ -26,7 +26,7 @@ import Testing
 
     /// The clock of a camera is some hours ahead.
     @Test func filesFromTheFutureMoveLikeOthers() {
-        let b = Bench(), disk = SmallDisk(b, "MS-DOS FAT32", megabytes: 60)
+        let (b, disk) = Bench.withDisk("MS-DOS FAT32")
         defer { disk.takeAway(force: true) }
         for i in 1...6 { b.folder.file("disk/DCIM/IMG_\(i).JPG", "picture \(i)", changed: now + (i > 3 ? 3 * 3600 : -3600)) }
         b.folder.file("disk/one", "one", changed: now + 86_400 * 300)
@@ -37,7 +37,7 @@ import Testing
     }
     /// A program still has a file open and writes into it after the crash.
     @Test(arguments: [true, false]) func whatIsWrittenAfterACrashIsKept(isUndo: Bool) {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway(force: true) }
         var written = 0
         for step in 5...200 {

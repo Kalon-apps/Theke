@@ -49,7 +49,7 @@ import Testing
 
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct SeventhReviewedDiskTests {
     @Test func aHiddenFolderThatWasEmptiedEndsNothing() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway(force: true) }
         b.folder.file("in/a", "a")
         b.worker.journal.beforeNote = { [path = disk.path] in
@@ -75,7 +75,7 @@ import Testing
         #expect(b.folder.text("in/album/stick/film") == "film" && b.folder.text("new/album/b") == "b" && b.leftovers.isEmpty)
     }
     @Test(arguments: ["tag", "comment", "colour"]) func aCopyThatGotATagIsNotDeletedByUndo(mark: String) {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway(force: true) }
         b.folder.file("in/a", "a")
         #expect(b.worker.perform(.copy([b.p("in/a")], to: disk.path)).problems == [])
@@ -90,7 +90,7 @@ import Testing
         #expect(o?.count == 0 && o?.problems.map(\.trouble) == [.changedSince] && b.folder.text("disk/a") == "a", "\(String(describing: o))")
     }
     @Test(arguments: ["APFS", "HFS+", "ExFAT", "MS-DOS FAT32"]) func onlyDisksThatCanExchangeAreSaidTo(system: String) throws {
-        let b = Bench(), disk = SmallDisk(b, system, megabytes: 60)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway(force: true) }
         for n in ["a", "b"] { b.folder.file("disk/" + n, n) }
         let works = renamex_np(disk.path + "/a", disk.path + "/b", UInt32(RENAME_SWAP)) == 0

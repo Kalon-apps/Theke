@@ -47,7 +47,8 @@ and delete. It is off by default because it is new.
 - `Option + Cmd + Z` compresses the selection into a zip (or tar.gz, tar.xz, tar), `Option + Cmd + X` extracts zip, tar, 7z, rar and whatever else
   macOS can read, also with a password. Names and links in an archive can never lead out of the folder it is extracted to.
 - Several files at once can be renamed with a preview of every new name, put into a new folder, tagged, or locked. The
-  right-click menu, the menu bar and the Command Palette have everything, each with its shortcut.
+  right-click menu, the menu bar and the Command Palette have everything, each with its shortcut. The right-click menu has the
+  font, colors and corners of the window; the services of other programs are in it, too.
 - **`Cmd + Z` undoes, `Shift + Cmd + Z` redoes,** also after the program was closed. It looks at all files of a change first: if one of
   them has changed since, or can't go back, none is touched and it says which one; the next `Cmd + Z` goes on with what came
   before. To take something back out of the Trash, macOS wants the
@@ -73,7 +74,7 @@ and delete. It is off by default because it is new.
   changed since stays as it is. What a file held that another program had not saved yet, nobody can bring back.
 - **What is held can go, too, after one question:** folders that macOS protects (Music, Desktop …), locked items, and items in a
   read-only folder of yours. That works for moving, renaming, deleting and the Trash. `Cmd + Z` and Put Back bring them back with
-  their protection and lock, and a moved item keeps them. Your home folder, its Library as a whole, and what is a part of macOS stay.
+  their protection and lock, and a moved item keeps them, as far as the other disk has a place for that. Your home folder, its Library as a whole, and what is a part of macOS stay.
 - Three commands delete permanently, and they ask every time, with a key of their own for yes (`Y`): Delete Permanently (`Option + Cmd + Backspace`), `Cmd + Backspace` in the Trash itself, and Empty Trash.
 
 What a copy doesn't keep: special access lists (ACLs), hard links (each becomes a file of its own), and on another
@@ -164,7 +165,9 @@ choose Theke among Kalon's themes. If you have an `apps.toml` there already, add
 
 ## For developers
 
-`make test` runs the tests; they work only in folders they make themselves, and make no sound. `make docs` writes the two pages from the
+`make test` runs the tests; they work only in folders they make themselves, and make no sound. `make test-disks` also uses small
+made-up disks. Since macOS tells every program about each of them, which disturbs whoever is choosing a file, it runs only when
+the last key or click was 5 minutes ago, and stops when you come back; `ANYWAY=1 make test-disks` runs it at any time. `make docs` writes the two pages from the
 lists in the program, `make measure` measures it ([results](docs/performance.md)). `Sources/BrowserCore` has everything
 without windows, `Sources/Browser` the windows. The name of the program stands in `Product.swift` only.
 

@@ -277,7 +277,7 @@ extension Worker {
             if isAfterCrash { rests.append(.init(path: from, copy: goal)) }
             return removed > 0 || isAfterCrash ? [.partGone(from)] : []
         }
-        return [.removed(from, twin: goal)]
+        return [.removed(from, twin: goal, marks: places.plan.marks)]
     }
 
     /// A folder of a note: at its path, or by its number wherever it is now. Nil if it is gone. If its disk is away, nothing can be said and the next start tries again.

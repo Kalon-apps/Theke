@@ -78,7 +78,7 @@ extension Worker {
     /// What there is to do for the steps of one item: what comes back from another disk is copied and compared.
     func size(_ steps: [Step]) -> Int64 {
         var size: Int64 = 1
-        for case .removed(_, let twin?) in steps {
+        for case .removed(_, let twin?, _) in steps {
             let (parent, name) = Worker.split(twin)
             if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, f in size += ((f.kind == .file ? f.size : 0) + 1) * 2 } }
         }
@@ -117,7 +117,18 @@ extension Worker {
             while up.count > 1 { if case .print? = here[up] { here[up] = nil }; up = (up as NSString).deletingLastPathComponent }
         }
         // Many renamings in one are looked at one by one.
-        let all = items.joined().flatMap { step -> [Step] in if case .renamed(let moves) = step { return moves.map { .moved($0.from, $0.to, $0.mark) } }; return [step] }
+        var all: [Step] = [], asides: Set<String> = []
+        for step in items.joined() {
+            switch step {
+            case .renamed(let moves): all += moves.map { .moved($0.from, $0.to, $0.mark) }
+            // Put Back with Replace: the two have changed places.
+            case .moved(let from, let to, let mark) where Worker.isExchange(all.last, step):
+                let aside = from + "/", old = all.removeLast()
+                asides.insert(aside)
+                all += [.moved(from, aside, mark), old, .moved(aside, to, mark)]
+            default: all.append(step)
+            }
+        }
         /// What each path was left by, for names whose upper and lower case alone were changed.
         var movedFrom: [String: [Mark]] = [:]
         for case .moved(let from, _, let mark) in all { movedFrom[from, default: []].append(mark) }
@@ -131,7 +142,7 @@ extension Worker {
                 guard let to else { throw Refusal(name: Worker.name(from), trouble: .notThere) }
                 do { _ = try facts(to) } catch Trouble.noPermission { throw Refusal(name: Worker.name(from), trouble: .trashClosed) }
                 go(from, to); add(to, .mark(mark))
-            case .removed(let path, let twin):
+            case .removed(let path, let twin, _):
                 guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
                 go(path, nil)
             case .marked(let path, let mark, let was, let now): add(path, .marks(mark, was: was, now: now))
@@ -139,6 +150,7 @@ extension Worker {
             case .renamed: break
             }
         }
+        left.subtract(asides)
         var writable: [String: Bool] = [:]
         func mayWrite(_ folder: String) -> Bool {
             if let known = writable[folder] { return known }
@@ -177,7 +189,11 @@ extension Worker {
         for path in left where here[path] == nil {
             guard let now = try facts(path) else { continue }
             // Only upper and lower case were changed: the item itself answers to its old name.
-            let isItself = movedFrom[path]?.contains { $0.fits(now) } == true
+            // Or another one has taken that name in the other case, and leaves it before.
+            let isItself = movedFrom[path]?.contains { $0.fits(now) } == true || here.contains { other, expected in
+                if case .mark(let mark) = expected { return other.compare(path, options: .caseInsensitive) == .orderedSame && mark.fits(now) }
+                return false
+            }
             if !isItself { throw Refusal(name: Worker.name(path), trouble: .taken) }
         }
     }
@@ -187,15 +203,30 @@ extension Worker {
         guard let facts = try folder.facts(name) else { return false }
         return switch facts.kind { case .file: facts.size == 0; case .folder: try Folder(name, in: folder).names().isEmpty; case .link: true; case .special: false }
     }
+    /// The replaced item went to the Trash under the name that the other one had there.
+    private static func isExchange(_ step: Step?, _ next: Step) -> Bool {
+        if case .trashed(let goal, let place?, _)? = step, case .moved(place, goal, _) = next { return true }
+        return false
+    }
     /// Turns the steps of one item around, the last one first. Returns what is there again.
     private func turn(_ steps: [Step]) throws -> [String] {
         var results: [String] = []
         var steps = steps
+        /// One that was moved goes back. If the two have changed places, one of them goes aside for that.
+        func back(_ step: Step, _ from: String, _ to: String, _ changing: (from: Marks, to: Marks)? = nil) throws {
+            guard Worker.isExchange(steps.last, step) else { return results.append(try move(to, to: from, replacing: nil, changing: changing)) }
+            steps.removeLast()
+            let (parent, name) = Worker.split(from), trash = try Folder(parent)
+            let aside = trash.path(try Names.free(name, in: trash, isFolder: false, isCopy: false))
+            _ = try move(to, to: aside, replacing: nil, changing: changing)
+            results.append(try move(from, to: to, replacing: nil))
+            _ = try move(aside, to: from, replacing: nil)
+        }
         while let step = steps.popLast() {
             // What was taken off on the way comes back on the way, in one item: there is no moment in which only the half is done.
             if case .marked(let there, _, let was, let now) = step, was.acl != nil, let last = steps.last {
                 switch last {
-                case .trashed(let from, there, _), .moved(let from, there, _): results.append(try move(there, to: from, replacing: nil, changing: (now, was))); steps.removeLast(); continue
+                case .trashed(let from, there, _), .moved(let from, there, _): steps.removeLast(); try back(last, from, there, (now, was)); continue
                 default: break
                 }
             }
@@ -212,13 +243,13 @@ extension Worker {
                     try hand.compare(try Folder(a), name, try Folder(b), other, Course(), isExact: true)
                     try delete(path, twin: twin, print: print)
                 }
-            case .moved(let from, let to, _): results.append(try move(to, to: from, replacing: nil))
+            case .moved(let from, let to, _): try back(step, from, to)
             case .trashed(let from, let to, _):
                 guard let to else { throw Trouble.notThere }
                 results.append(try move(to, to: from, replacing: nil))
-            case .removed(let path, let twin):
+            case .removed(let path, let twin, let marks):
                 guard let twin else { throw Trouble.notThere }
-                results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true))
+                results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true, marks: marks))
             case .marked(let path, let mark, let was, let now): results.append(try setMarks(path, mark, from: now, to: was))
             case .partGone: throw Trouble.partGone
             case .renamed(let moves): results += try renameAll(moves.reversed().map { Moved(from: $0.to, to: $0.from, mark: $0.mark) })

@@ -8,13 +8,14 @@ TESTFLAGS := -Xswiftc -F -Xswiftc $(FW) -Xlinker -F -Xlinker $(FW) -Xlinker -rpa
 export BROWSER_TEST_ROOT ?= $(CURDIR)/.build/test-folders
 
 # First built, then run where no sound can be made. See scripts/silent.sb.
-RUN = swift build --build-tests $(TESTFLAGS) && sandbox-exec -f scripts/silent.sb swift test --skip-build --disable-sandbox $(TESTFLAGS) $(ARGS)
+RUN = swift build --build-tests $(TESTFLAGS) && $(WHILE) sandbox-exec -f scripts/silent.sb swift test --skip-build --disable-sandbox $(TESTFLAGS) $(ARGS)
 
 .PHONY: test test-disks app docs measure
 test:       # all tests; they work only in folders they make themselves, below $BROWSER_TEST_ROOT
 	mkdir -p "$$BROWSER_TEST_ROOT"
 	$(RUN)
-test-disks: # the same with small made-up disks (made with hdiutil, shown nowhere, taken away again)
+test-disks: WHILE = scripts/while-away.pl
+test-disks: # the same with small made-up disks, only while nobody uses this Mac: see the script. ANYWAY=1 make test-disks: at any time
 	mkdir -p "$$BROWSER_TEST_ROOT"
 	export BROWSER_TEST_DISKS=1; $(RUN)
 app:        # the program in .build, signed for this Mac only

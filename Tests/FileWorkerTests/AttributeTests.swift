@@ -140,7 +140,7 @@ import Testing
 
     /// What a disk can't keep is said, and nothing is left of the try.
     @Test(.enabled(if: SmallDisk.areWanted), arguments: ["ExFAT", "HFS+", "MS-DOS"]) func otherDisks(system: String) {
-        let b = Bench(), disk = SmallDisk(b.folder, system)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway() }
         let file = b.folder.file("disk/a.txt", "a"), before = Self.state(file)
         #expect(set(b, ["disk/a.txt"], .tags(add: ["Red\n6"])).problems.isEmpty && Self.tags(file) == ["Red\n6"])

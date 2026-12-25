@@ -117,7 +117,9 @@ extension BrowserController {
         sideways = BrowserController.sideways(chords)
         isBackwards = chords.first?.modifiers.contains(.shift) == true
         if let until = deafUntil, !chords.contains(where: { $0.key == "escape" || !$0.modifiers.isDisjoint(with: [.command, .control]) }) {
-            if DispatchTime.now() < until { ignoreLetters(); return true }
+            // When it was pressed counts, not when a busy program gets to it.
+            let late = event.timestamp > 0 ? max(0, ProcessInfo.processInfo.systemUptime - event.timestamp) : 0
+            if DispatchTime.now() < until + late { ignoreLetters(); return true }
             deafUntil = nil
         }
         if question == nil { acts += 1 }

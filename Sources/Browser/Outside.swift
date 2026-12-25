@@ -24,7 +24,15 @@ import UniformTypeIdentifiers
     var clipboardText: String?
     func copyFiles(_ paths: [String]) { clipboard = paths; notes.append("copy files " + paths.joined(separator: " ")) }
     func openTerminal(_ folder: String, _ settings: Settings, failed: @escaping @MainActor (String) -> Void) { notes.append("terminal " + folder) }
-    func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { notes.append("menu " + menu.items.map(\.title).joined(separator: ",")) }
+    /// The part of a screen where menus may stand.
+    func screen(around rect: NSRect) -> NSRect { screenOfTests }
+    var screenOfTests = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    /// Whether the user has asked macOS for stronger contrast.
+    var wantsContrast: Bool { needsContrast }
+    var needsContrast = false
+    /// Puts the services of other programs for what is selected into the menu.
+    func fill(_ services: NSMenu) { fillServices(services) }
+    var fillServices: (NSMenu) -> Void = { _ in }
     /// How long, in seconds, letters are dropped after a question has come up by itself. Tests press at once.
     var patience = 0.0
     /// After so many seconds the user may have gone away, so that what went wrong stays until it was read.
@@ -149,6 +157,19 @@ private struct NoTrash: TrashCan { func put(_ path: String) throws -> String { t
         NSPasteboard.general.writeObjects(paths.map { NSURL(fileURLWithPath: $0, isDirectory: false) })
     }
     override func openTerminal(_ folder: String, _ settings: Settings, failed: @escaping @MainActor (String) -> Void) { Terminal.open(folder, settings, failed: failed) }
-    override func popUp(_ menu: NSMenu, at point: NSPoint, in view: NSView) { menu.popUp(positioning: nil, at: point, in: view) }
+    override func screen(around rect: NSRect) -> NSRect {
+        let middle = NSPoint(x: rect.midX, y: rect.midY)
+        return (NSScreen.screens.first { NSMouseInRect(middle, $0.frame, false) } ?? .main)?.visibleFrame ?? screenOfTests
+    }
+    override var wantsContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    /// macOS fills a menu of services when somebody looks into it: a user, or a screen reader as here. It keeps what it found for a moment,
+    /// also when something else is selected by then, so each time a new menu is the one of services, and then the one at the top of the screen again.
+    override func fill(_ services: NSMenu) {
+        let usual = NSApp.servicesMenu
+        NSApp.servicesMenu = services
+        _ = services.accessibilityChildren()
+        // Meanwhile the menu at the top of the screen may have been made anew.
+        if NSApp.servicesMenu === services { NSApp.servicesMenu = usual }
+    }
     override func quit() { NSApp.terminate(nil) }
 }

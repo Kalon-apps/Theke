@@ -32,7 +32,7 @@ if a[6] == "admin" {
     worker.administrator = StandInWindow()
     worker.hand.isForeign = { $0.mode & 0o1000 != 0 }
 }
-let answers: [String: Conflict.Answer] = ["replace": .replace, "merge": .merge, "keepBoth": .keepBoth]
+let answers: [String: Conflict.Answer] = ["replace": .replace, "merge": .merge, "keepBoth": .keepBoth, "loosen": .merge]
 let change: Change
 switch a[5] {
 case "copy": change = .copy(paths, to: a[7])

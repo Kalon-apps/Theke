@@ -158,7 +158,7 @@ import Testing
 
 @Suite(.serialized, .enabled(if: SmallDisk.areWanted)) struct ReviewedDiskTests {
     @Test func savedAtEveryStepOnAnotherDisk() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         ReviewedTests.saveAtEveryStep("disk/out") {
             for old in ["in", "disk/out", "trash", "disk/trash", "notes"] where access(b.p(old), F_OK) == 0 { b.folder.remove(old) }
@@ -168,7 +168,7 @@ import Testing
     }
     /// exFAT gives an empty file another number each time.
     @Test(arguments: ["ExFAT", "MS-DOS FAT32"]) func emptyFiles(kind: String) {
-        let b = Bench(), disk = SmallDisk(b, kind)
+        let (b, disk) = Bench.withDisk(kind)
         defer { disk.takeAway() }
         b.folder.folder("disk/trash"); b.folder.folder("disk/to"); b.folder.file("disk/a", "")
         let start = b.tree("disk")
@@ -180,7 +180,7 @@ import Testing
     }
     /// The power goes while a copy is still in the memory of the disk: the file is there, but not all that was in it.
     @Test func aCopyCutShortIsFound() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         b.folder.folder("disk/trash"); b.folder.folder("disk/out"); b.folder.file("in/good", "good"); b.folder.file("in/one", String(repeating: "x", count: 5000))
         var wasCut = false
@@ -203,7 +203,7 @@ import Testing
     }
     /// A file with holes takes no more room than it did.
     @Test func holesStayHoles() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         let f = open(b.folder.file("in/image", "start"), O_WRONLY); ftruncate(f, 300_000_000); pwrite(f, "end", 3, 299_999_997); close(f)
         #expect(b.worker.perform(.copy([b.p("in/image")], to: disk.path)).problems == [])

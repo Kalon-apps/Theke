@@ -48,7 +48,7 @@ import Testing
     }
     /// Ended while the original is being removed; then the user renames the only whole one.
     @Test func aRenamedCopyAfterACrash() {
-        let b = Bench(), disk = SmallDisk(b, "APFS", megabytes: 20); defer { disk.takeAway(force: true) }
+        let (b, disk) = Bench.withDisk("APFS"); defer { disk.takeAway(force: true) }
         var seen: Set<Int> = []
         for step in 1...80 {
             fresh(b)
@@ -72,7 +72,7 @@ import Testing
     }
     /// Ended during the second item. The user goes on working in the first, which is whole.
     @Test func workInAWholeCopyAfterACrash() {
-        let b = Bench(), disk = SmallDisk(b, "APFS", megabytes: 20); defer { disk.takeAway(force: true) }
+        let (b, disk) = Bench.withDisk("APFS"); defer { disk.takeAway(force: true) }
         var tried = 0
         for step in 1...80 {
             fresh(b)
@@ -92,7 +92,7 @@ import Testing
         #expect(tried > 4)
     }
     @Test func lookingAtTheCopiesCanBeStoppedAndGoesOnLater() {
-        let b = Bench(), disk = SmallDisk(b, "APFS", megabytes: 20); defer { disk.takeAway(force: true) }
+        let (b, disk) = Bench.withDisk("APFS"); defer { disk.takeAway(force: true) }
         for step in (5...60).reversed() {
             fresh(b); b.folder.file("in/one", String(repeating: "x", count: 3_000_000)); b.folder.file("in/two", "2")
             guard CrashTests.run([b.path, b.p("notes"), b.p("trash"), "\(step)", "copy", "-", b.p("disk/o"), b.p("in/one"), b.p("in/two")]) == nil, b.folder.text("disk/o/one") != nil else { continue }
@@ -103,7 +103,7 @@ import Testing
         Issue.record("never interrupted")
     }
     @Test(arguments: ["ExFAT", "MS-DOS FAT32"]) func namesOfMacOSOnOtherDisks(system: String) {
-        let b = Bench(), disk = SmallDisk(b, system, megabytes: 60); defer { disk.takeAway(force: true) }
+        let (b, disk) = Bench.withDisk(system); defer { disk.takeAway(force: true) }
         let photo = b.folder.file("in/d/photo.jpg", "p"); setxattr(photo, "org.test.mark", "hello", 5, 0, 0)
         b.folder.file("in/d/._photo.jpg", "some bytes of another system")
         let start = b.tree("in"), o = b.worker.perform(.move([b.p("in/d")], to: disk.path))
