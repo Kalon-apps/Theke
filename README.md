@@ -73,7 +73,7 @@ and delete. It is off by default because it is new.
   changed since stays as it is. What a file held that another program had not saved yet, nobody can bring back.
 - **What is held can go, too, after one question:** folders that macOS protects (Music, Desktop …), locked items, and items in a
   read-only folder of yours. That works for moving, renaming, deleting and the Trash. `Cmd + Z` and Put Back bring them back with
-  their protection and lock, and a moved item keeps them. Your home folder, its Library as a whole, and what is a part of macOS stay.
+  their protection and lock, and a moved item keeps them, as far as the other disk has a place for that. Your home folder, its Library as a whole, and what is a part of macOS stay.
 - Three commands delete permanently, and they ask every time, with a key of their own for yes (`Y`): Delete Permanently (`Option + Cmd + Backspace`), `Cmd + Backspace` in the Trash itself, and Empty Trash.
 
 What a copy doesn't keep: special access lists (ACLs), hard links (each becomes a file of its own), and on another

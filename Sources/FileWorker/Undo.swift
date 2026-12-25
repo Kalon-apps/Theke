@@ -76,7 +76,7 @@ extension Worker {
     /// What there is to do for the steps of one item: what comes back from another disk is copied and compared.
     func size(_ steps: [Step]) -> Int64 {
         var size: Int64 = 1
-        for case .removed(_, let twin?) in steps {
+        for case .removed(_, let twin?, _) in steps {
             let (parent, name) = Worker.split(twin)
             if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, f in size += ((f.kind == .file ? f.size : 0) + 1) * 2 } }
         }
@@ -129,7 +129,7 @@ extension Worker {
                 guard let to else { throw Refusal(name: Worker.name(from), trouble: .notThere) }
                 do { _ = try facts(to) } catch Trouble.noPermission { throw Refusal(name: Worker.name(from), trouble: .trashClosed) }
                 go(from, to); add(to, .mark(mark))
-            case .removed(let path, let twin):
+            case .removed(let path, let twin, _):
                 guard twin != nil else { throw Refusal(name: Worker.name(path), trouble: .notThere) }
                 go(path, nil)
             case .marked(let path, let mark, let was, let now): add(path, .marks(mark, was: was, now: now))
@@ -213,9 +213,9 @@ extension Worker {
             case .trashed(let from, let to, _):
                 guard let to else { throw Trouble.notThere }
                 results.append(try move(to, to: from, replacing: nil))
-            case .removed(let path, let twin):
+            case .removed(let path, let twin, let marks):
                 guard let twin else { throw Trouble.notThere }
-                results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true))
+                results.append(try carry(.copy, twin, to: path, replacing: nil, isLast: true, marks: marks))
             case .marked(let path, let mark, let was, let now): results.append(try setMarks(path, mark, from: now, to: was))
             case .partGone: throw Trouble.partGone
             case .renamed(let moves): results += try renameAll(moves.reversed().map { Moved(from: $0.to, to: $0.from, mark: $0.mark) })

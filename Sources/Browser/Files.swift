@@ -58,9 +58,11 @@ extension BrowserController {
             changes.leaving = paths
             return start(.trash(paths)) { _ in changes.leaving = nil }
         }
-        // One question for both.
+        // One question for both, unless something else was done meanwhile.
+        let acts = acts
         lookUp({ $0.held(paths) }) { window, held in
-            window.ask(.init(title: window.title(paths, held, .trash(paths)).title, lines: window.lines(about: held, of: paths.count), answers: [
+            guard acts == window.acts, window.question == nil, window.renaming == nil else { return }
+            window.ask(.init(title: window.title(paths, held, .trash(paths)).title, lines: window.lines(about: held, of: paths), answers: [
                 .init(title: "Move to Trash", key: "return") { [weak window] _ in window?.start(.trash(paths), agreed: held) },
                 .init(title: "Cancel", key: "escape") { _ in },
             ]))
@@ -105,7 +107,7 @@ extension BrowserController {
             countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path), of: paths) { [weak self] inside, isAll, held in
                 guard let self else { return }
                 let count = inside == 0 ? (isAll ? "" : "The contents will be deleted, too. They could not be counted.") : "Including the contents, \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be deleted."
-                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + lines(about: held, of: paths.count, isDeleting: true) + [("", "This can't be undone.")], answers: [
+                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + lines(about: held, of: paths, isDeleting: true) + [("", "This can't be undone.")], answers: [
                     .init(title: "Cancel", key: "escape") { _ in },
                     .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths), agreed: held) },
                 ]))

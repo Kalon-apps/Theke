@@ -23,14 +23,17 @@ public final class TestFolder {
     }
 
     /// Takes off whatever keeps something in the folder from being removed. Follows no link and stays on this disk.
-    private func loosen() {
-        var ways: [UnsafeMutablePointer<CChar>?] = [strdup(path), nil]
+    private func loosen() { loosenAll("") }
+    /// The same for a part of it.
+    public func loosenAll(_ name: String) {
+        var ways: [UnsafeMutablePointer<CChar>?] = [strdup(name.isEmpty ? path : inside(name)), nil]
         defer { free(ways[0]) }
         guard let all = fts_open(&ways, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return }
         defer { fts_close(all) }
         while let one = fts_read(all) {
-            guard one.pointee.fts_info != UInt16(FTS_DP), let place = one.pointee.fts_path, one.pointee.fts_info != UInt16(FTS_SL), one.pointee.fts_info != UInt16(FTS_SLNONE) else { continue }
+            guard one.pointee.fts_info != UInt16(FTS_DP), let place = one.pointee.fts_path else { continue }
             lchflags(place, 0)
+            guard one.pointee.fts_info != UInt16(FTS_SL), one.pointee.fts_info != UInt16(FTS_SLNONE) else { continue }
             Self.setAccess(String(cString: place), "")
             if one.pointee.fts_info != UInt16(FTS_F) { chmod(place, 0o700) }
         }

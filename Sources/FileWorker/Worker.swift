@@ -126,6 +126,8 @@ public final class Worker: @unchecked Sendable {
     var isLoosening = false { didSet { hand.mayUnprotect = isLoosening } }
     /// Asks for that when it is found out only on the way.
     var askToLoosen: ((Held) -> Bool)?
+    /// What the user has said yes to in this change.
+    var agreed = Held()
     /// Something comes back to where it was, so a read-only folder may take it. Otherwise nothing is put into one.
     var opensGoals = false
     /// What is open until the change is over.
@@ -140,9 +142,11 @@ public final class Worker: @unchecked Sendable {
 
     /// Whole disks, Home itself and the folders of macOS are never touched, whatever is asked.
     public static func belongsToUser(_ path: String) -> Bool {
-        if path == "/" || path == NSHomeDirectory() || path == NSHomeDirectory() + "/Library" { return false }
+        if path == "/" || path == NSHomeDirectory() || path == NSHomeDirectory() + "/Library" || path == NSHomeDirectory() + "/.Trash" { return false }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         if parts.count == 2, parts[0] == "Volumes" || parts[0] == "Users" { return false }
+        // The Trash of a disk, and in it the one of each user.
+        if parts.count < 5, parts.count > 2, parts[0] == "Volumes", parts[2] == ".Trashes" { return false }
         if parts.count == 1 { return !["System", "Library", "Applications", "Users", "Volumes", "bin", "sbin", "usr", "etc", "var", "tmp", "private", "dev", "cores", "opt", "home"].contains(parts[0]) }
         return !["System", "bin", "sbin", "dev"].contains(parts[0]) && !(parts[0] == "usr" && parts[1] != "local")
     }
@@ -165,12 +169,14 @@ public final class Worker: @unchecked Sendable {
     public func perform(_ change: Change, ask: @escaping Ask = { _ in (.stop, false) }, loosen: ((Held) -> Bool)? = nil, goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome {
         passed = []
         // What was allowed when it was thrown away is allowed when its return is undone.
-        isLoosening = if case .putBack(let all) = change { all.contains { lost($0.path) != nil } } else { false }
+        isLoosening = if case .putBack(let all) = change, case let lost = allLost() { all.contains { self.lost($0.path, lost) != nil } } else { false }
+        agreed = Held()
         askToLoosen = loosen
         defer { askToLoosen = nil }
         if let loosen, case let held = held(change), !held.isEmpty {
             guard loosen(held) else { return .stopped(Worker.title(change)) }
             isLoosening = true
+            agreed = held
         }
         return withRoom { self.carryOut(change, ask, goOn, tell) }
     }
@@ -271,7 +277,19 @@ public final class Worker: @unchecked Sendable {
     }
 
     func deleteAll(_ paths: [String], _ outcome: inout Outcome) throws {
-        for path in paths { let (parent, name) = Worker.split(path); if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, _ in course.total += 1 } } }
+        var held = Held()
+        for path in paths {
+            let (parent, name) = Worker.split(path)
+            guard let folder = try? Folder(parent), case let full = folder.path(folder.stored(name)) else { continue }
+            var isAny = false
+            try? hand.walk(folder, name) { below, f in
+                course.total += 1
+                isAny = isAny || !below.isEmpty && isHeld(full + below, f)
+            }
+            if isAny { held.inside.append(full) }
+        }
+        // All of them in one question, before the first one goes.
+        try agree(held)
         try each(paths, &outcome) { path in try self.delete(path); return nil }
     }
 
@@ -362,18 +380,23 @@ public final class Worker: @unchecked Sendable {
     /// What there is to do, for the progress, and whether there is room for it.
     private func measure(_ paths: [String], _ target: Folder, isCopy: Bool) throws {
         guard let device = target.facts?.device else { return }
-        var room: Int64 = 0
+        var room: Int64 = 0, held = Held()
         let hasHoles = target.can(0, VOL_CAP_FMT_SPARSE_FILES)
         for path in paths {
             let (parent, name) = Worker.split(path)
             guard let folder = try? Folder(parent), let facts = try? folder.facts(name), isCopy || facts.device != device else { continue }
-            try? hand.walk(folder, name) { _, facts in
+            var isAny = false
+            let full = folder.path(folder.stored(name)), leaves = !isCopy && facts.device != device
+            try? hand.walk(folder, name) { below, facts in
+                isAny = isAny || leaves && !below.isEmpty && isHeld(full + below, facts)
                 let size = (facts.kind == .file ? facts.size : 0) + 1
                 if facts.device != device { room += facts.kind == .file && hasHoles ? facts.room + 1 : size }
                 course.total += facts.device != device && !isCopy ? size * 2 : size
                 guard course.goOn() else { throw Trouble.stopped }
             }
+            if isAny { held.inside.append(full) }
         }
+        try agree(held)
         if room > 0, target.room < room, target.mostRoom < room { throw Trouble.full }
     }
 
@@ -410,7 +433,7 @@ public final class Worker: @unchecked Sendable {
                         goal = target.stored(goal)
                     case .merge:
                         guard conflict.canMerge else { throw Trouble.taken }
-                        return try merge(source, name, into: Folder(name, in: target), isCopy: isCopy, &answers, &outcome)
+                        return try merge(source, name, into: Folder(name, in: target), isCopy: isCopy, isFirst: !isMerging, &answers, &outcome)
                     }
                 }
             }
@@ -449,8 +472,10 @@ public final class Worker: @unchecked Sendable {
     }
 
     /// The items of one folder go into another, one by one. What was not taken stays where it was.
-    private func merge(_ parent: Folder, _ name: String, into target: Folder, isCopy: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
+    private func merge(_ parent: Folder, _ name: String, into target: Folder, isCopy: Bool, isFirst: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
         let source = try Folder(name, in: parent), before = outcome.count
+        // What is in the folders one of the two has as well is asked about too, before the first item goes.
+        if !isCopy, isFirst { try agree(heldInMerge(source, target)) }
         let children = try source.items().filter { $0 != ".DS_Store" }.sorted { $0.precomposedStringWithCanonicalMapping < $1.precomposedStringWithCanonicalMapping }, after = answers.toCome
         let paths = children.map(source.path)
         var noted = 0
@@ -550,27 +575,34 @@ public final class Worker: @unchecked Sendable {
     }
 
     /// Copy, and for another disk compare and remove the original.
+    /// `marks`: what held it and what is in it before it went to the other disk, now that it comes back.
     /// `isLast`: what it is copied from goes afterwards, so the copy is compared and written out here too.
-    func carry(_ kind: Plan.Kind, _ from: String, to goal: String, replacing old: Facts?, isLast: Bool = false) throws -> String {
+    func carry(_ kind: Plan.Kind, _ from: String, to goal: String, replacing old: Facts?, isLast: Bool = false, marks: [String: Marks]? = nil) throws -> String {
         let (parent, given) = Worker.split(from), (targetParent, new) = Worker.split(goal)
         let source = try Folder(parent), target = try Folder(targetParent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         let isMove = kind == .cross, isCareful = isMove || isLast
-        var before: UInt64 = 0, leaving: Folder?
+        var before: UInt64 = 0, leaving: Folder?, held: [String: Marks]?
         if opensGoals { try open(target) }
         if isMove {
             try open(source)
             if access(source.path, W_OK) != 0 { throw reason(source, name) }
             // Everything that could keep the original from being taken away is looked at before the long copying.
-            try lookBeforeRemoving(source, name, facts)
+            held = try lookBeforeRemoving(source, name, facts)
+            let own = try hand.marks(name, in: source, withTags: false, withAccess: true)
+            if own.isLocked || own.acl != "" { held?[""] = own }
             // A folder that can only be read says no here too, but its owner may move it.
             if facts.kind != .link, access(source.path(name), _DELETE_OK) != 0, try loosening(source, name, facts) == nil, case let why = reason(source, name), facts.kind == .file || why != .guarded { throw why }
             leaving = try workFolder(in: source)
         }
         if isCareful { before = try hand.fingerprint(source, name) }
         let work = try workFolder(in: target)
-        let plan = Plan(kind: kind, source: source.path(name), target: target.path(new), work: work.path(new), leaving: leaving?.path(name), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number,
-                        loosening: isCareful ? try loosening(source, name, facts) : nil)
+        var plan = Plan(kind: kind, source: source.path(name), target: target.path(new), work: work.path(new), leaving: leaving?.path(name), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number,
+                        loosening: isCareful ? try loosening(source, name, facts) : nil, marks: held?.isEmpty == false ? held : nil)
+        if let end = marks?[""] {
+            let now = try hand.marks(name, in: source, withTags: false, withAccess: true)
+            plan.loosening = Loosening(start: now, open: plan.loosening?.open ?? now, end: end)
+        }
         course.isCareful = isCareful
         course.dropsLocks = !isCareful
         clean(in: source.path(name))
@@ -582,6 +614,14 @@ public final class Worker: @unchecked Sendable {
             if isCareful {
                 try hand.compare(source, name, work, new, course)
                 guard try hand.fingerprint(source, name) == before else { throw Trouble.changedMeanwhile }
+            }
+            // The deepest first: in a locked folder nothing can be changed any more.
+            for (path, mark) in (marks ?? [:]).sorted(by: { $0.key.utf8.count > $1.key.utf8.count }) where !path.isEmpty {
+                let (above, child) = Worker.split(work.path(new) + path), inside = try Folder(above)
+                var now = try hand.marks(child, in: inside, withTags: false, withAccess: true)
+                let was = now
+                (now.mode, now.isLocked, now.acl) = (mark.mode, mark.isLocked, mark.acl)
+                try hand.bring(child, in: inside, from: was, to: now)
             }
             if course.hasWritten { try journal.add(.written(at: Worker.now())) }
             guard let copied = try work.facts(new) else { throw Trouble.changedMeanwhile }

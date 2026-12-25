@@ -39,16 +39,16 @@ import Testing
     @Test(arguments: [true, false]) func aFolderIsRenamedOnTheWay(kill: Bool) { SecondReviewedTests.renamedAtEveryStep("out", kill: kill) { Bench() } }
 
     /// Nothing in it can be deleted that has this mark.
-    static func protect(_ path: String, _ on: Bool) {
+    static func protect(_ path: String, _ on: Bool, _ word: String = "delete") {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/chmod")
-        p.arguments = on ? ["+a", "everyone deny delete", path] : ["-N", path]
+        p.arguments = on ? ["+a", "everyone deny " + word, path] : ["-N", path]
         try! p.run(); p.waitUntilExit()
     }
 
-    /// Protected in a folder that can only be read: macOS says no to all in there, so only the removal itself finds out. Anything else is seen before.
+    /// A folder that can only be read, and says that nothing may be deleted from it: only the removal itself finds out. Anything else is seen before.
     static func hideProtected(_ path: String, _ on: Bool) {
-        chmod(path, 0o755); protect(path + "/keep", on); if on { chmod(path, 0o555) }
+        chmod(path, 0o755); protect(path, on, "delete_child"); if on { chmod(path, 0o555) }
     }
     @Test func aDeletionThatEndsHalfwaySaysSo() {
         let b = Bench()
@@ -188,7 +188,7 @@ import Testing
 
     /// The old one can't go to the Trash, so everything is taken back, the original too.
     @Test func noTrashForTheReplacedOne() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         b.folder.file("in/a", "new"); b.folder.file("disk/a", "old")
         b.trash.trouble = .noTrash
@@ -197,7 +197,7 @@ import Testing
     }
 
     @Test func undoOfAMoveThatLeftARest() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         for name in (1...30).map({ "f\($0)" }) + ["shut/keep"] { b.folder.file("in/dir/" + name, name) }
         SecondReviewedTests.hideProtected(b.p("in/dir/shut"), true)
@@ -210,7 +210,7 @@ import Testing
 
     /// Before the only other copy is deleted, what was brought back is on its disk.
     @Test func whatComesBackIsWrittenOutFirst() {
-        let b = Bench(), disk = SmallDisk(b, "APFS")
+        let (b, disk) = Bench.withDisk("APFS")
         defer { disk.takeAway() }
         b.folder.file("in/a", String(repeating: "x", count: 3_000_000))
         _ = b.worker.perform(.move([b.p("in/a")], to: disk.path))
@@ -224,7 +224,7 @@ import Testing
     }
 
     @Test(arguments: ["ExFAT", "MS-DOS FAT32"], ["copy", "move"]) func endedBeforeEveryStepOnASimpleDisk(system: String, what: String) {
-        let b = Bench(), disk = SmallDisk(b, system)
+        let (b, disk) = Bench.withDisk(system)
         defer { disk.takeAway() }
         for (goal, from) in [("disk/out", "in"), ("disk/out", "disk/in")] {
             for step in 1...80 {
