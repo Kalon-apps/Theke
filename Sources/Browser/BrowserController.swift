@@ -36,7 +36,7 @@ import FileWorker
     var about: AboutView?
     var info: InfoView?
     var renameSheet: RenameView?
-    var isLookingIntoTrash = false
+    var isLookingUp = false
     let quickLook = QuickLook()
     private(set) lazy var spring = Spring(self)
     private let previewLoader = PreviewLoader()

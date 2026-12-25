@@ -15,7 +15,8 @@ import TestFolders
         if let config = vim ? Stage.withVim(config ?? "") : config { home.file(".config/\(Product.command)/config.toml", config) }
         outside.trash = StandInTrash(home.path + "/.Trash")
         let inside = home.path + "/"
-        outside.mayTouch = { $0.hasPrefix(inside) }
+        // As `Worker.belongsToUser` has it for the real one.
+        outside.mayTouch = { $0.hasPrefix(inside) && $0 != inside + "Library" }
         app = App(Surroundings(["HOME": home.path]), outside, forcedDark: dark)
         window = app.openWindow([folder.isEmpty ? home.path : home.path + "/" + folder], size: size)
         await settle()
