@@ -14,6 +14,8 @@ import BrowserCore
     /// A drag over free space; nil when nothing is under it.
     func rows(_ view: RowsView, dragged over: IndexSet)
     func rows(_ view: RowsView, menuFor row: Int?) -> NSMenu?
+    /// A screen reader asks for the menu, without a place for it.
+    func rows(_ view: RowsView, showsMenuFor row: Int?)
     /// The pressed row is dragged away.
     func rows(_ view: RowsView, drag row: Int, _ event: NSEvent)
     func rows(_ view: RowsView, dragOver row: Int?, _ info: NSDraggingInfo) -> NSDragOperation
@@ -499,6 +501,7 @@ import BrowserCore
         elements = elements.filter { rows.contains($0.key) }
         return rows.map(element)
     }
+    override func accessibilityPerformShowMenu() -> Bool { owner?.rows(self, showsMenuFor: model.cursor); return true }
     override func accessibilitySelectedChildren() -> [Any]? { (accessibilityChildren() as? [RowElement])?.filter { model.isSelected($0.row) } }
     private func element(_ row: Int) -> RowElement {
         let e = elements[row] ?? RowElement(row)
@@ -508,6 +511,7 @@ import BrowserCore
         let details = part == .list ? look.settings.columns.map { value($0, row, entry) } : [model.kind(row).name]
         let mark = RowMark(row, model)
         e.press = { [weak self] in self.map { view in mark.row(in: view.model).map { view.owner?.rows(view, opened: $0) } } }
+        e.showMenu = { [weak self] in self.map { view in mark.row(in: view.model).map { view.owner?.rows(view, showsMenuFor: $0) } } }
         e.setAccessibilityParent(self)
         e.setAccessibilityRole(.staticText)
         let under = model.headings.isEmpty ? [] : [model.headings[flow.group(of: row)].title]
@@ -527,9 +531,10 @@ import BrowserCore
 
 @MainActor final class RowElement: NSAccessibilityElement {
     let row: Int
-    var press: (() -> Void)?
+    var press: (() -> Void)?, showMenu: (() -> Void)?
     init(_ row: Int) { self.row = row }
     override func accessibilityPerformPress() -> Bool { press?(); return true }
+    override func accessibilityPerformShowMenu() -> Bool { showMenu?(); return true }
 }
 
 extension RowsView: NSDraggingSource {

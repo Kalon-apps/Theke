@@ -47,7 +47,8 @@ and delete. It is off by default because it is new.
 - `Option + Cmd + Z` compresses the selection into a zip (or tar.gz, tar.xz, tar), `Option + Cmd + X` extracts zip, tar, 7z, rar and whatever else
   macOS can read, also with a password. Names and links in an archive can never lead out of the folder it is extracted to.
 - Several files at once can be renamed with a preview of every new name, put into a new folder, tagged, or locked. The
-  right-click menu, the menu bar and the Command Palette have everything, each with its shortcut.
+  right-click menu, the menu bar and the Command Palette have everything, each with its shortcut. The right-click menu has the
+  font, colors and corners of the window; the services of other programs are in it, too.
 - **`Cmd + Z` undoes, `Shift + Cmd + Z` redoes,** also after the program was closed. It looks at all files of a change first: if one of
   them has changed since, or can't go back, none is touched and it says which one; the next `Cmd + Z` goes on with what came
   before. To take something back out of the Trash, macOS wants the

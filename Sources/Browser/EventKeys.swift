@@ -38,6 +38,14 @@ extension KeyChord {
         return (String(sign), shifted[sign].map(String.init) ?? sign.uppercased())
     }
 
+    /// The key of an entry that isn't ours.
+    @MainActor init?(of item: NSMenuItem) {
+        // Arrows and the like have no character that could be read.
+        guard let sign = item.keyEquivalent.unicodeScalars.first, sign.value > 0x20, sign.value != 0x7F, sign.value < 0xF700 else { return nil }
+        let flags = item.keyEquivalentModifierMask, names = [(NSEvent.ModifierFlags.command, "cmd"), (.option, "alt"), (.control, "ctrl"), (.shift, "shift")]
+        self.init((names.filter { flags.contains($0.0) }.map(\.1) + [item.keyEquivalent]).joined(separator: "+"))
+    }
+
     /// For the menus, which show one key beside each command.
     var menuKey: (key: String, modifiers: NSEvent.ModifierFlags)? {
         var flags: NSEvent.ModifierFlags = []

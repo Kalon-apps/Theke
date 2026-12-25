@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 @MainActor final class MenuLine: NSMenuItem, NSMenuItemValidation {
     private let run: () -> Void
     private(set) var command: Command?
+    /// The keys that do the same, the one people should learn first. A menu of ours shows it in words; the one at the top of the screen shows `keyEquivalent` with the signs of macOS.
+    var keys: [KeySequence] = []
     private let mayRun: Bool
     init(_ title: String, isOn: Bool = false, isEnabled: Bool = true, _ run: @escaping () -> Void) {
         (self.run, mayRun) = (run, isEnabled)
@@ -23,22 +25,30 @@ import UniformTypeIdentifiers
     convenience init(_ command: Command, _ app: App, title: String? = nil, isOn: Bool = false, isEnabled: Bool = true, run: (() -> Void)? = nil) {
         self.init(title ?? command.title, isOn: isOn, isEnabled: isEnabled && !app.settings.isOff(command)) { [weak app] in if let run { run() } else { app?.run(command) } }
         self.command = command
-        if let key = app.keyMap.keys(for: command).first(where: { $0.count == 1 && $0[0].modifiers.contains(.command) })?[0].menuKey {
+        keys = app.keyMap.keys(for: command)
+        if let key = keys.first(where: { $0.count == 1 && $0[0].modifiers.contains(.command) })?[0].menuKey {
             keyEquivalent = key.key
             keyEquivalentModifierMask = key.modifiers
         }
     }
 }
 
+@MainActor extension NSMenuItem {
+    /// The keys that do the same: ours, or the one macOS gave to a service.
+    var shortcuts: [KeySequence] { (self as? MenuLine)?.keys ?? KeyChord(of: self).map { [[$0]] } ?? [] }
+    var shortcut: String? { shortcuts.first?.spelled }
+}
+
 extension NSMenu {
     /// nil is a line between two groups. Commands that aren't built yet are left out, and with them the lines and menus that would have nothing to hold.
+    /// An empty menu with a delegate stays: it is filled when it is opened.
     @MainActor static func make(_ title: String = "", _ items: [NSMenuItem?]) -> NSMenu {
         let menu = NSMenu(title: title)
         menu.autoenablesItems = false
         var isNewGroup = false
         for item in items {
             guard let item else { isNewGroup = menu.numberOfItems > 0; continue }
-            if (item as? MenuLine)?.command?.isBuilt == false || item.submenu.map({ $0.numberOfItems == 0 && $0 !== NSApp.servicesMenu }) == true { continue }
+            if (item as? MenuLine)?.command?.isBuilt == false || item.submenu.map({ $0.numberOfItems == 0 && $0.delegate == nil }) == true { continue }
             if isNewGroup { menu.addItem(.separator()); isNewGroup = false }
             menu.addItem(item)
         }
@@ -102,6 +112,77 @@ extension App: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) { for case let line as MenuLine in menu.items { line.state = line.command.flatMap { frontWindow?.isOn($0) } == true ? .on : .off } }
 }
 
+/// What other programs offer for the selected files. Only macOS knows that, so it is asked when the menu is opened.
+@MainActor final class ServicesMenu: NSMenu, NSMenuDelegate {
+    private let outside: Outside
+    init(_ outside: Outside) {
+        self.outside = outside
+        super.init(title: "Services")
+        delegate = self
+    }
+    required init(coder: NSCoder) { fatalError() }
+    func menuNeedsUpdate(_ menu: NSMenu) { if items.isEmpty { outside.fill(self) } }
+}
+
+extension NSMenu {
+    /// For the text that is being written in a field.
+    @MainActor static func ofText(_ text: NSText, isSecret: Bool) -> NSMenu {
+        func line(_ title: String, _ key: String, isEnabled: Bool = true, _ run: @escaping (NSText) -> Void) -> NSMenuItem {
+            let line = MenuLine(title, isEnabled: isEnabled) { [weak text] in text.map(run) }
+            line.keys = [KeySequence(keys: key)!]
+            return line
+        }
+        let canCopy = text.selectedRange.length > 0 && !isSecret
+        return .make("", [line("Cut", "cmd+x", isEnabled: canCopy) { $0.cut(nil) }, line("Copy", "cmd+c", isEnabled: canCopy) { $0.copy(nil) }, line("Paste", "cmd+v") { $0.paste(nil) }, nil,
+                          line("Select All", "cmd+a") { $0.selectAll(nil) }])
+    }
+}
+
+extension App {
+    /// Shows any menu but the one at the top of the screen: below a button or the pointer, in the look of the program.
+    /// `isPressed`: the button that opened it is still down, and an entry can be chosen by letting it go there.
+    func popUp(_ menu: NSMenu, around rect: NSRect, in view: NSView, isPressed: Bool = false) {
+        guard let window = view.window else { return }
+        popUpMenu?.close()
+        let new = PopUpMenu(menu, look, outside, around: window.convertToScreen(view.convert(rect, to: nil)), over: window, isPressed: isPressed)
+        new.onClose = { [weak self] in self?.popUpMenu = nil }
+        popUpMenu = new
+    }
+
+    /// The right button, or the left one with Ctrl. true if there was a menu at that place. Without this macOS would show it in its own look.
+    func opensMenu(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard event.asksForMenu else { return false }
+        var place = window.contentView?.superview?.hitTest(event.locationInWindow)
+        while let view = place {
+            if let field = view as? NSTextField, field.isEditable, field.currentEditor() == nil { window.makeFirstResponder(field) }
+            let text = view as? NSText ?? (view as? NSTextField)?.currentEditor()
+            (text as? NSTextView)?.selectWord(at: event)
+            if let menu = text.map({ NSMenu.ofText($0, isSecret: $0.delegate is NSSecureTextField) }) ?? view.menu(for: event) {
+                popUp(menu, around: NSRect(origin: view.convert(event.locationInWindow, from: nil), size: .zero), in: view, isPressed: true)
+                return true
+            }
+            place = view.superview
+        }
+        return false
+    }
+}
+
+extension NSEvent {
+    /// The right button, or the left one with Ctrl.
+    var asksForMenu: Bool { type == .rightMouseDown || type == .leftMouseDown && modifierFlags.contains(.control) }
+}
+
+extension NSTextView {
+    /// As in every text of macOS, its menu is for the word under the pointer, unless that is part of what is selected.
+    fileprivate func selectWord(at event: NSEvent) {
+        guard let window else { return }
+        // The letter under the pointer; behind the text there is none, only the place to paste.
+        let i = characterIndex(for: window.convertPoint(toScreen: event.locationInWindow)), length = (string as NSString).length
+        guard i < length else { return setSelectedRange(NSRange(location: length, length: 0)) }
+        if !NSLocationInRange(i, selectedRange()) { setSelectedRange(selectionRange(forProposedRange: NSRange(location: i, length: 0), granularity: .selectByWord)) }
+    }
+}
+
 extension BrowserController {
     /// For the commands that choose or switch something: whether it is so now.
     func isOn(_ command: Command) -> Bool {
@@ -140,7 +221,7 @@ extension BrowserController {
         }
         func all(_ commands: Command?...) -> [NSMenuItem?] { commands.map { $0.map { line($0) } } }
         let looking = all(.show_info, .quick_preview)
-        if isInTrash { return .make("", app.whyOff + all(.put_back, .delete_for_good, nil) + looking + all(.copy_files, .copy_path, nil, .empty_trash)) }
+        if isInTrash { return .make("", app.whyOff + all(.put_back, .delete_for_good, nil) + looking + all(.copy_files, .copy_path) + [services()] + all(nil, .empty_trash)) }
 
         if pane.archive != nil {
             let isFolder = rows.count == 1 && shown.entry(rows[0]).opensAsFolder
@@ -156,16 +237,22 @@ extension BrowserController {
         if pane.found != nil, one != nil, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Show in Enclosing Folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         items += [nil] + app.whyOff + all(.trash, .delete_for_good, nil) + looking + all(one == nil ? .rename_many : .rename, .duplicate, .make_alias) + (one == nil ? all(.folder_with_selection) : [])
         items += all(nil, .compress, .compress_as) + (areArchives ? all(.extract, .extract_to) : [])
-        items += [nil, line(.cut_files, "Cut"), line(.copy_files), line(.paste), line(.copy_path, one == nil ? "Copy Paths" : nil)] + all(nil, .edit_tags, .share)
+        items += [nil, line(.cut_files, "Cut"), line(.copy_files), line(.paste), line(.copy_path, one == nil ? "Copy Paths" : nil)] + all(nil, .edit_tags, .share) + [services()]
         let more = [line(.copy_name, one == nil ? "Copy Names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin from Sidebar" : "Pin to Sidebar")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other) + ownLines(for: paths)
         return .make("", items + [nil, NSMenu.line("More", .make("", more))])
     }
 
+    private func services() -> NSMenuItem { NSMenu.line("Services", ServicesMenu(app.outside)) }
+
     /// The user's own commands, for the items the menu was opened for.
     private func ownLines(for paths: [String]) -> [NSMenuItem?] {
-        [nil] + app.ownCommands.map { c in MenuLine(c.name) { [weak self] in
-            if paths.isEmpty { self?.run(c) } else { self?.ifStillChosen(paths) { self?.run(c) } }
-        } }
+        [nil] + app.ownCommands.map { c in
+            let line = MenuLine(c.name) { [weak self] in
+                if paths.isEmpty { self?.run(c) } else { self?.ifStillChosen(paths) { self?.run(c) } }
+            }
+            line.keys = c.key.map { [[$0]] } ?? []
+            return line
+        }
     }
 
     /// For the folder itself.

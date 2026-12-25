@@ -121,7 +121,7 @@ import BrowserCore
         let bar = searchBar ?? SearchBar(owner.look)
         if searchBar == nil {
             bar.onChange = { [weak self] text in self.map { $0.owner.turn(to: $0); $0.owner.search(text) } }
-            bar.popUp = { [weak self] in self?.owner.app.outside.popUp($0, at: $1, in: $2) }
+            bar.popUp = { [weak self] in self?.owner.app.popUp($0, around: $1, in: $2) }
             card.addSubview(bar, positioned: .below, relativeTo: message)
             searchBar = bar
         }

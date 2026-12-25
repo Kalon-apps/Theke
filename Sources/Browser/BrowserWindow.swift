@@ -35,10 +35,14 @@ import QuickLookUI
     @objc override func selectAll(_ sender: Any?) { controller?.run(.select_all) }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, controller?.handle(event) == true { return }
+        if controller?.app.opensMenu(event, in: self) == true { return }
         if event.type == .otherMouseDown, event.buttonNumber == 3 { controller?.run(.back); return }
         if event.type == .otherMouseDown, event.buttonNumber == 4 { controller?.run(.forward); return }
         super.sendEvent(event)
     }
+
+    /// Screen readers follow the entry of an open menu, although the keys stay with the window.
+    override var accessibilityFocusedUIElement: Any? { controller?.app.popUpMenu?.focus ?? super.accessibilityFocusedUIElement }
 
     /// The window's own three buttons stand in the middle of our top row, which is higher than a title bar.
     func placeButtons() {
