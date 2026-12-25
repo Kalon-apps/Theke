@@ -4,22 +4,23 @@
 
 A quick file manager for the Mac, for the keyboard and for the mouse. *Theke* (θήκη) is Greek for a chest to keep things in.
 
-<img src="docs/screenshot.jpg" width="820" alt="Pictures in the grid of Theke, with a preview beside them">
-
-- A folder with 100,000 files is there in under a third of a second
-- Type the beginning of a name and press Return
-- Undo works for files too, even after a restart, and nothing is ever written over
-- Rename many files at once and see every new name first
-- The Mac shortcuts you know, or Vim if you prefer
-
-## What it looks like
-
 <table>
-<tr><td width="50%"><img src="docs/pictures/grid.jpg" alt="Grid"><br>Grid</td><td width="50%"><img src="docs/pictures/list.jpg" alt="List"><br>List</td></tr>
-<tr><td width="50%"><img src="docs/pictures/columns.jpg" alt="Columns"><br>Columns</td><td width="50%"><img src="docs/pictures/split.jpg" alt="Two folders side by side"><br>Two folders side by side</td></tr>
-<tr><td width="50%"><img src="docs/pictures/find.jpg" alt="Search in names and in contents"><br>Search in names and in contents</td><td width="50%"><img src="docs/pictures/rename.jpg" alt="Rename many files, and see it first"><br>Rename many files, and see it first</td></tr>
-<tr><td width="50%"><img src="docs/pictures/commands.jpg" alt="Every command, with its shortcut"><br>Every command, with its shortcut</td><td width="50%"></td></tr>
+<tr><td width="50%"><img src="docs/pictures/grid.jpg" alt="Grid with a preview"><br>Grid with a preview</td><td width="50%"><img src="docs/pictures/split.jpg" alt="Two folders side by side"><br>Two folders side by side</td></tr>
+<tr><td width="50%"><img src="docs/pictures/find.jpg" alt="Search in names and contents"><br>Search in names and contents</td><td width="50%"><img src="docs/pictures/rename.jpg" alt="See every new name first"><br>See every new name first</td></tr>
 </table>
+
+## Features
+
+- Shows a folder with 100,000 files in under a third of a second
+- List, columns and grid, with a preview beside the files
+- Two folders side by side with `F3`
+- Searches names and contents, by kind, date, size and tag
+- Renames many files at once and shows every new name first
+- Undo and redo for files, even after a restart
+- Never writes over a file without asking
+- Opens and makes zip and tar archives, and extracts 7z and rar
+- The Mac shortcuts you know, Vim if you prefer, and one palette with every command
+- Your own commands, and colors from a palette or from your wallpaper
 
 ## Install
 
