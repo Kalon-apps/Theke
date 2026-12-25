@@ -79,6 +79,15 @@ import Testing
         await comeAndGo(s)
         #expect(question != nil && s.window.question === question)
     }
+    @Test func anOpenMenuStays() async {
+        let s = await Stage(.ordinary())
+        s.app.popUp(.make("", [MenuLine("Open") {}, MenuLine("Rename") {}]), around: CGRect(x: 100, y: 100, width: 0, height: 0), in: s.window.root, isPressed: false)
+        let menu = s.app.popUpMenu
+        menu?.levels.first?.lit = 1
+        await comeAndGo(s)
+        #expect(menu?.isOpen == true && s.app.popUpMenu === menu && menu?.levels.first?.lit == 1)
+        menu?.close()
+    }
     @Test(arguments: ["Stick", "Eject Stick"]) func aClickGoesToWhatWasPressed(name: String) async {
         let s = await Stage(.ordinary()), sidebar = s.window.sidebar
         var done: [String] = []
