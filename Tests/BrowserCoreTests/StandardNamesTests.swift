@@ -60,9 +60,10 @@ import Testing
             }
         }
         #expect(count > 1500, "they were found")
-        let readme = try String(contentsOf: root.appendingPathComponent("README.md"), encoding: .utf8)
-        for line in readme.split(separator: "\n") {
-            for old in StandardNamesTests.gone + ["⌘", "⇧", "⌥", "⌃"] { #expect(!line.contains(old), "README: \(line)") }
+        for file in ["README.md", "docs/guide.md"] {
+            for line in try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8).split(separator: "\n") {
+                for old in StandardNamesTests.gone + ["⌘", "⇧", "⌥", "⌃"] { #expect(!line.contains(old), "\(file): \(line)") }
+            }
         }
     }
     @Test func oldNamesAreStillFound() {
