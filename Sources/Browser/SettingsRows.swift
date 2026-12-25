@@ -72,7 +72,7 @@ extension SettingsController {
         }
     }
 
-    private func popUp(_ lines: [NSMenuItem?], _ rect: CGRect) { app.outside.popUp(.make("", lines), at: NSPoint(x: rect.minX, y: rect.maxY + 4), in: list) }
+    private func popUp(_ lines: [NSMenuItem?], _ rect: CGRect) { app.popUp(.make("", lines), around: rect.insetBy(dx: 0, dy: -4), in: list) }
 
     private func font(_ item: SettingsPage.Item) -> Part {
         let row = item.row, now = row.texts(settings)[0], name = now.isEmpty ? item.name(of: "") : now

@@ -117,6 +117,6 @@ extension BrowserController {
     func popUp(_ menu: NSMenu) {
         guard let view = active else { return }
         let r = pane.shown.cursor.map(view.rect) ?? .zero
-        app.outside.popUp(menu, at: NSPoint(x: r.minX + 60, y: r.maxY), in: view)
+        app.popUp(menu, around: NSRect(x: r.minX + 60, y: r.minY, width: 0, height: r.height), in: view)
     }
 }

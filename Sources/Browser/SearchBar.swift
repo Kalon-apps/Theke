@@ -8,7 +8,7 @@ import BrowserCore
     var text = "" { didSet { if text != oldValue { rebuild() } } }
     /// The new text of the search.
     var onChange: (String) -> Void = { _ in }
-    var popUp: (NSMenu, NSPoint, NSView) -> Void = { _, _, _ in }
+    var popUp: (NSMenu, NSRect, NSView) -> Void = { _, _, _ in }
 
     typealias Choice = (title: String, value: String)
     static let choices: [(key: Query.Key, name: String, all: [Choice])] = [
@@ -48,7 +48,7 @@ import BrowserCore
                 switch chip.act {
                 case .names: if self.isInside { self.onChange(Query.turned(self.text, inside: false)) }
                 case .inside: if !self.isInside { self.onChange(Query.turned(self.text, inside: true)) }
-                case .choose(let i): self.popUp(self.menu(i), NSPoint(x: chip.rect.minX, y: chip.rect.maxY + 4), self)
+                case .choose(let i): self.popUp(self.menu(i), chip.rect.insetBy(dx: 0, dy: -4), self)
                 }
             })
         }

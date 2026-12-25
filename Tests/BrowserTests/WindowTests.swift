@@ -388,9 +388,10 @@ import Testing
     @Test func whatIsAskedOfOthers() async {
         let s = await Stage(.ordinary(), at: "Documents")
         let path = s.home.path + "/Documents"
-        await s.press("c p c n g f ! O ctrl+return cmd+q")
-        #expect(s.outside.notes.prefix(4) == ["copy \(path)/Notes", "copy Notes", "reveal \(path)/Notes", "terminal \(path)"])
-        #expect(s.outside.notes[5].hasPrefix("menu Open,Open in New Tab,Open in New Window"))
+        await s.press("c p c n g f ! O ctrl+return")
+        #expect(s.outside.notes == ["copy \(path)/Notes", "copy Notes", "reveal \(path)/Notes", "terminal \(path)"])
+        #expect(s.app.popUpMenu?.levels[0].items.prefix(3).map(\.title) == ["Open", "Open in New Tab", "Open in New Window"])
+        await s.press("cmd+q")
         #expect(s.outside.notes.last == "quit")
     }
     @Test func aNameCannotBecomeACommand() {
