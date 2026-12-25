@@ -19,7 +19,10 @@ extension NSTextField {
         return field
     }
     /// Names and words to find, no letters: without this macOS loads its Writing Tools with the first field, for 40 ms and more.
-    @MainActor func isForNames() { if #available(macOS 15.2, *) { allowsWritingTools = false } }
+    @MainActor func isForNames() {
+        contentType = NSTextContentType(rawValue: "file name")
+        if #available(macOS 15.2, *) { allowsWritingTools = false }
+    }
     @MainActor func wear(_ look: Look, hint: String) {
         font = look.lines.font(.normal)
         textColor = look.palette[.text].nsColor
