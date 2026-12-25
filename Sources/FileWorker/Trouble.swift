@@ -15,6 +15,8 @@ public enum Trouble: Error, Equatable, Sendable {
     case folderReadOnly
     /// It belongs to another user.
     case notYours
+    /// The same, and on the way to another disk, where the copy would belong to this user.
+    case notYoursToMoveAway
     /// A folder can't go into itself.
     case intoItself
     /// Someone wrote to it while it was being copied.
@@ -96,8 +98,9 @@ public enum Trouble: Error, Equatable, Sendable {
         case .locked: return "it is locked"
         case .tooLong: return "the name is too long"
         case .stopped: return "it was stopped"
-        case .forbidden: return "macOS needs it"
+        case .forbidden: return "it is protected by macOS"
         case .protected: return "macOS protects it from being moved or deleted"
+        case .notYoursToMoveAway: return "it belongs to another user, so it can be copied to another disk, but not moved there"
         case .sealed: return "it is a part of macOS"
         case .guarded: return "macOS doesn't allow it"
         case .folderReadOnly: return "the folder it is in is read-only"

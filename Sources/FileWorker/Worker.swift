@@ -104,6 +104,8 @@ public final class Worker: @unchecked Sendable {
     let journal: Journal
     /// Where Home is, for links that may be relative.
     public var home = NSHomeDirectory()
+    /// For items that belong to the administrator. Without it they are refused.
+    public var administrator: AdministratorWindow?
     private let trashCan: TrashCan
     let hand: Hand
     /// The start of the names of hidden working folders.
@@ -161,9 +163,21 @@ public final class Worker: @unchecked Sendable {
         return result!
     }
 
+    /// Which item is under a path, whatever its name.
+    public struct Identity: Equatable, Sendable {
+        let number: UInt64, device: Int32
+        init(_ facts: Facts) { (number, device) = (facts.number, facts.device) }
+    }
+    public static func identities(of paths: [String]) -> [String: Identity] {
+        paths.reduce(into: [:]) { all, path in if case let (parent, name) = Worker.split(path), let facts = (try? Folder(parent))?.facts(orNil: name) { all[path] = Identity(facts) } }
+    }
+
+    /// `confirmed`: what the user has seen under these paths in a question before.
     /// `loosen` is asked once, before anything is done, whether what holds some of the items may be taken off. If not, nothing is done. Without it they are refused.
-    public func perform(_ change: Change, ask: @escaping Ask = { _ in (.stop, false) }, loosen: ((Held) -> Bool)? = nil, goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome {
+    public func perform(_ change: Change, ask: @escaping Ask = { _ in (.stop, false) }, loosen: ((Held) -> Bool)? = nil, confirmed: [String: Identity] = [:], goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome {
         passed = []
+        // Something else by now than what the user has seen in the question.
+        for (path, one) in confirmed { if case let (parent, name) = Worker.split(path), let now = (try? Folder(parent))?.facts(orNil: name), Identity(now) != one { return Outcome(title: Worker.title(change), problems: [.init(name: name, trouble: .changedMeanwhile)]) } }
         // What was allowed when it was thrown away is allowed when its return is undone.
         isLoosening = if case .putBack(let all) = change { all.contains { lost($0.path) != nil } } else { false }
         askToLoosen = loosen
@@ -172,6 +186,8 @@ public final class Worker: @unchecked Sendable {
             guard loosen(held) else { return .stopped(Worker.title(change)) }
             isLoosening = true
         }
+        defer { hand.administrator = nil }
+        do { try callAdministrator(foreignItems(change), Worker.title(change)) } catch Trouble.stopped { return .stopped(Worker.title(change)) } catch { return Outcome(title: Worker.title(change), problems: [problem(error)]) }
         return withRoom { self.carryOut(change, ask, goOn, tell) }
     }
     private func carryOut(_ change: Change, _ ask: @escaping Ask, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> Outcome {
@@ -182,7 +198,7 @@ public final class Worker: @unchecked Sendable {
             case .copy(let paths, let folder): try self.bring(paths, folder, isCopy: true, &answers, &outcome)
             case .move(let paths, let folder): try self.bring(Worker.roots(paths), folder, isCopy: false, &answers, &outcome)
             case .trash(let paths): try self.each(Worker.roots(paths), &outcome) { path in try self.trash(path); return nil }
-            case .deleteForGood(let paths): try self.deleteAll(Worker.roots(paths), &outcome)
+            case .deleteForGood(let paths): try self.deleteAll(Worker.roots(paths), &outcome, title: Worker.title(change))
             case .rename(let path, let name):
                 let folder = Worker.split(path).folder
                 if let real = try? Folder(folder).path { outcome.places[real] = folder }
@@ -247,6 +263,7 @@ public final class Worker: @unchecked Sendable {
         return outcome
     }
 
+    func problem(_ error: Error) -> Outcome.Problem { if let refusal = error as? Refusal { .init(name: refusal.name, trouble: refusal.trouble) } else { .init(name: "", trouble: error as? Trouble ?? .guarded) } }
     /// If a single one deep in a folder was the reason, that is named.
     func problem(_ name: String, _ trouble: Trouble) -> Outcome.Problem {
         defer { hand.culprit = [] }
@@ -270,8 +287,23 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
-    func deleteAll(_ paths: [String], _ outcome: inout Outcome) throws {
-        for path in paths { let (parent, name) = Worker.split(path); if let folder = try? Folder(parent) { try? hand.walk(folder, name) { _, _ in course.total += 1 } } }
+    func deleteAll(_ paths: [String], _ outcome: inout Outcome, title: String) throws {
+        var foreign: Foreign = []
+        for path in paths {
+            let (parent, given) = Worker.split(path)
+            guard let folder = try? Folder(parent), case let name = folder.stored(given), let facts = folder.facts(orNil: name) else { continue }
+            var isForeign = needsAdministrator(folder, name, facts), last = facts
+            // Also something in it can be the administrator's, or not even be read.
+            let maySearch = administrator?.helper != nil && Worker.isForAdministrator(folder.path(name), home: home)
+            do { try hand.walk(folder, name) { below, f in
+                course.total += 1
+                last = f
+                if maySearch, !isForeign, isForeignInside(folder.path(name) + below, f) { isForeign = true }
+            } } catch Trouble.noPermission { if maySearch, !last.isOwn { isForeign = true } } catch {}
+            if isForeign { foreign.append((path, facts)) }
+        }
+        hand.culprit = []
+        try callAdministrator(foreign, title)
         try each(paths, &outcome) { path in try self.delete(path); return nil }
     }
 
@@ -396,7 +428,7 @@ public final class Worker: @unchecked Sendable {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
                     let conflict = Conflict(source: path, target: target.path(target.stored(goal)), sourceFacts: facts, targetFacts: taken,
-                                            canReplace: !isAbove && reason(target, target.stored(goal)) != .protected && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove, canBeFollowed: answers.toCome > 0)
+                                            canReplace: !isAbove && !needsAdministrator(source, name, facts) && !needsAdministrator(target, target.stored(goal), taken) && reason(target, target.stored(goal)) != .protected && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove, canBeFollowed: answers.toCome > 0)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return
@@ -559,6 +591,7 @@ public final class Worker: @unchecked Sendable {
         var before: UInt64 = 0, leaving: Folder?
         if opensGoals { try open(target) }
         if isMove {
+            if needsAdministrator(source, name, facts) { throw Trouble.notYoursToMoveAway }
             try open(source)
             if access(source.path, W_OK) != 0 { throw reason(source, name) }
             // Everything that could keep the original from being taken away is looked at before the long copying.
@@ -612,7 +645,7 @@ public final class Worker: @unchecked Sendable {
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         try open(source)
         let loosening = try loosening(source, name, facts)
-        if facts.isLocked, loosening == nil { throw reason(source, name) }
+        if facts.isLocked, loosening == nil, hand.administrator?.has(facts) != true { throw reason(source, name) }
         clean(in: source.path(name))
         try hand.check(source, name, "trash")
         let mark = Mark(facts), full = source.path(name)
@@ -649,6 +682,12 @@ public final class Worker: @unchecked Sendable {
     func putInTrash(_ folder: Folder, _ name: String) throws -> String {
         // It would go along, and emptying the Trash would delete what is on it.
         if Worker.holdsDisk(folder.path(name)) { throw Trouble.holdsDisk }
+        if let facts = try folder.facts(name), hand.administrator?.has(facts) == true {
+            let trash = try Folder(trashCan.folder(for: folder.path(name))), new = try Names.spare(name, in: trash)
+            try hand.relocate(folder, name, to: trash, new)
+            return trash.path(new)
+        }
+        if let isForeign = hand.isForeign, let facts = try folder.facts(name), isForeign(facts) { throw Trouble.noPermission }
         hand.beforeChange?("trash")
         // The Trash wants a path. If a folder on the way was renamed at this very moment, the next one is right.
         do { return try trashCan.put(folder.path(name)) } catch Trouble.notThere where folder.facts(orNil: name) != nil { return try trashCan.put(folder.path(name)) } catch Trouble.noPermission {
@@ -668,6 +707,7 @@ public final class Worker: @unchecked Sendable {
         let (parent, given) = Worker.split(path)
         let source = try Folder(parent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
+        if hand.administrator?.has(facts) == true { return try deleteAsAdministrator(source, name, facts) }
         try lookBeforeRemoving(source, name, facts)
         try open(source)
         if access(source.path, W_OK) != 0 { throw reason(source, name) }

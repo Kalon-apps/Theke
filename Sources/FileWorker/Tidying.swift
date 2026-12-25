@@ -164,7 +164,7 @@ extension Worker {
                 let name = folder.stored(given)
                 guard let facts = try folder.facts(name) else { throw Trouble.notThere }
                 if name.utf8.elementsEqual(new.utf8) { continue }
-                if facts.isLocked, try loosening(folder, name, facts) == nil { throw reason(folder, name) }
+                if facts.isLocked, hand.administrator?.has(facts) != true, try loosening(folder, name, facts) == nil { throw reason(folder, name) }
                 if let trouble = Names.check(new, was: name) { throw trouble }
                 todo.append((folder, name, new, Mark(facts)))
             } catch { outcome.problems.append(.init(name: given, trouble: (error as? Trouble) ?? .other(EIO))) }
@@ -298,7 +298,7 @@ extension Worker {
             // What has gone meanwhile is no problem.
             if let real = try? Folder(folder), (try? real.facts(real.stored(name))) != nil { there.append(path) }
         }
-        try deleteAll(there, &outcome)
+        try deleteAll(there, &outcome, title: Worker.title(.emptyTrash(paths)))
     }
 
     /// What lies in these Trash folders now. Links are counted and not followed. Reads only.

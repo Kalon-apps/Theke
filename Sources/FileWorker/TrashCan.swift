@@ -6,14 +6,23 @@ public protocol TrashCan: Sendable {
     func put(_ path: String) throws -> String
     /// Whether the disk of that folder has one, as far as can be said beforehand.
     func isThere(for folder: String) -> Bool
+    /// The folder that an item of this path goes to. Only asked for what the administrator puts there.
+    func folder(for path: String) throws -> String
 }
-extension TrashCan { public func isThere(for folder: String) -> Bool { true } }
+extension TrashCan {
+    public func isThere(for folder: String) -> Bool { true }
+    public func folder(for path: String) throws -> String { throw Trouble.noTrash }
+}
 
 /// The Trash of macOS. Tests never use it.
 public struct MacTrash: TrashCan {
     public init() {}
     public func isThere(for folder: String) -> Bool {
         (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: URL(fileURLWithPath: folder), create: false)) != nil
+    }
+    public func folder(for path: String) throws -> String {
+        guard let url = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: URL(fileURLWithPath: path, isDirectory: false), create: true) else { throw Trouble.noTrash }
+        return url.path
     }
     public func put(_ path: String) throws -> String {
         var place: NSURL?

@@ -27,6 +27,8 @@ extension Worker {
         opensGoals = true
         defer { opensGoals = false }
         do { try look(found.items.map(\.steps), goOn) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { return refused("", .changedSince) }
+        defer { hand.administrator = nil }
+        do { try callAdministrator(foreignItems(found.items.flatMap(\.steps)), "\(role == .undo ? "Undo" : "Redo"): \(found.note.title)") } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { let one = problem(error); return refused(one.name, one.trouble) }
         let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title, isLoosening: isLoosening ? true : nil), goOn, tell) { outcome in
             let sizes = found.items.map { self.size($0.steps) }
             self.course.total = sizes.reduce(0, +)
@@ -141,6 +143,7 @@ extension Worker {
         func mayWrite(_ folder: String) -> Bool {
             if let known = writable[folder] { return known }
             let may = access(folder, W_OK) == 0 || isLoosening && (try? Folder(folder).facts).map { $0.isOwn && !$0.isSealed } == true
+                || administrator?.helper != nil && Worker.isForAdministrator(folder + "/x", home: home) && (try? Folder(folder).facts).map { !$0.isOwn } == true
             writable[folder] = may
             return may
         }
@@ -157,7 +160,7 @@ extension Worker {
                 continue
             }
             guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
-            if now.isLocked, !(isLoosening && now.isOwn && !now.isSealed) { throw Refusal(name: name, trouble: .locked) }
+            if now.isLocked, now.isSealed || !(now.isOwn ? isLoosening : administrator?.helper != nil) { throw Refusal(name: name, trouble: .locked) }
             guard mayWrite(folder) else { throw Refusal(name: name, trouble: .noPermission) }
         }
         // The folders that something comes back to, unless they come back themselves.

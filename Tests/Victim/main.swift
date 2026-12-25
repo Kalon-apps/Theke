@@ -1,6 +1,7 @@
 #if DEBUG
 import Darwin
 import Foundation
+import TestFolders
 @testable import FileWorker
 
 // Victim ROOT NOTES TRASH STEP KIND ANSWER GOAL PATHS…
@@ -16,6 +17,7 @@ struct Trash: TrashCan {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 }
+extension Trash { func folder(for path: String) throws -> String { folder } }
 let a = CommandLine.arguments
 guard a.count > 7, let step = Int(a[4]) else { exit(64) }
 let root = a[1], paths = Array(a[8...])
@@ -25,6 +27,11 @@ let worker = Worker(journal: a[2], trash: Trash(folder: a[3]), name: "test") { $
 worker.home = root
 worker.hand.beforeChange = { _ in next() }
 worker.journal.beforeNote = { next() }
+// Items with the sticky bit stand for those of the administrator.
+if a[6] == "admin" {
+    worker.administrator = StandInWindow()
+    worker.hand.isForeign = { $0.mode & 0o1000 != 0 }
+}
 let answers: [String: Conflict.Answer] = ["replace": .replace, "merge": .merge, "keepBoth": .keepBoth]
 let change: Change
 switch a[5] {
@@ -36,6 +43,7 @@ case "extract": change = .extract(paths, to: a[7])
 case "delete": change = .deleteForGood(paths)
 case "alias": change = .alias(paths, to: a[7])
 case "link": change = .link(paths, to: a[7])
+case "rename" where a[6] == "admin": change = .rename(paths[0], to: paths[1])
 case "rename": change = .renameMany(stride(from: 0, to: paths.count, by: 2).map { Renaming(paths[$0], to: paths[$0 + 1]) })
 case "putBack": change = .putBack(stride(from: 0, to: paths.count, by: 2).map { PutBack(paths[$0], to: paths[$0 + 1], makesFolder: true) })
 case "empty": change = .emptyTrash(paths)

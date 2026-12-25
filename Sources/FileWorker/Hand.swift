@@ -191,6 +191,10 @@ final class Hand: @unchecked Sendable {
     /// Told before an empty item is made that holds a name: its path, and that of the item that shall have the name.
     var onHolding: ((String, String) throws -> Void)?
 
+    /// Moves and deletes what macOS lets only the administrator touch, while a change with such items is under way.
+    var administrator: Administrator?
+    /// Tests say here which items belong to somebody else, since they can't make any. Without the administrator those are refused, as macOS does.
+    var isForeign: ((Facts) -> Bool)?
     /// The user has said yes to deleting also what nobody may delete.
     var mayUnprotect = false
     /// The way down to the item that ended the last work on a whole folder.
@@ -233,6 +237,7 @@ final class Hand: @unchecked Sendable {
     func relocate(_ from: Folder, _ name: String, to: Folder, _ new: String) throws {
         try check(from, name, "rename")
         try check(to, new, "rename")
+        if let facts = try foreign(name, in: from) { return try administrator!.move(from, name, facts, to: to, new) }
         if loosening([(from, name)], [(to, new)], { renameatx_np(from.descriptor, name, to.descriptor, new, UInt32(RENAME_EXCL)) }) == 0 { return }
         let number = errno
         switch number {
@@ -247,6 +252,19 @@ final class Hand: @unchecked Sendable {
         case EPERM where (try? from.facts(name))?.isLocked == true: throw Trouble.locked
         default: throw Trouble(number)
         }
+    }
+
+    /// What it is, if only the administrator may move it and does so now.
+    private func foreign(_ name: String, in folder: Folder) throws -> Facts? {
+        guard administrator != nil || isForeign != nil, let facts = try folder.facts(name) else { return nil }
+        if administrator?.has(facts) == true { return facts }
+        if isForeign?(facts) == true { throw Trouble.noPermission }
+        return nil
+    }
+    func removeAsAdministrator(_ name: String, in folder: Folder, _ facts: Facts) throws {
+        try check(folder, name, "remove")
+        guard let administrator, administrator.has(facts) else { throw Trouble.notYours }
+        try administrator.remove(name, in: folder, facts)
     }
 
     /// For disks that can't refuse a taken name, such as some network disks: an empty item holds the name first.
@@ -387,6 +405,7 @@ final class Hand: @unchecked Sendable {
     func remove(_ name: String, in folder: Folder, force: Bool = false, path: String = "", isKnown: Known? = nil, each: () throws -> Void = {}) throws {
         try naming(name) {
             guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+            if isForeign?(facts) == true { throw Trouble.noPermission }
             if facts.isLocked { if force { try? setFlags(name, in: folder, facts.flags & ~Facts.locks) } else { throw Trouble.locked } }
             if facts.kind == .folder {
                 guard facts.device == folder.facts?.device else { throw Trouble.forbidden }

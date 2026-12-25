@@ -48,6 +48,8 @@ import Testing
     static let allowed = ["OwnFiles.swift": ["createDirectory", ".write(to"], "Terminal.swift": ["Process("], "Running.swift": ["Process("], "Snapshot.swift": [".write(to"],
                           "Hand.swift": ["O_WRONLY", "O_CREAT", "renameat", "clonefile", "setxattr", "removexattr"], "Copying.swift": ["O_RDWR", "O_CREAT", "clonefile", "copyfile(", "chmod(", "chflags(", "symlink(", "symlinkat(", "truncate("],
                           "Loosening.swift": ["acl_set_"],
+                          // The helper of the administrator, which is no part of the program.
+                          "AdminHelper.swift": ["renameat", "unlink(", "chflags("],
                           "Tidying.swift": ["symlinkat(", "writeBookmarkData"],
                           "Writing.swift": ["O_WRONLY", "O_CREAT", "chmod(", "truncate(", "setxattr"], "TrashCan.swift": ["trashItem"], "Journal.swift": ["truncate(", "createDirectory", "O_WRONLY", "O_RDWR", "O_CREAT", "unlink("],
                           // Not in the program that people get, see below.

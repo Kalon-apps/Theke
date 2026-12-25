@@ -9,6 +9,8 @@ extension Worker {
         /// Of something built.
         var name: String?
         var isRemoving = false
+        /// By the administrator.
+        var removed = 0
         var holding: (path: String, from: String)?
         /// Size and date of all files at the last look at what is to be removed. Anything newer must not go. Not known after a crash.
         var seen: [String: (size: Int64, modified: Int64)]?
@@ -139,6 +141,14 @@ extension Worker {
 
     private func settleRemoval(_ places: Places, _ reached: Reached, _ isAfterCrash: Bool, _ late: inout Trouble?) throws -> [Step] {
         guard reached.isRemoving else { try comeBack(places); return [] }
+        guard places.plan.leaving != nil else {
+            // It was deleted where it is. If it is still there, perhaps not all of it is.
+            guard let source = try places.source(), places.plan.mark.fits(try source.facts()) else { return [.removed(try places.sourcePath(), twin: nil)] }
+            guard reached.removed > 0 || isAfterCrash else { return [] }
+            late = .partDeleted
+            if isAfterCrash { rests.append(.init(path: try places.sourcePath(), isDeleted: true)) }
+            return [.partGone(try places.sourcePath())]
+        }
         guard let leaving = try places.leaving() else { return [] }
         var removed = 0
         do { if try leaving.facts() != nil { try keepNeighbour(leaving, places); try hand.remove(leaving.name, in: leaving.folder, force: true, isKnown: places.plan.target.isEmpty ? nil : known(reached, places.plan.target)) { removed += 1; try course.add(1) } } } catch let trouble as Trouble {
