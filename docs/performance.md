@@ -81,7 +81,7 @@ The whole of it again in the night of 25 December 2026, nobody else at the Mac, 
 | Start until the first picture, usually / the first time after a build | 88 to 109 ms / 535 to 603 ms | 99 / 460 ms |
 | Into a folder with 100 files | 5 to 9 ms | 5 to 8 ms |
 | Into 10,000 files, the first time / again | 84 to 125 / 41 to 70 ms | 118 to 140 / 30 to 67 ms |
-| Into 100,000 files, the first time / while macOS still knows it | 1.0 to 1.1 s / 0.15 s | 1.1 / 0.3 s |
+| Into 100,000 files, the first time / while macOS still knows it | 1.0 to 1.1 s / 0.2 to 0.3 s | 1.1 / 0.3 s |
 | New tab, other tab, close it | 65, 7, 5 ms | |
 | New window, close it | 42, 12 ms | |
 | To columns, to the grid, to the list | 23 to 29, 15 to 17, 12 to 15 ms | 34, –, 12 ms |
@@ -115,6 +115,25 @@ see-through, differ in no point by more than 1.5 of 255 steps, in 8 x 8 points t
 
 The list of commands blocked the program for 81 to 88 ms the first time, because macOS loads its Writing Tools with the first text field. Fields for
 names and words don't use them now, and 34 to 41 ms are left, which macOS needs for its input of text. Later openings take one or two frames.
+Two hours later the same build took 77 ms: macOS looked for a code to fill in, with a window of its own, and drew more slowly. The fields now say that
+they are for names, and it is 67 to 70 ms at that hour, with half as many late frames.
+
+At the end of the night the final state was measured again beside the second version, by turns, load 1 to 5:
+
+| | Final state | Second version |
+| --- | --- | --- |
+| Start without a window, 100 and 10,000 files, 25 starts each, middle | 70, 71 ms | 69, 78 ms |
+| Start with a window until the first picture; the first time after a build | 84 to 86 ms; 691 ms | 81 to 91 ms; 558 ms |
+| Into 10,000 files; into 100,000 | 76 to 93; 283 to 320 ms | 76 to 173; 301 to 312 ms, twice 1.3 s |
+| List, columns, grid, 10,000 names; 400 new programs; 300 pictures | no late frame, longest 8.3 ms | no late frame (no grid) |
+| Work for one frame in the list, middle | 1.6 ms | 2.2 ms |
+| Typing a name among 10,000 | 2.2 % late, longest 19.8 ms | 2.2 %, 19.3 ms |
+| Memory at rest; after visiting folders | 23; 51 to 52 MB | 31; 64 MB |
+| A rare name among 10,000, 100,000 and 1,000,000 items | 7, 71, 1,010 to 1,120 ms | 26, 264, 15,600 to 16,100 ms |
+| A word in texts, 100,000 items | 248 ms | |
+| 10,000 texts, same disk, selected one by one: copy, move, undo, Trash, out of it | 9.5, 5.9, 8.8, 5.5, 8.5 s | 11.5, 7.7, 12.7, 7.6, 12.7 s |
+| The folder with all of them, same disk, other disk | 1.2, 3.2 s | 1.1, 9.4 s |
+| 500 texts selected one by one to another disk, middle of ten | 0.42 s | 0.49 s |
 
 While something moves, macOS keeps pictures of the window for the screen, about 90 MB, and takes them back after a few seconds; so 130 to 160 MB
 right after scrolling are not what the program keeps. A tab that is not seen costs about 0.2 MB. In ten seconds at rest the program uses the
@@ -161,6 +180,7 @@ To another disk, here an APFS disk image on the same SSD, three rounds each:
 
 Items selected one by one are each done whole or not at all, with a note on the disk before; that is what takes the time.
 Copies to another disk are noted in groups of 1, 2, 4 and up to 128, each with one wait until its note has really arrived, so that a power cut leaves
-no broken copy unnoticed. 500 small files selected one by one take 0.44 to 0.57 s there; the 11 waits are 0.04 s of it. One wait for each took 2.6 s.
+no broken copy unnoticed. 500 small files selected one by one take 0.40 to 0.48 s there, in two of ten rounds 1.2 s; the 11 waits are 0.04 s of it.
+One wait for each took 2.6 s.
 
 A new number replaces an old one only when it is not worse, or the reason is written here.
