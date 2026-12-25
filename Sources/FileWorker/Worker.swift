@@ -527,6 +527,7 @@ public final class Worker: @unchecked Sendable {
         defer { if !culprit.isEmpty { hand.culprit = culprit } }
         do { steps = try settle(plan, reached, isAfterCrash: false, late: &trouble) } catch { throw trouble ?? (error as? Trouble) ?? .other(EIO) }
         try journal.add(.done(steps))
+        forget(steps)
         // The copy is in its place already, whatever kept the original from going.
         if plan.kind == .cross, trouble != nil, trouble != .restStays, !steps.isEmpty, !steps.contains(where: { if case .removed = $0 { return true }; return false }) { throw Trouble.originalStays }
         if let trouble { throw trouble }
@@ -545,14 +546,17 @@ public final class Worker: @unchecked Sendable {
         try open(source)
         if opensGoals { try open(target) }
         var plan = Plan(kind: .move, source: source.path(name), target: target.path(new), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number, loosening: try loosening(source, name, facts))
+        var now: Marks?
         if let changing = changing ?? returning {
             let marks = try hand.marks(name, in: source, withTags: false, withAccess: true)
-            plan.loosening = Loosening(start: marks, open: plan.loosening?.open ?? marks, end: marks.changed(from: changing.from, to: changing.to))
+            now = marks
+            plan.loosening = Loosening(start: beforeOpening(facts, marks), open: plan.loosening?.open ?? marks, end: marks.changed(from: changing.from, to: changing.to))
         }
+        func loosen() throws { if let l = plan.loosening { try hand.bring(name, in: source, from: now ?? l.start, to: l.open) } }
         guard old != nil else {
             if name.utf8.elementsEqual(new.utf8), source.facts?.isSameItem(as: target.facts!) == true { return goal }
             try item(plan, source, target) { reached in
-                try loosen(plan, source, name)
+                try loosen()
                 try take(source, name, to: target, new)
                 if let now = try target.facts(new) { reached.placing = (Mark(now), 0) }
             }
@@ -561,7 +565,7 @@ public final class Worker: @unchecked Sendable {
         let work = try workFolder(in: target)
         plan.work = work.path(new)
         try item(plan, source, target) { reached in
-            try loosen(plan, source, name)
+            try loosen()
             try take(source, name, to: work, new)
             // It may have been saved anew at the last moment.
             let mark = try work.facts(new).map(Mark.init) ?? plan.mark
@@ -651,16 +655,15 @@ public final class Worker: @unchecked Sendable {
         let source = try Folder(parent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         try open(source)
-        let loosening = try loosening(source, name, facts)
+        let loosening = try looseningForTrash(source, name, facts)
         if facts.isLocked, loosening == nil { throw reason(source, name) }
         clean(in: source.path(name))
         try hand.check(source, name, "trash")
         let mark = Mark(facts), full = source.path(name)
-        // In the Trash it stays without what held it, so that it can be deleted there.
-        let plan = Plan(kind: .trash, source: full, mark: mark, sourceDisk: source.volume, sourceFolder: source.number, loosening: loosening.map { Loosening(start: $0.start, open: $0.open, end: $0.open) })
+        let plan = Plan(kind: .trash, source: full, mark: mark, sourceDisk: source.volume, sourceFolder: source.number, loosening: loosening?.plan)
         try journal.add(.begin(plan))
         do {
-            try loosen(plan, source, name)
+            if let loosening { try hand.bring(name, in: source, from: loosening.now, to: loosening.plan.open) }
             let place = try putInTrash(source, name), (there, new) = Worker.split(place)
             // What was saved at the last moment is in the Trash now.
             let now = (try? Folder(there))?.facts(orNil: new).map(Mark.init) ?? mark
@@ -671,7 +674,12 @@ public final class Worker: @unchecked Sendable {
             throw why
         }
     }
-    private func finish(_ plan: Plan, _ steps: [Step]) throws -> [Step] { try plan.loosening.map { try fasten($0, Places(plan: plan, find: find), steps) } ?? steps }
+    private func finish(_ plan: Plan, _ steps: [Step]) throws -> [Step] {
+        guard let loosening = plan.loosening else { return steps }
+        let steps = try fasten(loosening, Places(plan: plan, find: find), steps)
+        forget(steps)
+        return steps
+    }
 
     /// Whether a disk is mounted there or somewhere inside. Asks no disk, only the list of those that are there.
     static func holdsDisk(_ path: String) -> Bool {

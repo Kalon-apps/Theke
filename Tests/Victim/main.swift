@@ -25,7 +25,7 @@ let worker = Worker(journal: a[2], trash: Trash(folder: a[3]), name: "test") { $
 worker.home = root
 worker.hand.beforeChange = { _ in next() }
 worker.journal.beforeNote = { next() }
-let answers: [String: Conflict.Answer] = ["replace": .replace, "merge": .merge, "keepBoth": .keepBoth]
+let answers: [String: Conflict.Answer] = ["replace": .replace, "merge": .merge, "keepBoth": .keepBoth, "loosen": .merge]
 let change: Change
 switch a[5] {
 case "copy": change = .copy(paths, to: a[7])

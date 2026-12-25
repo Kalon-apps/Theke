@@ -128,10 +128,14 @@ extension Worker {
     private func sortOut(_ lines: [Line]) throws {
         for case .workFolder(let path, let disk, let number) in lines { workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk) }
         opened = []
-        for line in lines { switch line { case .opened(let one): opened.append(one); case .done(let steps): for case .renamed(let moves) in steps { follow(moves) }; default: break } }
+        for line in lines { switch line { case .opened(let one): opened.append(one); case .done(let steps): forget(steps); for case .renamed(let moves) in steps { follow(moves) }; default: break } }
         var late: Trouble?
         try takeBackRenaming(lines)
-        for (plan, reached) in Worker.open(lines).reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }
+        for (plan, reached) in Worker.open(lines).reversed() {
+            let steps = try settle(plan, reached, isAfterCrash: true, late: &late)
+            try journal.add(.done(steps))
+            forget(steps)
+        }
         // Two can have wanted the same name; it belongs to one of them.
         var found: Set<String> = []
         for plan in Worker.unheard(lines) where !found.contains(plan.target) {

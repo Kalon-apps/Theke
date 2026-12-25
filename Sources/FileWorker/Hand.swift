@@ -400,7 +400,8 @@ final class Hand: @unchecked Sendable {
             let how = facts.kind == .folder ? AT_REMOVEDIR : 0
             if unlinkat(folder.descriptor, name, how) != 0 {
                 let number = errno
-                guard force, mayUnprotect, number == EACCES, try unprotect(name, in: folder) else { throw Trouble(number) }
+                // It says so itself, or the folder it is in.
+                guard force, mayUnprotect, number == EACCES, try unprotect(name, in: folder) || unprotect(Worker.split(folder.path).name, in: Folder(up: folder), "delete_child") else { throw Trouble(number) }
                 try succeed(unlinkat(folder.descriptor, name, how))
             }
             try each()

@@ -20,7 +20,7 @@ enum AccessList {
         // Only the first line is left.
         return lines.count < 2 ? "" : lines.joined(separator: "\n") + "\n"
     }
-    static func isProtecting(_ text: String) -> Bool { open(text) != text }
+    static func isProtecting(_ text: String, _ word: String = "delete") -> Bool { open(text, word) != text }
     /// Kind, number, name, id, "deny" with its marks, and what is denied.
     private static func isDenial(_ parts: [Substring]) -> Bool { parts.count >= 6 && parts[parts.count - 2].split(separator: ",").first == "deny" }
 }
@@ -37,6 +37,7 @@ extension Marks {
     func changed(from a: Marks, to b: Marks) -> Marks {
         var m = self
         if a.isLocked != b.isLocked { m.isLocked = b.isLocked }
+        if a.mode != b.mode { m.mode = b.mode }
         if a.acl != b.acl { m.acl = b.acl }
         return m
     }
@@ -70,10 +71,11 @@ extension Hand {
         guard result == 0 else { throw errno == ENOTSUP ? Trouble.notKept : Trouble(errno) }
     }
     /// Takes off that nobody may delete it. False if nothing said so.
-    func unprotect(_ name: String, in folder: Folder) throws -> Bool {
+    /// `word`: what is denied.
+    func unprotect(_ name: String, in folder: Folder, _ word: String = "delete") throws -> Bool {
         let list = try accessList(name, in: folder)
-        guard AccessList.isProtecting(list) else { return false }
-        try setAccessList(name, in: folder, AccessList.open(list))
+        guard AccessList.isProtecting(list, word) else { return false }
+        try setAccessList(name, in: folder, AccessList.open(list, word))
         return true
     }
     /// Lock, access list and mode, as far as they are still as in `old`. A locked item can't be changed, so the lock goes first and comes last.
@@ -177,6 +179,18 @@ extension Worker {
         guard let near = try? Folder(nearest: one.path), near.volume == one.disk else { throw Trouble.notThere }
         return near.path(ofItem: one.mark.number).flatMap(spot)
     }
+    /// One that was open for its contents and then went to the Trash, or came out of it, has got there what it shall have.
+    func forget(_ steps: [Step]) { for case .marked(_, let mark, let was, _) in steps where was.acl != nil { opened.removeAll { $0.mark.number == mark.number } } }
+    /// Like `loosening`, for the way to the Trash: there it stays without what held it, so that it can be deleted, and undo gives it back.
+    /// An item that this change has opened already gets back what it had before that.
+    func looseningForTrash(_ folder: Folder, _ name: String, _ facts: Facts) throws -> (now: Marks, plan: Loosening)? {
+        let held = try loosening(folder, name, facts)
+        guard try held != nil || opened.contains(where: { $0.mark.number == facts.number }) else { return nil }
+        let now = try held?.start ?? hand.marks(name, in: folder, withTags: false, withAccess: true)
+        return (now, Loosening(start: beforeOpening(facts, now), open: now.loose, end: now.loose))
+    }
+    /// What the item had before this change opened it, if it did.
+    func beforeOpening(_ facts: Facts, _ now: Marks) -> Marks { opened.first { $0.mark.number == facts.number }.map { now.changed(from: $0.now, to: $0.was) } ?? now }
     /// They were renamed, all or none.
     func follow(_ moves: [Moved]) { for move in moves { for i in opened.indices where opened[i].mark == move.mark { opened[i].path = move.to } } }
 
@@ -202,7 +216,8 @@ extension Worker {
                     // Back from a disk that has no permissions.
                     if loosening.start.mode != loosening.end.mode { now.mode = loosening.end.mode }
                     now.acl = loosening.end.acl ?? was.acl
-                    do { try hand.bring(goal.name, in: goal.folder, from: was, to: now) } catch Trouble.notKept { now.acl = was.acl; try? hand.bring(goal.name, in: goal.folder, from: was, to: now) }
+                    // What it does not take is left out. The item has been moved all the same.
+                    do { try hand.bring(goal.name, in: goal.folder, from: was, to: now) } catch { now.acl = was.acl; try? hand.bring(goal.name, in: goal.folder, from: was, to: now) }
                 }
                 continue
             default: continue
@@ -218,7 +233,9 @@ extension Worker {
         for number in journal.numbers { for step in journal.items(number).joined() {
             switch step {
             // Whatever came there later lost nothing, unless the next step says so.
-            case .trashed(_, let to?, _), .moved(_, let to, _): found[to] = nil
+            case .trashed(_, let to?, _): found[to] = nil
+            // Undo gives it another name in the Trash for a moment.
+            case .moved(let from, let to, _): found[to] = Worker.split(from).folder == Worker.split(to).folder ? found[from] : nil
             case .marked(let path, let mark, let was, let now) where was.acl != nil: found[path] = (mark, now, was)
             default: break
             }
@@ -234,23 +251,25 @@ extension Worker {
 
     // MARK: What to ask about
 
-    /// Those of these items that can be moved only when something is taken off them. Reads only.
+    /// The paths are the real ones, without links. Those of these items that can be moved only when something is taken off them. Reads only.
     /// `inside`: also what is in them, as far as `goOn` lets it, since that goes too when they are deleted.
     public func held(_ paths: [String], inside: Bool = false, goOn: () -> Bool = { true }) -> Held { held(paths, folders: [], inside: inside, goOn) }
     /// `folders`: where something comes back to.
     func held(_ paths: [String], folders: [String], inside: Bool = false, _ goOn: () -> Bool = { true }) -> Held {
         var all = Held(), seen: Set<String> = []
-        func look(at folder: Folder, _ path: String) {
+        func look(at folder: Folder) {
             guard seen.insert(folder.path).inserted, folder.isShut, errno != EROFS, let facts = folder.facts, facts.isOwn, !facts.isSealed, hand.mayTouch(folder.path) else { return }
-            all.readOnly.append(path)
+            if facts.isLocked { all.locked.append(folder.path) } else { all.readOnly.append(folder.path) }
         }
-        for path in folders { if let folder = try? Folder(path) { look(at: folder, path) } }
+        for path in folders { if let folder = try? Folder(path) { look(at: folder) } }
         for path in paths where hand.mayTouch(path) {
             let (parent, given) = Worker.split(path)
             guard let folder = try? Folder(parent), case let name = folder.stored(given), let facts = folder.facts(orNil: name), !facts.isSealed else { continue }
             // On a disk that can only be read a yes would help nothing.
             if access(folder.path, W_OK) != 0, errno == EROFS { continue }
-            look(at: folder, parent)
+            look(at: folder)
+            // The way to it may lead through a link; it is asked about once.
+            let path = folder.path(name)
             if facts.isOwn {
                 if facts.isLocked, !facts.isAppendOnly { all.locked.append(path) }
                 if isProtected(folder, name, facts) { all.protected.append(path); all.areFolders = all.areFolders && facts.kind == .folder }
@@ -260,7 +279,7 @@ extension Worker {
             struct Found: Error {}
             do { try Hand(mayTouch: { _ in false }).walk(folder, name) { below, f in
                 if !goOn() { throw Trouble.stopped }
-                if !below.isEmpty, isHeld(folder.path(name) + below, f) { throw Found() }
+                if !below.isEmpty, isHeld(path + below, f) { throw Found() }
             } } catch is Found { all.inside.append(path) } catch {}
         }
         return all
@@ -327,7 +346,13 @@ extension Worker {
             if f.isOwn, !f.isSealed, isProtected(try Folder(above), child, f) {
                 guard try mayLoosen(folder.path(name), isInside: true) else { throw Trouble.protected }
                 note(path)
-            } else if !f.isLocked, access(above, W_OK) == 0 { throw f.isOwn ? Trouble.noPermission : .notYours }
+            } else if !f.isLocked, access(above, W_OK) == 0 {
+                // The folder it is in says that nothing may be deleted from it.
+                let around = try Folder(above), (_, itself) = Worker.split(above)
+                guard let its = around.facts, its.isOwn, !its.isSealed, try AccessList.isProtecting(hand.accessList(itself, in: Folder(up: around)), "delete_child") else { throw f.isOwn ? Trouble.noPermission : .notYours }
+                guard try mayLoosen(folder.path(name), isInside: true) else { throw Trouble.protected }
+                note(String(path.dropLast(child.count + 1)))
+            }
         }
         return held
     }

@@ -272,7 +272,16 @@ final class Journal {
         undo.removeFirst(max(0, undo.count - Journal.kept))
         let needed = Set(undo + redo)
         // One that turned only a part of another is needed as long as the other.
-        for (old, note) in notes where !needed.contains(old) && !(note.of.map(needed.contains) ?? false) && isEnded(old) { unlink(path(old)); known[old] = nil }
+        for (old, note) in notes where !needed.contains(old) && !(note.of.map(needed.contains) ?? false) && isEnded(old) && !isNeededInTrash(old) { unlink(path(old)); known[old] = nil }
+    }
+
+    /// Something lies in the Trash without the lock or protection it had, and only this note knows of that: Put Back asks for it.
+    private func isNeededInTrash(_ number: Int) -> Bool {
+        content(number).items.joined().contains { step in
+            guard case .marked(let path, let mark, let was, let now) = step, was.acl != nil, was.loose != was, now.loose == now else { return false }
+            let (folder, name) = Worker.split(path)
+            return mark.fits((try? Folder(folder))?.facts(orNil: name))
+        }
     }
 
     // MARK: Reading

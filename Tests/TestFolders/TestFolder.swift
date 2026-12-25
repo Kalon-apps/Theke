@@ -48,6 +48,8 @@ public final class TestFolder {
     static let everyone = "group:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:"
     /// As macOS does it with the folders of Home.
     public func protect(_ name: String, also entries: String = "") { Self.setAccess(inside(name), Self.everyone + "deny:delete\n" + entries) }
+    /// Nothing may be deleted from this folder.
+    public func forbidTaking(_ name: String) { Self.setAccess(inside(name), Self.everyone + "deny:delete_child\n") }
     public func lock(_ name: String, _ on: Bool = true) { precondition(lchflags(inside(name), on ? UInt32(UF_IMMUTABLE) : 0) == 0) }
     /// Access list, lock and mode, for comparing.
     public func hold(_ name: String) -> String {
