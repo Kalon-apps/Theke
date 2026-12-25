@@ -300,4 +300,17 @@ import Testing
         #expect(origins.count == 2 && worker.perform(.putBack(paths.compactMap { p in origins[p].map { PutBack(p, to: $0, makesFolder: false) } })).problems == [])
         #expect(b.folder.hold("disk/home/Music") == start && b.folder.text("disk/home/Music/song.txt") == "song" && b.folder.text("disk/home/Movies/film.txt") == "film")
     }
+    @Test func lockedAndReadOnly() throws {
+        let b = Bench(), disk = SmallDisk(b, "APFS")
+        defer { disk.takeAway() }
+        rmdir(disk.path + "/trash")
+        b.folder.file("disk/shut/a.txt", "a"); b.folder.lock("disk/shut/a.txt"); b.folder.file("disk/shut/dir/b", "b"); b.folder.mode("disk/shut", 0o555)
+        let trash = try FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: URL(fileURLWithPath: disk.path + "/shut"), create: true)
+        guard let real = realpath(trash.path, nil).map({ path in defer { free(path) }; return String(cString: path) }), real.hasPrefix(b.path + "/disk/") else { Issue.record("its Trash is elsewhere"); return }
+        let worker = Bench.worker(b.p("notes"), MacTrash(), b.path), paths = ["a.txt", "dir"].map { b.p("disk/shut/" + $0) }
+        worker.home = b.path
+        #expect(worker.perform(.trash(paths), loosen: { _ in true }).problems == [])
+        #expect(b.tree("disk/shut") == ["": "folder"] && b.folder.hold("disk/shut") == "555")
+        #expect(worker.undo()?.problems == [] && b.folder.hold("disk/shut/a.txt") == "locked 644" && b.folder.text("disk/shut/dir/b") == "b" && b.folder.hold("disk/shut") == "555")
+    }
 }

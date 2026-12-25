@@ -37,6 +37,8 @@ public struct Facts: Equatable, Sendable {
     var isRestricted: Bool { flags & UInt32(SF_RESTRICTED | SF_NOUNLINK) != 0 }
     /// Only the administrator, or nobody, may change that.
     var isSealed: Bool { isRestricted || flags & UInt32(SF_IMMUTABLE | SF_APPEND) != 0 }
+    /// Things may only be added to it. Only a command in the Terminal does that, and it is left as it is.
+    var isAppendOnly: Bool { flags & UInt32(UF_APPEND) != 0 }
     var isLocked: Bool { flags & (Facts.locks | UInt32(SF_IMMUTABLE | SF_APPEND)) != 0 }
     func isSameItem(as other: Facts) -> Bool { number == other.number && device == other.device }
     public static func == (a: Facts, b: Facts) -> Bool { a.isSameItem(as: b) && a.kind == b.kind && a.size == b.size && a.modified == b.modified }

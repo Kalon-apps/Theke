@@ -315,7 +315,7 @@ extension Worker {
                     try? reader.walk(folder, name) { below, f in
                         all.size += f.kind == .file ? f.size : 0
                         guard isHeld(path + below, f) else { return }
-                        if !below.isEmpty { if all.held.inside.last != path { all.held.inside.append(path) } } else if f.isLocked { all.held.locked.append(path) } else { all.held.protected.append(path) }
+                        if !below.isEmpty { if all.held.inside.last != path { all.held.inside.append(path) } } else if f.isAppendOnly {} else if f.isLocked { all.held.locked.append(path) } else { all.held.protected.append(path) }
                     }
                 }
             } catch Trouble.noPermission { all.closed.append(path) } catch {}

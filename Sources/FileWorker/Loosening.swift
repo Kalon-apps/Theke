@@ -94,7 +94,7 @@ extension AccessList {
 
 extension Worker {
     /// Whether what holds this item may be taken off: it is the user's own, and no administrator or macOS has locked it.
-    private func isLoosenable(_ facts: Facts) -> Bool { isLoosening && facts.isOwn && !facts.isSealed }
+    private func isLoosenable(_ facts: Facts) -> Bool { isLoosening && facts.isOwn && !facts.isSealed && !facts.isAppendOnly }
 
     /// How an item is made movable, if the user has said yes to that. Nil if nothing holds it.
     func loosening(_ folder: Folder, _ name: String, _ facts: Facts) throws -> Loosening? {
@@ -233,7 +233,7 @@ extension Worker {
             guard let folder = try? Folder(parent), case let name = folder.stored(given), let facts = folder.facts(orNil: name), !facts.isSealed else { continue }
             look(at: folder, parent)
             if facts.isOwn {
-                if facts.isLocked { all.locked.append(path) }
+                if facts.isLocked, !facts.isAppendOnly { all.locked.append(path) }
                 if isProtected(folder, name, facts) { all.protected.append(path); all.areFolders = all.areFolders && facts.kind == .folder }
             }
             guard inside, facts.kind == .folder else { continue }

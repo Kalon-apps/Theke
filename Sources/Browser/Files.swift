@@ -29,9 +29,9 @@ extension BrowserController {
     }
 
     /// How many items are in these folders, if that is known soon enough; else those that were seen so far. Nothing comes of it when something else was done meanwhile.
-    private func countAll(_ folders: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool) -> Void) {
-        guard !folders.isEmpty else { return then(0, true) }
-        let acts = acts, mayLook = app.placesToLook, until = DispatchTime.now() + 1
+    /// And what of `paths` is held where it is, found in the same time.
+    private func countAll(_ folders: [String], of paths: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool, Held) -> Void) {
+        let acts = acts, mayLook = app.placesToLook, until = DispatchTime.now() + 1, worker = changes.worker
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
             var items = 0, isAll = true
@@ -41,11 +41,11 @@ extension BrowserController {
                 items += (all ?? seen).items
                 if all == nil || all!.leftOut > 0 { isAll = false }
             }
-            let (count, isWhole) = (items, isAll)
+            let (count, isWhole) = (items, isAll), held = worker.held(paths, inside: true, goOn: { .now() < until })
             DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in
                 Work.end()
                 guard let self, acts == self.acts, question == nil else { return }
-                then(count, isWhole)
+                then(count, isWhole, held)
             } }
         }
     }
@@ -60,7 +60,7 @@ extension BrowserController {
         }
         // One question for both.
         lookUp({ $0.held(paths) }) { window, held in
-            window.ask(.init(title: "Move \(window.what(paths)) to the Trash?", lines: window.lines(about: held, of: paths.count), answers: [
+            window.ask(.init(title: window.title(paths, held, .trash(paths)).title, lines: window.lines(about: held, of: paths.count), answers: [
                 .init(title: "Move to Trash", key: "return") { [weak window] _ in window?.start(.trash(paths), agreed: held) },
                 .init(title: "Cancel", key: "escape") { _ in },
             ]))
@@ -102,12 +102,12 @@ extension BrowserController {
             if paths.contains(where: isInTrash) { change(.delete_for_good) } else { trash(paths) }
         case .delete_for_good:
             guard let paths = chosen() else { return }
-            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path)) { [weak self] inside, isAll in
+            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path), of: paths) { [weak self] inside, isAll, held in
                 guard let self else { return }
                 let count = inside == 0 ? (isAll ? "" : "The contents will be deleted, too. They could not be counted.") : "Including the contents, \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be deleted."
-                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + [("", "This can't be undone.")], answers: [
+                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + lines(about: held, of: paths.count, isDeleting: true) + [("", "This can't be undone.")], answers: [
                     .init(title: "Cancel", key: "escape") { _ in },
-                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
+                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths), agreed: held) },
                 ]))
             }
         case .rename:
