@@ -20,6 +20,11 @@ import TestFolders
         window = app.openWindow([folder.isEmpty ? home.path : home.path + "/" + folder], size: size)
         await settle()
     }
+    /// The program and its folder outlive the windows, as in main.swift; what still looks something up for one of them can end.
+    deinit {
+        nonisolated(unsafe) let all = (app, home)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { _ = all }
+    }
 
     /// Most tests use the short keys of Vim; the others say vim: false.
     private static func withVim(_ config: String) -> String {
