@@ -42,6 +42,15 @@ extension Worker {
         }
         // One that is renamed here as well is not there yet under that path.
         let places = Set(moves.flatMap { [Worker.split($0.from).folder, Worker.split($0.to).folder] }).compactMap { path in (try? Folder(path)).map { Place(path: path, number: $0.number, disk: $0.volume) } }
+        if isLoosening {
+            var seen: Set<UInt64> = []
+            for move in moves where seen.insert(move.mark.number).inserted {
+                let (parent, name) = Worker.split(move.from)
+                guard let there = try? Folder(parent) else { continue }
+                try open(there)
+                if let facts = there.facts(orNil: name) { try open(there, name, facts) }
+            }
+        }
         try journal.add(.renaming(moves, in: places))
         course.total += Int64(moves.count)
         var done = 0
@@ -52,7 +61,7 @@ extension Worker {
                 let (from, name) = Worker.split(move.from), (to, new) = Worker.split(move.to)
                 // Saved anew by another program in the meantime, it is another file, and the way back would not know it.
                 guard move.mark.fits(try folder(from).facts(name)) else { throw Trouble.changedMeanwhile }
-                try hand.relocate(folder(from), name, to: folder(to), new)
+                try take(folder(from), name, to: folder(to), new)
                 done += 1
             }
         } catch let trouble as Trouble {
@@ -66,6 +75,7 @@ extension Worker {
             throw Refusal(name: Worker.name(original), trouble: trouble)
         }
         try journal.add(.done([.renamed(moves)]))
+        follow(moves)
         let targets = Set(moves.map(\.from))
         return moves.map(\.to).filter { !targets.contains($0) || !Worker.name($0).hasPrefix(mark) }
     }
@@ -154,7 +164,7 @@ extension Worker {
                 let name = folder.stored(given)
                 guard let facts = try folder.facts(name) else { throw Trouble.notThere }
                 if name.utf8.elementsEqual(new.utf8) { continue }
-                if facts.isLocked { throw Trouble.locked }
+                if facts.isLocked, try loosening(folder, name, facts) == nil { throw reason(folder, name) }
                 if let trouble = Names.check(new, was: name) { throw trouble }
                 todo.append((folder, name, new, Mark(facts)))
             } catch { outcome.problems.append(.init(name: given, trouble: (error as? Trouble) ?? .other(EIO))) }
@@ -271,6 +281,9 @@ extension Worker {
                 }
                 let target = try Folder(folder)
                 outcome.places[target.path] = folder
+                returning = lost(one.path)
+                opensGoals = true
+                defer { returning = nil; opensGoals = false }
                 try bring(one.path, target, isCopy: false, as: old, &answers, &outcome)
             } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble { outcome.problems.append(.init(name: name, trouble: trouble)) }
         }
@@ -298,7 +311,12 @@ extension Worker {
                 let folder = try Folder(path)
                 for name in try folder.items().sorted() where name != ".DS_Store" && !name.hasPrefix(mark) {
                     all.paths.append(folder.path(name))
-                    try? reader.walk(folder, name) { _, f in all.size += f.kind == .file ? f.size : 0 }
+                    let path = folder.path(name)
+                    try? reader.walk(folder, name) { below, f in
+                        all.size += f.kind == .file ? f.size : 0
+                        guard isHeld(path + below, f) else { return }
+                        if !below.isEmpty { if all.held.inside.last != path { all.held.inside.append(path) } } else if f.isAppendOnly {} else if f.isLocked { all.held.locked.append(path) } else { all.held.protected.append(path) }
+                    }
                 }
             } catch Trouble.noPermission { all.closed.append(path) } catch {}
         }
@@ -318,6 +336,12 @@ extension Worker {
         for number in journal.numbers {
             for case .trashed(let from, let to?, let mark) in journal.items(number).joined() {
                 for item in resolved[to] ?? [] where mark.fits(item.facts) { found[item.path] = from }
+            }
+        }
+        // Thrown away once more by redo, and the first note is gone.
+        for number in journal.numbers {
+            for case .moved(let from, let to, let mark) in journal.items(number).joined() {
+                for item in resolved[to] ?? [] where found[item.path] == nil && mark.fits(item.facts) { found[item.path] = from }
             }
         }
         for (parent, names) in folders where Trash.holds(parent, home: home) {

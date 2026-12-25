@@ -65,7 +65,7 @@ import Testing
         b.folder.file("in/keep", "keep")
         SecondReviewedTests.protect(b.p("in/keep"), true)
         defer { SecondReviewedTests.protect(b.p("in/keep"), false) }
-        #expect(b.worker.perform(.deleteForGood([b.p("in/keep")])).problems == [.init(name: "keep", trouble: .noPermission)])
+        #expect(b.worker.perform(.deleteForGood([b.p("in/keep")])).problems == [.init(name: "keep", trouble: .protected)])
         #expect(b.folder.text("in/keep") == "keep" && b.leftovers.isEmpty && !b.worker.canUndo)
     }
 

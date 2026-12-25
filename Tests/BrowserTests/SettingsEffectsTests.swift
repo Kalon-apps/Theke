@@ -80,6 +80,7 @@ import TestFolders
         await s.press("escape")
         #expect(s.question == nil && s.has("Downloads/" + name))
         #expect(s.window.dropped([s.home.path + "/Downloads/" + name], on: s.home.path + "/.Trash", [.move, .copy]))
+        await s.settle()
         #expect(s.question != nil, "also when it is dragged there")
         await s.press("return")
         await s.settle()

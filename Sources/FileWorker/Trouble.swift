@@ -5,6 +5,16 @@ public enum Trouble: Error, Equatable, Sendable {
     case notThere, taken, noPermission, full, readOnly, locked, tooLong, stopped
     /// The path belongs to macOS or is a whole disk, so this program never touches it.
     case forbidden
+    /// The user's own, but nobody may delete it, as macOS has it for the folders of Home.
+    case protected
+    /// It is a part of macOS.
+    case sealed
+    /// The user's own and nothing holds it, but macOS says no.
+    case guarded
+    /// The folder it is in can't be changed.
+    case folderReadOnly
+    /// It belongs to another user.
+    case notYours
     /// A folder can't go into itself.
     case intoItself
     /// Someone wrote to it while it was being copied.
@@ -86,7 +96,12 @@ public enum Trouble: Error, Equatable, Sendable {
         case .locked: return "it is locked"
         case .tooLong: return "the name is too long"
         case .stopped: return "it was stopped"
-        case .forbidden: return "it is protected by macOS"
+        case .forbidden: return "macOS needs it"
+        case .protected: return "macOS protects it from being moved or deleted"
+        case .sealed: return "it is a part of macOS"
+        case .guarded: return "macOS doesn't allow it"
+        case .folderReadOnly: return "the folder it is in is read-only"
+        case .notYours: return "it belongs to another user"
         case .intoItself: return "a folder can't go into itself"
         case .changedMeanwhile: return "it was modified while it was being copied"
         case .changedSince: return "it has been modified since"

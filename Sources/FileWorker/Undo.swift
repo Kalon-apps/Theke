@@ -23,8 +23,11 @@ extension Worker {
         }
         if found.note.isFinal == true { return refused(found.items.first?.steps.first.map { Worker.name($0.place) } ?? "", .gone) }
         tell(Progress(title: found.note.title, name: "", part: nil, done: 0, total: 0))
+        isLoosening = journal.isLoosening(found.number)
+        opensGoals = true
+        defer { opensGoals = false }
         do { try look(found.items.map(\.steps), goOn) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { return refused("", .changedSince) }
-        let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title), goOn, tell) { outcome in
+        let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title, isLoosening: isLoosening ? true : nil), goOn, tell) { outcome in
             let sizes = found.items.map { self.size($0.steps) }
             self.course.total = sizes.reduce(0, +)
             var done: Int64 = 0
@@ -137,7 +140,7 @@ extension Worker {
         var writable: [String: Bool] = [:]
         func mayWrite(_ folder: String) -> Bool {
             if let known = writable[folder] { return known }
-            let may = access(folder, W_OK) == 0
+            let may = access(folder, W_OK) == 0 || isLoosening && (try? Folder(folder).facts).map { $0.isOwn && !$0.isSealed } == true
             writable[folder] = may
             return may
         }
@@ -149,12 +152,12 @@ extension Worker {
             case .print(let print): isAsLeft = try hand.fingerprint(Folder(folder), name) == print
             case .mark(let mark): isAsLeft = mark.fits(now)
             case .marks(let mark, let was, let left):
-                guard mark.fits(now), try hand.marks(name, in: Folder(folder), withTags: left.tags != nil).isLike(left, whereNot: was) else { throw Refusal(name: name, trouble: .changedSince) }
+                guard mark.fits(now), try hand.marks(name, in: Folder(folder), withTags: left.tags != nil, withAccess: left.acl != nil).isLike(left, whereNot: was) else { throw Refusal(name: name, trouble: .changedSince) }
                 if now.isLocked, was.isLocked == left.isLocked { throw Refusal(name: name, trouble: .locked) }
                 continue
             }
             guard isAsLeft else { throw Refusal(name: name, trouble: .changedSince) }
-            if now.isLocked { throw Refusal(name: name, trouble: .locked) }
+            if now.isLocked, !(isLoosening && now.isOwn && !now.isSealed) { throw Refusal(name: name, trouble: .locked) }
             guard mayWrite(folder) else { throw Refusal(name: name, trouble: .noPermission) }
         }
         // The folders that something comes back to, unless they come back themselves.
@@ -184,7 +187,15 @@ extension Worker {
     /// Turns the steps of one item around, the last one first. Returns what is there again.
     private func turn(_ steps: [Step]) throws -> [String] {
         var results: [String] = []
-        for step in steps.reversed() {
+        var steps = steps
+        while let step = steps.popLast() {
+            // What was taken off on the way comes back on the way, in one item: there is no moment in which only the half is done.
+            if case .marked(let there, _, let was, let now) = step, was.acl != nil, let last = steps.last {
+                switch last {
+                case .trashed(let from, there, _), .moved(let from, there, _): results.append(try move(there, to: from, replacing: nil, changing: (now, was))); steps.removeLast(); continue
+                default: break
+                }
+            }
             switch step {
             case .made(let path, let print, let twin):
                 let (parent, made) = Worker.split(path)

@@ -9,13 +9,15 @@ struct Marks: Codable, Equatable {
     var tags: Data?
     /// The colour the Finder shows, a number from 0 to 7.
     var color: UInt8?
+    /// The access list. Nil if it doesn't matter for the change; empty if there is none.
+    var acl: String?
 
     static let lock = UInt32(UF_IMMUTABLE)
     static let tagNote = "com.apple.metadata:_kMDItemUserTags", infoNote = "com.apple.FinderInfo"
 
     /// Whether it is like `a` in everything that tells `a` from `b`.
     func isLike(_ a: Marks, whereNot b: Marks) -> Bool {
-        (a.mode == b.mode || mode == a.mode) && (a.isLocked == b.isLocked || isLocked == a.isLocked) && (a.tags == b.tags || tags == a.tags) && (a.color == b.color || color == a.color)
+        (a.mode == b.mode || mode == a.mode) && (a.isLocked == b.isLocked || isLocked == a.isLocked) && (a.tags == b.tags || tags == a.tags) && (a.color == b.color || color == a.color) && (a.acl == b.acl || acl == a.acl)
     }
 
     /// Bits 1 to 3 in the tenth byte.
@@ -74,7 +76,7 @@ extension Worker {
         if was.mode == now.mode { (was.mode, now.mode) = (facts.mode, facts.mode) }
         try item(Plan(kind: .mark, source: folder.path(name), mark: mark, sourceDisk: folder.volume, sourceFolder: folder.number, was: was, now: now), folder) { _ in
             try bring(name, in: folder, to: now, from: was)
-            guard try hand.marks(name, in: folder, withTags: now.tags != nil).isLike(now, whereNot: was) else { throw Trouble.notKept }
+            guard try hand.marks(name, in: folder, withTags: now.tags != nil, withAccess: now.acl != nil).isLike(now, whereNot: was) else { throw Trouble.notKept }
         }
         return path
     }
@@ -82,6 +84,7 @@ extension Worker {
     /// Changes only what is still as in `old`. What somebody else has changed meanwhile stays.
     private func bring(_ name: String, in folder: Folder, to goal: Marks, from old: Marks) throws {
         guard let facts = try folder.facts(name) else { throw Trouble.notThere }
+        if goal.acl != nil { return try hand.bring(name, in: folder, from: old, to: goal) }
         if old.isLocked != goal.isLocked { return try hand.setFlags(name, in: folder, goal.isLocked ? facts.flags | Marks.lock : facts.flags & ~Marks.lock) }
         guard let tags = goal.tags, let color = goal.color else { if facts.mode == old.mode { try hand.setMode(name, in: folder, goal.mode) }; return }
         // The owner of a file that can only be read may still change its tags. For that moment it can be written to.
@@ -99,7 +102,7 @@ extension Worker {
         guard let was = plan.was, let now = plan.now, let there = try places.source(), let facts = try there.facts(), plan.mark.fits(facts) else { return [] }
         // Not yet as strict again as it was.
         let isLoose = now.tags != nil && facts.kind != .link && facts.mode != now.mode && facts.mode == now.mode | 0o600
-        if !isLoose, try hand.marks(there.name, in: there.folder, withTags: now.tags != nil).isLike(now, whereNot: was) { return [.marked(there.path, plan.mark, was: was, now: now)] }
+        if !isLoose, try hand.marks(there.name, in: there.folder, withTags: now.tags != nil, withAccess: now.acl != nil).isLike(now, whereNot: was) { return [.marked(there.path, plan.mark, was: was, now: now)] }
         try bring(there.name, in: there.folder, to: was, from: now)
         return []
     }

@@ -122,6 +122,16 @@ public final class Worker: @unchecked Sendable {
     var beside: [String] = [], changed: [String] = []
     /// Those that were refused. The next undo goes on with what came before them.
     var passed: Set<Int> = []
+    /// The user has said yes to taking off what holds an item.
+    var isLoosening = false { didSet { hand.mayUnprotect = isLoosening } }
+    /// Asks for that when it is found out only on the way.
+    var askToLoosen: ((Held) -> Bool)?
+    /// Something comes back to where it was, so a read-only folder may take it. Otherwise nothing is put into one.
+    var opensGoals = false
+    /// What is open until the change is over.
+    var opened: [Opened] = []
+    /// What the item that is put back from the Trash gets again.
+    var returning: (from: Marks, to: Marks)?
 
     public init(journal: String, trash: TrashCan, name: String, mayTouch: @escaping @Sendable (String) -> Bool = { Worker.belongsToUser($0) }) {
         (self.journal, trashCan, mark) = (Journal(folder: journal), trash, "." + name + "-")
@@ -151,13 +161,22 @@ public final class Worker: @unchecked Sendable {
         return result!
     }
 
-    public func perform(_ change: Change, ask: @escaping Ask = { _ in (.stop, false) }, goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome {
+    /// `loosen` is asked once, before anything is done, whether what holds some of the items may be taken off. If not, nothing is done. Without it they are refused.
+    public func perform(_ change: Change, ask: @escaping Ask = { _ in (.stop, false) }, loosen: ((Held) -> Bool)? = nil, goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome {
         passed = []
+        // What was allowed when it was thrown away is allowed when its return is undone.
+        isLoosening = if case .putBack(let all) = change { all.contains { lost($0.path) != nil } } else { false }
+        askToLoosen = loosen
+        defer { askToLoosen = nil }
+        if let loosen, case let held = held(change), !held.isEmpty {
+            guard loosen(held) else { return .stopped(Worker.title(change)) }
+            isLoosening = true
+        }
         return withRoom { self.carryOut(change, ask, goOn, tell) }
     }
     private func carryOut(_ change: Change, _ ask: @escaping Ask, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> Outcome {
         let makesRoom = switch change { case .trash, .deleteForGood, .emptyTrash: true; default: false }
-        return run(ChangeNote(role: .change, of: nil, title: Worker.title(change), isFinal: Worker.isFinal(change)), makesRoom: makesRoom, goOn, tell) { outcome in
+        return run(ChangeNote(role: .change, of: nil, title: Worker.title(change), isFinal: Worker.isFinal(change), isLoosening: isLoosening ? true : nil), makesRoom: makesRoom, goOn, tell) { outcome in
             var answers = Answers(ask)
             switch change {
             case .copy(let paths, let folder): try self.bring(paths, folder, isCopy: true, &answers, &outcome)
@@ -209,6 +228,7 @@ public final class Worker: @unchecked Sendable {
     func run(_ note: ChangeNote, makesRoom: Bool = false, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void, _ work: @escaping (inout Outcome) throws -> Void) -> Outcome {
         var outcome = Outcome()
         outcome.title = note.title
+        opened = []
         course = Course(goOn: goOn) { c in
             tell(Progress(title: note.title, name: c.name, part: c.total > 0 ? min(1, Double(c.done) / Double(c.total)) : nil, done: c.done, total: c.total))
         }
@@ -217,7 +237,7 @@ public final class Worker: @unchecked Sendable {
                 let number = try journal.begin(note, makesRoom: makesRoom)
                 defer { journal.end() }
                 do { try work(&outcome) } catch Trouble.stopped { outcome.isStopped = true } catch let trouble as Trouble { outcome.problems.append(problem("", trouble)) } catch let refusal as Refusal { outcome.problems.append(.init(name: refusal.name, trouble: refusal.trouble)) }
-                guard cleanWorkFolders(), !journal.isOpen(number) else { return }
+                guard case let (isClean, isClosed) = (cleanWorkFolders(), closeOpened()), isClean, isClosed, !journal.isOpen(number) else { return }
                 if course.hasWritten { outcome.results.first.map { _ = sync_volume_np($0, SYNC_VOLUME_WAIT | SYNC_VOLUME_FULLSYNC) } }
                 try journal.add(.end)
                 // Where nothing was done, there is nothing to undo either.
@@ -376,7 +396,7 @@ public final class Worker: @unchecked Sendable {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
                     let conflict = Conflict(source: path, target: target.path(target.stored(goal)), sourceFacts: facts, targetFacts: taken,
-                                            canReplace: !isAbove && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove, canBeFollowed: answers.toCome > 0)
+                                            canReplace: !isAbove && reason(target, target.stored(goal)) != .protected && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove, canBeFollowed: answers.toCome > 0)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return
@@ -491,16 +511,24 @@ public final class Worker: @unchecked Sendable {
         return steps
     }
     /// Returns the path where it is now.
-    func move(_ from: String, to goal: String, replacing old: Facts?) throws -> String {
+    /// `changing`: what it gets on the way, such as the protection that it had before it went to the Trash.
+    func move(_ from: String, to goal: String, replacing old: Facts?, changing: (from: Marks, to: Marks)? = nil) throws -> String {
         let (parent, given) = Worker.split(from), (targetParent, new) = Worker.split(goal)
         let source = try Folder(parent), target = try Folder(targetParent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         guard facts.device == target.facts?.device else { return try carry(.cross, from, to: goal, replacing: old) }
-        var plan = Plan(kind: .move, source: source.path(name), target: target.path(new), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
+        try open(source)
+        if opensGoals { try open(target) }
+        var plan = Plan(kind: .move, source: source.path(name), target: target.path(new), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number, loosening: try loosening(source, name, facts))
+        if let changing = changing ?? returning {
+            let marks = try hand.marks(name, in: source, withTags: false, withAccess: true)
+            plan.loosening = Loosening(start: marks, open: plan.loosening?.open ?? marks, end: marks.changed(from: changing.from, to: changing.to))
+        }
         guard old != nil else {
             if name.utf8.elementsEqual(new.utf8), source.facts?.isSameItem(as: target.facts!) == true { return goal }
             try item(plan, source, target) { reached in
-                try hand.relocate(source, name, to: target, new)
+                try loosen(plan, source, name)
+                try take(source, name, to: target, new)
                 if let now = try target.facts(new) { reached.placing = (Mark(now), 0) }
             }
             return target.path(new)
@@ -508,7 +536,8 @@ public final class Worker: @unchecked Sendable {
         let work = try workFolder(in: target)
         plan.work = work.path(new)
         try item(plan, source, target) { reached in
-            try hand.relocate(source, name, to: work, new)
+            try loosen(plan, source, name)
+            try take(source, name, to: work, new)
             // It may have been saved anew at the last moment.
             let mark = try work.facts(new).map(Mark.init) ?? plan.mark
             try journal.add(.placing(mark, print: 0))
@@ -528,16 +557,20 @@ public final class Worker: @unchecked Sendable {
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         let isMove = kind == .cross, isCareful = isMove || isLast
         var before: UInt64 = 0, leaving: Folder?
+        if opensGoals { try open(target) }
         if isMove {
+            try open(source)
+            if access(source.path, W_OK) != 0 { throw reason(source, name) }
             // Everything that could keep the original from being taken away is looked at before the long copying.
             try lookBeforeRemoving(source, name, facts)
             // A folder that can only be read says no here too, but its owner may move it.
-            if facts.kind == .file, access(source.path(name), _DELETE_OK) != 0 { throw Trouble.noPermission }
+            if facts.kind != .link, access(source.path(name), _DELETE_OK) != 0, try loosening(source, name, facts) == nil, case let why = reason(source, name), facts.kind == .file || why != .guarded { throw why }
             leaving = try workFolder(in: source)
         }
         if isCareful { before = try hand.fingerprint(source, name) }
         let work = try workFolder(in: target)
-        let plan = Plan(kind: kind, source: source.path(name), target: target.path(new), work: work.path(new), leaving: leaving?.path(name), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number)
+        let plan = Plan(kind: kind, source: source.path(name), target: target.path(new), work: work.path(new), leaving: leaving?.path(name), mark: Mark(facts), old: old.map(Mark.init), sourceDisk: source.volume, targetDisk: target.volume, sourceFolder: source.number, targetFolder: target.number,
+                        loosening: isCareful ? try loosening(source, name, facts) : nil)
         course.isCareful = isCareful
         course.dropsLocks = !isCareful
         clean(in: source.path(name))
@@ -561,7 +594,8 @@ public final class Worker: @unchecked Sendable {
                 try hand.swap(work, new, with: target, new)
             } else { try hand.relocate(work, new, to: target, new) }
             guard isMove, let leaving else { if isCareful { try hand.writeOut(target) }; return }
-            try hand.relocate(source, name, to: leaving, name)
+            try loosen(plan, source, name)
+            try take(source, name, to: leaving, name)
             // Also when the power fails now, the copy is on its disk. That can take a while, so only then a last look at the original.
             try hand.writeOut(target)
             reached.seen = [:]
@@ -572,38 +606,32 @@ public final class Worker: @unchecked Sendable {
         return target.path(new)
     }
 
-    /// Whatever could end the removal halfway is found before it begins.
-    private func lookBeforeRemoving(_ folder: Folder, _ name: String, _ facts: Facts) throws {
-        try hand.walk(folder, name) { path, f in
-            if f.isLocked { throw Trouble.locked }
-            if f.device != facts.device { throw Trouble.holdsDisk }
-            // A folder that can only be read says no as well, but its owner may take things out of it.
-            // Of a link this would tell about what it leads to.
-            guard !path.isEmpty, f.kind != .link else { return }
-            let full = folder.path(name) + path
-            if access(full, _DELETE_OK) != 0, errno == EACCES || errno == EPERM, access(Worker.split(full).folder, W_OK) == 0 { throw Trouble.noPermission }
-        }
-    }
-
     func trash(_ path: String) throws {
         let (parent, given) = Worker.split(path)
         let source = try Folder(parent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
-        if facts.isLocked { throw Trouble.locked }
+        try open(source)
+        let loosening = try loosening(source, name, facts)
+        if facts.isLocked, loosening == nil { throw reason(source, name) }
         clean(in: source.path(name))
         try hand.check(source, name, "trash")
         let mark = Mark(facts), full = source.path(name)
-        try journal.add(.begin(Plan(kind: .trash, source: full, mark: mark, sourceDisk: source.volume, sourceFolder: source.number)))
+        // In the Trash it stays without what held it, so that it can be deleted there.
+        let plan = Plan(kind: .trash, source: full, mark: mark, sourceDisk: source.volume, sourceFolder: source.number, loosening: loosening.map { Loosening(start: $0.start, open: $0.open, end: $0.open) })
+        try journal.add(.begin(plan))
         do {
+            try loosen(plan, source, name)
             let place = try putInTrash(source, name), (there, new) = Worker.split(place)
             // What was saved at the last moment is in the Trash now.
             let now = (try? Folder(there))?.facts(orNil: new).map(Mark.init) ?? mark
-            try journal.add(.done([.trashed(full, to: place, now)]))
+            try journal.add(.done(try finish(plan, [.trashed(full, to: place, now)])))
         } catch let trouble as Trouble {
-            if try source.facts(name) != nil { try journal.add(.done([])) } else { try journal.add(.done([.trashed(full, to: nil, mark)])) }
-            throw trouble
+            let isStill = try source.facts(name) != nil, why = trouble == .noPermission && isStill ? reason(source, name) : trouble
+            try journal.add(.done(try finish(plan, isStill ? [] : [.trashed(full, to: nil, mark)])))
+            throw why
         }
     }
+    private func finish(_ plan: Plan, _ steps: [Step]) throws -> [Step] { try plan.loosening.map { try fasten($0, Places(plan: plan, find: find), steps) } ?? steps }
 
     /// Whether a disk is mounted there or somewhere inside. Asks no disk, only the list of those that are there.
     static func holdsDisk(_ path: String) -> Bool {
@@ -641,12 +669,16 @@ public final class Worker: @unchecked Sendable {
         let source = try Folder(parent), name = source.stored(given)
         guard let facts = try source.facts(name) else { throw Trouble.notThere }
         try lookBeforeRemoving(source, name, facts)
+        try open(source)
+        if access(source.path, W_OK) != 0 { throw reason(source, name) }
         course.name = name
         clean(in: source.path(name))
         let work = try workFolder(in: source)
         // Out of sight in one step, so that nobody meets half a folder.
-        try item(Plan(kind: .remove, source: source.path(name), target: twin ?? "", leaving: work.path(name), mark: Mark(facts), sourceDisk: source.volume, sourceFolder: source.number), source) { reached in
-            try hand.relocate(source, name, to: work, name)
+        let plan = Plan(kind: .remove, source: source.path(name), target: twin ?? "", leaving: work.path(name), mark: Mark(facts), sourceDisk: source.volume, sourceFolder: source.number, loosening: try loosening(source, name, facts))
+        try item(plan, source) { reached in
+            try loosen(plan, source, name)
+            try take(source, name, to: work, name)
             guard try Mark(facts).fits(work.facts(name)) else { throw Trouble.changedMeanwhile }
             if let print {
                 reached.seen = [:]

@@ -50,6 +50,7 @@ extension Worker {
                 var found = Interrupted(title: note.title)
                 found.isFinal = note.isFinal == true
                 course = Course()
+                isLoosening = journal.isLoosening(number)
                 (rests, beside, changed) = ([], [], [])
                 do {
                     try sortOut(journal.lines(number))
@@ -59,11 +60,11 @@ extension Worker {
                         tell(Progress(title: "Checking recent copies", name: c.name, part: c.total > 0 ? min(1, Double(c.done) / Double(c.total)) : nil, done: c.done, total: c.total))
                     }
                     try takeAwayDamaged(number, &found)
-                    guard cleanWorkFolders() else { return nil }
+                    guard case let (isClean, isClosed) = (cleanWorkFolders(), closeOpened()), isClean, isClosed else { return nil }
                     try journal.add(.end)
                 } catch {
                     // The disk is away. The next start tries again.
-                    _ = cleanWorkFolders()
+                    _ = (cleanWorkFolders(), closeOpened())
                     found.waiting = waiting(number)
                     return found.waiting == nil ? nil : found
                 }
@@ -126,6 +127,8 @@ extension Worker {
     }
     private func sortOut(_ lines: [Line]) throws {
         for case .workFolder(let path, let disk, let number) in lines { workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk) }
+        opened = []
+        for line in lines { switch line { case .opened(let one): opened.append(one); case .done(let steps): for case .renamed(let moves) in steps { follow(moves) }; default: break } }
         var late: Trouble?
         try takeBackRenaming(lines)
         for (plan, reached) in Worker.open(lines).reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }

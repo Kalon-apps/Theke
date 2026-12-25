@@ -48,6 +48,11 @@ extension Worker {
     /// `late` tells what went wrong although the item is in order.
     func settle(_ plan: Plan, _ reached: Reached, isAfterCrash: Bool, late: inout Trouble?) throws -> [Step] {
         let places = Places(plan: plan, find: find)
+        let steps = try settle(places, reached, isAfterCrash: isAfterCrash, late: &late)
+        return try plan.loosening.map { try fasten($0, places, steps) } ?? steps
+    }
+    private func settle(_ places: Places, _ reached: Reached, isAfterCrash: Bool, late: inout Trouble?) throws -> [Step] {
+        let plan = places.plan
         if let holding = reached.holding { try letGo(holding, places) }
         switch plan.kind {
         case .trash:

@@ -27,10 +27,18 @@ public struct Facts: Equatable, Sendable {
         size = Int64(s.st_size)
         room = s.st_flags & UInt32(UF_COMPRESSED) != 0 ? size : min(size, Int64(s.st_blocks) * 512)
         modified = Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec)
-        (number, device, flags, mode) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777)
+        (number, device, flags, mode, owner) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777, s.st_uid)
         (created, changed) = (s.st_birthtimespec, s.st_mtimespec)
     }
     static let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+    let owner: UInt32
+    var isOwn: Bool { owner == geteuid() }
+    /// A part of macOS, which not even the administrator may take away.
+    var isRestricted: Bool { flags & UInt32(SF_RESTRICTED | SF_NOUNLINK) != 0 }
+    /// Only the administrator, or nobody, may change that.
+    var isSealed: Bool { isRestricted || flags & UInt32(SF_IMMUTABLE | SF_APPEND) != 0 }
+    /// Things may only be added to it. Only a command in the Terminal does that, and it is left as it is.
+    var isAppendOnly: Bool { flags & UInt32(UF_APPEND) != 0 }
     var isLocked: Bool { flags & (Facts.locks | UInt32(SF_IMMUTABLE | SF_APPEND)) != 0 }
     func isSameItem(as other: Facts) -> Bool { number == other.number && device == other.device }
     public static func == (a: Facts, b: Facts) -> Bool { a.isSameItem(as: b) && a.kind == b.kind && a.size == b.size && a.modified == b.modified }
@@ -183,6 +191,8 @@ final class Hand: @unchecked Sendable {
     /// Told before an empty item is made that holds a name: its path, and that of the item that shall have the name.
     var onHolding: ((String, String) throws -> Void)?
 
+    /// The user has said yes to deleting also what nobody may delete.
+    var mayUnprotect = false
     /// The way down to the item that ended the last work on a whole folder.
     var culprit: [String] = []
 
@@ -319,7 +329,7 @@ final class Hand: @unchecked Sendable {
     }
 
     /// Opens the item itself, also a link.
-    private func openItself(_ name: String, in folder: Folder) throws -> Int32 {
+    func openItself(_ name: String, in folder: Folder) throws -> Int32 {
         let file = openat(folder.descriptor, name, O_RDONLY | O_SYMLINK | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else { throw Trouble(errno) }
         return file
@@ -337,9 +347,10 @@ final class Hand: @unchecked Sendable {
         if result != 0, errno != ENOATTR { throw errno == ENOTSUP ? Trouble.notKept : Trouble(errno) }
     }
 
-    func marks(_ name: String, in folder: Folder, withTags: Bool) throws -> Marks {
+    func marks(_ name: String, in folder: Folder, withTags: Bool, withAccess: Bool = false) throws -> Marks {
         guard let facts = try folder.facts(name) else { throw Trouble.notThere }
         var marks = Marks(mode: facts.mode, isLocked: facts.flags & Marks.lock != 0)
+        if withAccess { marks.acl = try accessList(name, in: folder) }
         guard withTags else { return marks }
         let file = try openItself(name, in: folder)
         defer { close(file) }
@@ -386,7 +397,12 @@ final class Hand: @unchecked Sendable {
             }
             try check(folder, name, "remove")
             if let isKnown, facts.kind == .file, name != ".DS_Store", try !isKnown(path, folder, name) { throw Trouble.changedMeanwhile }
-            try succeed(unlinkat(folder.descriptor, name, facts.kind == .folder ? AT_REMOVEDIR : 0))
+            let how = facts.kind == .folder ? AT_REMOVEDIR : 0
+            if unlinkat(folder.descriptor, name, how) != 0 {
+                let number = errno
+                guard force, mayUnprotect, number == EACCES, try unprotect(name, in: folder) else { throw Trouble(number) }
+                try succeed(unlinkat(folder.descriptor, name, how))
+            }
             try each()
         }
     }

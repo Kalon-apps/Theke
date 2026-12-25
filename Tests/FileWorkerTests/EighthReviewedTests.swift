@@ -126,7 +126,7 @@ import Testing
         runTool("/bin/chmod", ["+a", "everyone deny delete", b.p("in/a")], in: b.path)
         defer { runTool("/bin/chmod", ["-N", b.p("in/a")], in: b.path) }
         let o = b.worker.perform(.move([b.p("in/a")], to: disk.path))
-        #expect(o.problems.map(\.trouble) == [.noPermission] && access(disk.path + "/a", F_OK) != 0 && b.folder.text("in/a") == "a", "\(o)")
+        #expect(o.problems.map(\.trouble) == [.protected] && access(disk.path + "/a", F_OK) != 0 && b.folder.text("in/a") == "a", "\(o)")
         #expect(b.leftovers.isEmpty)
     }
     /// Whatever ends the move after the copy is in its place: both are there, and that is said.

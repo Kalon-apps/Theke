@@ -32,9 +32,9 @@ extension BrowserController {
     func isInTrash(_ path: String) -> Bool { Trash.contains(path, home: app.surroundings.home) }
 
     /// Reads away from the window, and comes back with what it found. Meanwhile the key does nothing more.
-    private func lookIntoTrash<Found: Sendable>(_ look: @escaping @Sendable (Worker) -> Found, then: @escaping @MainActor (BrowserController, Found) -> Void) {
-        guard !isLookingIntoTrash else { return }
-        isLookingIntoTrash = true
+    func lookUp<Found: Sendable>(_ look: @escaping @Sendable (Worker) -> Found, then: @escaping @MainActor (BrowserController, Found) -> Void) {
+        guard !isLookingUp else { return }
+        isLookingUp = true
         Work.begin()
         let worker = changes.worker
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -43,7 +43,7 @@ extension BrowserController {
                 MainActor.assumeIsolated {
                     Work.end()
                     guard let self else { return }
-                    self.isLookingIntoTrash = false
+                    self.isLookingUp = false
                     then(self, found)
                 }
             }
@@ -51,7 +51,7 @@ extension BrowserController {
     }
 
     private func putBack(_ paths: [String]) {
-        lookIntoTrash({ worker in
+        lookUp({ worker in
             let origins = worker.origins(paths)
             return (origins, Set(origins.values.compactMap(Paths.parent)).filter { AskDisk.what($0) != .folder })
         }) { window, found in window.putBack(paths, to: found.0, gone: found.1) }
@@ -80,7 +80,7 @@ extension BrowserController {
 
     private func emptyTrash() {
         let home = app.surroundings.home, disks = app.disks.map(\.path).filter { $0 != "/" }
-        lookIntoTrash({ $0.trashContents([Trash.inHome(home)] + disks.map(Trash.onDisk)) }) { window, all in window.askToEmpty(all) }
+        lookUp({ $0.trashContents([Trash.inHome(home)] + disks.map(Trash.onDisk)) }) { window, all in window.askToEmpty(all) }
     }
     private func askToEmpty(_ all: Trash.Contents) {
         if all.paths.isEmpty {
@@ -88,9 +88,9 @@ extension BrowserController {
             return tell("Full Disk Access is needed to show the Trash", "Turn it on for \(Product.name) in System Settings, under Privacy & Security, then reopen the app.")
         }
         let paths = all.paths, disks = Set(paths.compactMap(Paths.parent)).count
-        ask(.init(title: "Empty Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")"), ("", "This can't be undone.")], answers: [
+        ask(.init(title: "Empty Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")")] + lines(about: all.held, of: paths.count, isDeleting: true) + [("", "This can't be undone.")], answers: [
             .init(title: "Cancel", key: "escape") { _ in },
-            .init(title: "Empty Trash", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths)) },
+            .init(title: "Empty Trash", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths), agreed: all.held) },
         ]))
     }
 

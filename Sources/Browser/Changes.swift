@@ -132,10 +132,11 @@ private final class Gate: @unchecked Sendable {
         }
     }
 
-    func start(_ change: Change, in window: BrowserController, done: @escaping (Outcome) -> Void) {
+    func start(_ change: Change, agreed: Held = Held(), in window: BrowserController, done: @escaping (Outcome) -> Void) {
         let worker = worker
         run(Worker.title(change), window, { job in
-            worker.perform(change, ask: { conflict in Changes.ask(conflict, job) }, goOn: { job.goOn() }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } })
+            worker.perform(change, ask: { conflict in Changes.ask(job, unanswered: (.stop, false)) { window, answer in window.ask(conflict) { answer(($0, $1)) } } },
+                           loosen: { held in agreed.covers(held) || Changes.ask(job, unanswered: false) { window, answer in window.ask(held, for: change, answer: answer) } }, goOn: { job.goOn() }, tell: { p in DispatchQueue.main.async { MainActor.assumeIsolated { self.tell(job, p) } } })
         }, done: { $0.map(done) })
     }
 
@@ -217,9 +218,10 @@ private final class Gate: @unchecked Sendable {
     }
 
     /// Runs on the worker's thread, which waits here for the answer.
-    private nonisolated static func ask(_ conflict: Conflict, _ job: Job) -> (Conflict.Answer, forAll: Bool) {
+    private nonisolated static func ask<Answer>(_ job: Job, unanswered: Answer, _ show: @escaping @MainActor (BrowserController, @escaping (Answer) -> Void) -> Void) -> Answer {
         let gate = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var answer: (Conflict.Answer, forAll: Bool) = (.stop, false)
+        nonisolated(unsafe) var answer = unanswered
+        nonisolated(unsafe) let show = show
         // No question while it is paused.
         job.gate.pass()
         DispatchQueue.main.async {
@@ -232,7 +234,7 @@ private final class Gate: @unchecked Sendable {
                 job.isAsking = true
                 Work.end()
                 changes.keepAwake(false)
-                window.ask(conflict) { job.isAsking = false; Work.begin(); changes.keepAwake(true); answer = ($0, $1); gate.signal() }
+                show(window) { job.isAsking = false; Work.begin(); changes.keepAwake(true); answer = $0; gate.signal() }
             }
         }
         gate.wait()

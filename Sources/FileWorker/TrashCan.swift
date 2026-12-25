@@ -39,6 +39,8 @@ public enum Trash {
         public var size: Int64 = 0
         /// Folders that macOS doesn't let us read.
         public var closed: [String] = []
+        /// What can only be deleted after a yes.
+        public var held = Held()
     }
     public static func inHome(_ home: String) -> String { home + "/.Trash" }
     public static func onDisk(_ disk: String) -> String { disk + "/.Trashes/\(getuid())" }

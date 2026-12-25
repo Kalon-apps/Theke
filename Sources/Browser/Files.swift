@@ -29,9 +29,9 @@ extension BrowserController {
     }
 
     /// How many items are in these folders, if that is known soon enough; else those that were seen so far. Nothing comes of it when something else was done meanwhile.
-    private func countAll(_ folders: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool) -> Void) {
-        guard !folders.isEmpty else { return then(0, true) }
-        let acts = acts, mayLook = app.placesToLook, until = DispatchTime.now() + 1
+    /// And what of `paths` is held where it is, found in the same time.
+    private func countAll(_ folders: [String], of paths: [String], _ then: @escaping @MainActor (_ items: Int, _ isAll: Bool, Held) -> Void) {
+        let acts = acts, mayLook = app.placesToLook, until = DispatchTime.now() + 1, worker = changes.worker
         Work.begin()
         DispatchQueue.global(qos: .userInitiated).async {
             var items = 0, isAll = true
@@ -41,11 +41,11 @@ extension BrowserController {
                 items += (all ?? seen).items
                 if all == nil || all!.leftOut > 0 { isAll = false }
             }
-            let (count, isWhole) = (items, isAll)
+            let (count, isWhole) = (items, isAll), held = worker.held(paths, inside: true, goOn: { .now() < until })
             DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in
                 Work.end()
                 guard let self, acts == self.acts, question == nil else { return }
-                then(count, isWhole)
+                then(count, isWhole, held)
             } }
         }
     }
@@ -58,10 +58,13 @@ extension BrowserController {
             changes.leaving = paths
             return start(.trash(paths)) { _ in changes.leaving = nil }
         }
-        ask(.init(title: "Move \(what(paths)) to the Trash?", lines: [], answers: [
-            .init(title: "Move to Trash", key: "return") { [weak self] _ in self?.start(.trash(paths)) },
-            .init(title: "Cancel", key: "escape") { _ in },
-        ]))
+        // One question for both.
+        lookUp({ $0.held(paths) }) { window, held in
+            window.ask(.init(title: window.title(paths, held, .trash(paths)).title, lines: window.lines(about: held, of: paths.count), answers: [
+                .init(title: "Move to Trash", key: "return") { [weak window] _ in window?.start(.trash(paths), agreed: held) },
+                .init(title: "Cancel", key: "escape") { _ in },
+            ]))
+        }
     }
 
     func change(_ command: Command) {
@@ -99,12 +102,12 @@ extension BrowserController {
             if paths.contains(where: isInTrash) { change(.delete_for_good) } else { trash(paths) }
         case .delete_for_good:
             guard let paths = chosen() else { return }
-            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path)) { [weak self] inside, isAll in
+            countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path), of: paths) { [weak self] inside, isAll, held in
                 guard let self else { return }
                 let count = inside == 0 ? (isAll ? "" : "The contents will be deleted, too. They could not be counted.") : "Including the contents, \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be deleted."
-                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + [("", "This can't be undone.")], answers: [
+                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + lines(about: held, of: paths.count, isDeleting: true) + [("", "This can't be undone.")], answers: [
                     .init(title: "Cancel", key: "escape") { _ in },
-                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
+                    .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths), agreed: held) },
                 ]))
             }
         case .rename:
@@ -136,7 +139,8 @@ extension BrowserController {
 
     func what(_ paths: [String]) -> String { paths.count == 1 ? "“\(Paths.name(paths[0]))”" : "\(Wording.grouped(paths.count)) items" }
 
-    func start(_ change: Change, note: String? = nil, then: @escaping (Outcome) -> Void = { _ in }) {
+    /// `agreed`: what the user has said yes to already.
+    func start(_ change: Change, agreed: Held = Held(), note: String? = nil, then: @escaping (Outcome) -> Void = { _ in }) {
         let acts = acts, began = DispatchTime.now(), pane = pane
         switch change {
         case .move(let paths, _), .gather(let paths, _, _), .trash(let paths), .deleteForGood(let paths): pane.willLeave(paths)
@@ -146,7 +150,7 @@ extension BrowserController {
         case .emptyTrash(let paths): pane.willLeave(paths)
         default: break
         }
-        changes.start(change, in: self) { [weak self] outcome in
+        changes.start(change, agreed: agreed, in: self) { [weak self] outcome in
             pane.haveLeft = true
             then(outcome)
             guard let self else { return }
@@ -154,7 +158,7 @@ extension BrowserController {
             if case .trash = change, outcome.problems.contains(where: { $0.trouble == .noTrash }), let key = app.keyMap.keys(for: .delete_for_good).first { hint = "\(key.spelled) deletes it permanently" }
             // With other marks a file stays where it is, and so does the selection.
             let isMoved = if case .attributes = change { false } else { true }
-            finished(outcome, "", isAlone: isMoved && acts == self.acts, since: began, hint: hint)
+            finished(outcome, "", isAlone: isMoved && acts == self.acts, since: began, hint: hint, of: change)
             if let note, outcome.problems.isEmpty, !outcome.isStopped, outcome.count > 0 { say(Worker.doneTitle(outcome.title) + ". " + note) }
             if case .deleteForGood = change, outcome.isStopped { say("Stopped. The remaining items were not deleted") }
             // Made, but not to be seen.
@@ -170,7 +174,7 @@ extension BrowserController {
     func tell(_ title: String, _ text: String) { ask(.init(title: title, lines: [("", text)], answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false) }
 
     /// Selects what is new here, if the user has done nothing else since (`isAlone`), and says in one line what was done, or in a list what wasn't.
-    func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime, hint: String = "") {
+    func finished(_ outcome: Outcome, _ before: String, isAlone: Bool, since began: DispatchTime, hint: String = "", of change: Change? = nil) {
         app.windows.forEach { $0.pane.sides.forEach { $0.refresh() }; $0.info?.read() }
         if isAlone {
             let made = outcome.results.compactMap { path -> String? in
@@ -188,7 +192,7 @@ extension BrowserController {
         showStatus()
         let done = outcome.count == 0 ? "" : outcome.count == 1 ? "1 item completed" : "\(Wording.grouped(outcome.count)) items completed"
         if outcome.problems.count > 1 {
-            let shown = outcome.problems.prefix(8).map { (name: "", text: "“\(Wording.brief($0.name))”: \($0.trouble.reason)") }
+            let shown = outcome.problems.prefix(8).map { (name: "", text: refusal($0, change) ?? "“\(Wording.brief($0.name))”: \($0.trouble.reason)") }
             let more = outcome.problems.count - shown.count
             return ask(.init(title: "\(outcome.title): \(Wording.grouped(outcome.problems.count)) failed", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]) + (hint.isEmpty ? [] : [("", hint + ".")]),
                              answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false)
@@ -196,6 +200,7 @@ extension BrowserController {
         if let problem = outcome.problems.first {
             let reason = problem.trouble.reason
             let what = problem.name.isEmpty ? reason.prefix(1).uppercased() + reason.dropFirst() : "“\(problem.name)”: \(problem.trouble.reason)"
+            if done.isEmpty, let sentence = refusal(problem, change) { return report(outcome.title, sentence, since: began) }
             if [.restStays, .originalStays, .partDeleted].contains(problem.trouble), done.isEmpty { return report(outcome.title, what, since: began) }
             return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Failed. " : "") + what + (done.isEmpty ? "" : ". \(done)") + (hint.isEmpty ? "" : ". " + hint), since: began)
         }
