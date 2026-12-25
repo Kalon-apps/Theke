@@ -35,7 +35,7 @@ import Testing
         #expect(s.rows == ["a", "c"])
     }
     @Test(.enabled(if: SmallDisk.areWanted)) func droppedOnALinkToAnotherDiskItIsCopied() async {
-        let t = TestFolder(), disk = SmallDisk(t, "APFS")
+        let t = TestFolder(), disk = await SmallDisk.made(in: t, "APFS")
         defer { disk.takeAway(force: true) }
         for n in ["a", "b", "c"] { t.file("D/" + n, n) }
         t.folder("E"); t.link("D/stick", to: disk.path); t.link("D/near", to: t.path + "/E")

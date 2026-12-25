@@ -39,7 +39,7 @@ import Testing
     }
     /// The real request to macOS, on a small disk that was made for it.
     @Test(.enabled(if: SmallDisk.areWanted)) func aDiskIsEjected() async {
-        let folder = TestFolder(), disk = SmallDisk(folder, "APFS"), outside = RealOutside()
+        let folder = TestFolder(), disk = await SmallDisk.made(in: folder, "APFS"), outside = RealOutside()
         func isThere() -> Bool { FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil)?.contains { $0.path == disk.path } == true }
         #expect(isThere())
         let isOut = await withCheckedContinuation { go in outside.eject(disk.path) { go.resume(returning: $0) } }

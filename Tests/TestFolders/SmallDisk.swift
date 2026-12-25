@@ -14,6 +14,8 @@ public final class SmallDisk: @unchecked Sendable {
         self.init(image: image, at: folder.folder("disk"))
         mkdir(path + "/trash", 0o755)
     }
+    /// For tests of windows, which share the main thread: made away from it, since macOS can take seconds.
+    @concurrent public static func made(in folder: TestFolder, _ system: String) async -> SmallDisk { SmallDisk(folder, system) }
     public init(image: String, at path: String) {
         self.path = path
         let said = SmallDisk.hdiutil(["attach", "-nobrowse", "-noverify", "-noautoopen", "-noautofsck", "-mountpoint", path, image])
