@@ -114,6 +114,8 @@ extension BrowserController {
         return row == nil ? menuForFolder() : menuForRows()
     }
 
+    func rows(_ view: RowsView, showsMenuFor row: Int?) { rows(view, menuFor: row).map(popUp) }
+
     func popUp(_ menu: NSMenu) {
         guard let view = active else { return }
         let r = pane.shown.cursor.map(view.rect) ?? .zero

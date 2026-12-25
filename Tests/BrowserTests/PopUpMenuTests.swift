@@ -409,6 +409,13 @@ import Testing
 
     // MARK: Screen readers
 
+    @Test func screenReadersCanAskForTheMenuOfAFile() async throws {
+        let s = await Stage.changing(.ordinary(), at: "Downloads", vim: false)
+        let row = try #require((s.window.list.accessibilityChildren() as? [NSAccessibilityElement])?.last)
+        #expect(row.accessibilityPerformShowMenu() && s.selected == ["two.zip"] && titles(s).contains("Extract Here"))
+        s.app.popUpMenu?.close()
+        #expect(s.window.list.accessibilityPerformShowMenu() && titles(s).contains("Rename"))
+    }
     @Test func screenReadersFindAMenu() async throws {
         let s = await Stage.changing(.ordinary(), at: "Downloads", vim: false)
         let some = MenuLine(.show_info, s.app, isOn: true) { [notes] in notes.all.append("info") }
