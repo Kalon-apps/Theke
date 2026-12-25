@@ -101,7 +101,8 @@ extension BrowserController {
             guard let paths = chosen() else { return }
             countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path)) { [weak self] inside, isAll in
                 guard let self else { return }
-                let count = inside == 0 ? "" : "With what is in \(paths.count == 1 ? "it" : "the folders"), \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be gone."
+                let them = paths.count == 1 ? "it" : "the folders"
+                let count = inside == 0 ? (isAll ? "" : "What is in \(them) will be gone, too; it could not be counted.") : "With what is in \(them), \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be gone."
                 ask(.init(title: "Delete \(what(paths)) for good?", lines: (count.isEmpty ? [] : [("", count)]) + [("", "This can't be undone.")], answers: [
                     .init(title: "Cancel", key: "escape") { _ in },
                     .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
