@@ -29,6 +29,8 @@ public final class StandInWindow: AdministratorWindow, @unchecked Sendable {
         asked.append(purpose)
         self.arguments = arguments
         meanwhile()
+        // Once, and what it holds is let go.
+        meanwhile = {}
         guard isAgreed else { throw Trouble.stopped }
         var ends: [Int32] = [0, 0], actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?, child: pid_t = 0
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0 else { throw Trouble(errno) }

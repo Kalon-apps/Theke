@@ -28,7 +28,10 @@ extension Worker {
         defer { opensGoals = false }
         do { try look(found.items.map(\.steps), goOn) } catch let problem as Refusal { return refused(problem.name, problem.trouble) } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { return refused("", .changedSince) }
         defer { hand.administrator = nil }
-        do { try callAdministrator(foreignItems(found.items.flatMap(\.steps)), "\(role == .undo ? "Undo" : "Redo"): \(found.note.title)") } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { let one = problem(error); return refused(one.name, one.trouble) }
+        do {
+            let foreign = foreignItems(found.items.flatMap(\.steps))
+            try callAdministrator(foreign, Worker.sentence(foreign))
+        } catch Trouble.stopped { return Outcome(title: found.note.title, isStopped: true) } catch { let one = problem(error); return refused(one.name, one.trouble) }
         let outcome = run(ChangeNote(role: role, of: found.number, title: found.note.title, isLoosening: isLoosening ? true : nil), goOn, tell) { outcome in
             let sizes = found.items.map { self.size($0.steps) }
             self.course.total = sizes.reduce(0, +)

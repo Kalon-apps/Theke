@@ -21,6 +21,12 @@ public enum Trouble: Error, Equatable, Sendable {
     case intoItself
     /// Someone wrote to it while it was being copied.
     case changedMeanwhile
+    /// Something else is where the item or the folder was that the user has agreed to.
+    case replacedMeanwhile
+    /// The helper with the administrator's rights has ended by itself.
+    case rightsAreOver
+    /// To put an item of the administrator into the Trash, the Trash itself must be opened.
+    case trashNeedsAccess
     /// Undo found something else than it left there.
     case changedSince
     /// Moved to another disk, but the original was saved anew at the last moment, so both are kept.
@@ -107,6 +113,9 @@ public enum Trouble: Error, Equatable, Sendable {
         case .notYours: return "it belongs to another user"
         case .intoItself: return "a folder can't go into itself"
         case .changedMeanwhile: return "it was modified while it was being copied"
+        case .replacedMeanwhile: return "something else was in its place or at its destination when it was its turn"
+        case .rightsAreOver: return "the administrator's permission had ended by then. Try again"
+        case .trashNeedsAccess: return "it belongs to the administrator, and only apps with Full Disk Access can move such items to the Trash. Turn it on in System Settings, under Privacy & Security"
         case .changedSince: return "it has been modified since"
         case .differs: return "the copy is not the same as the original, which stays where it is"
         case .originalStays: return "it was copied, but the original was changed meanwhile or may not be taken away, so it stays too"

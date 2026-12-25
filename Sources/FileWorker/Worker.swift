@@ -106,7 +106,7 @@ public final class Worker: @unchecked Sendable {
     public var home = NSHomeDirectory()
     /// For items that belong to the administrator. Without it they are refused.
     public var administrator: AdministratorWindow?
-    private let trashCan: TrashCan
+    let trashCan: TrashCan
     let hand: Hand
     /// The start of the names of hidden working folders.
     let mark: String
@@ -181,7 +181,7 @@ public final class Worker: @unchecked Sendable {
     public func perform(_ change: Change, ask: @escaping Ask = { _ in (.stop, false) }, loosen: ((Held) -> Bool)? = nil, confirmed: [String: Identity] = [:], goOn: @escaping () -> Bool = { true }, tell: @escaping (Progress) -> Void = { _ in }) -> Outcome {
         passed = []
         // Something else by now than what the user has seen in the question.
-        for (path, one) in confirmed { if case let (parent, name) = Worker.split(path), let now = (try? Folder(parent))?.facts(orNil: name), Identity(now) != one { return Outcome(title: Worker.title(change), problems: [.init(name: name, trouble: .changedMeanwhile)]) } }
+        for (path, one) in confirmed { if case let (parent, name) = Worker.split(path), let now = (try? Folder(parent))?.facts(orNil: name), Identity(now) != one { return Outcome(title: Worker.title(change), problems: [.init(name: name, trouble: .replacedMeanwhile)]) } }
         // What was allowed when it was thrown away is allowed when its return is undone.
         isLoosening = if case .putBack(let all) = change, case let lost = allLost() { all.contains { self.lost($0.path, lost) != nil } } else { false }
         agreed = Held()
@@ -193,7 +193,11 @@ public final class Worker: @unchecked Sendable {
             agreed = held
         }
         defer { hand.administrator = nil }
-        do { try callAdministrator(foreignItems(change), Worker.title(change)) } catch Trouble.stopped { return .stopped(Worker.title(change)) } catch { return Outcome(title: Worker.title(change), problems: [problem(error)]) }
+        do {
+            let foreign = try foreignItems(change)
+            let isBack = if case .putBack = change { true } else { false }
+            try callAdministrator(foreign, isBack ? Worker.sentence(foreign) : Worker.title(change))
+        } catch Trouble.stopped { return .stopped(Worker.title(change)) } catch { return Outcome(title: Worker.title(change), problems: [problem(error)]) }
         return withRoom { self.carryOut(change, ask, goOn, tell) }
     }
     private func carryOut(_ change: Change, _ ask: @escaping Ask, _ goOn: @escaping () -> Bool, _ tell: @escaping (Progress) -> Void) -> Outcome {
@@ -309,7 +313,7 @@ public final class Worker: @unchecked Sendable {
                 if maySearch, !isForeign, isForeignInside(full + below, f) { isForeign = true }
             } } catch Trouble.noPermission { if maySearch, !last.isOwn { isForeign = true } } catch {}
             if isAny { held.inside.append(full) }
-            if isForeign { foreign.append((path, facts)) }
+            if isForeign { foreign.append((path, facts, nil)) }
         }
         hand.culprit = []
         // All of them in one question, before the first one goes; macOS's window comes after that.
@@ -443,8 +447,10 @@ public final class Worker: @unchecked Sendable {
                 if isSamePlace { goal = try Names.free(goal, in: target, isFolder: facts.kind == .folder, isCopy: true) } else {
                     // A folder can't make room for something that is inside of it.
                     let isAbove = taken.kind == .folder ? try Worker.isInside(source, taken) : false
+                    // To copy it needs no rights. Of what is in it nothing was agreed to, so two such folders don't become one.
+                    let isForeign = !isCopy && needsAdministrator(source, name, facts)
                     let conflict = Conflict(source: path, target: target.path(target.stored(goal)), sourceFacts: facts, targetFacts: taken,
-                                            canReplace: !isAbove && !needsAdministrator(source, name, facts) && !needsAdministrator(target, target.stored(goal), taken) && reason(target, target.stored(goal)) != .protected && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove, canBeFollowed: answers.toCome > 0)
+                                            canReplace: !isAbove && !isForeign && !needsAdministrator(target, target.stored(goal), taken) && reason(target, target.stored(goal)) != .protected && Worker.canSwap(target) && trashCan.isThere(for: target.path), canMerge: wanted == nil && facts.kind == .folder && taken.kind == .folder && !isAbove && !isForeign, canBeFollowed: answers.toCome > 0)
                     switch isMerging && conflict.canMerge ? .merge : answers.answer(conflict) {
                     case .stop: throw Trouble.stopped
                     case .skip: outcome.skipped += 1; return

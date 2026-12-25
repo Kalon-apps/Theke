@@ -80,14 +80,17 @@ extension BrowserController {
 
     private func emptyTrash() {
         let home = app.surroundings.home, disks = app.disks.map(\.path).filter { $0 != "/" }
-        lookUp({ $0.trashContents([Trash.inHome(home)] + disks.map(Trash.onDisk)) }) { window, all in window.askToEmpty(all) }
+        lookUp({ worker in
+            let all = worker.trashContents([Trash.inHome(home)] + disks.map(Trash.onDisk))
+            return (all, Worker.identities(of: all.paths))
+        }) { window, found in window.askToEmpty(found.0, seen: found.1) }
     }
-    private func askToEmpty(_ all: Trash.Contents) {
+    private func askToEmpty(_ all: Trash.Contents, seen: [String: Worker.Identity]) {
         if all.paths.isEmpty {
             if all.closed.isEmpty { return say("The Trash is empty") }
             return tell("Full Disk Access is needed to show the Trash", "Turn it on for \(Product.name) in System Settings, under Privacy & Security, then reopen the app.")
         }
-        let paths = all.paths, seen = Worker.identities(of: paths), disks = Set(paths.compactMap(Paths.parent)).count
+        let paths = all.paths, disks = Set(paths.compactMap(Paths.parent)).count
         ask(.init(title: "Empty Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")")] + lines(about: all.held, of: paths, isDeleting: true) + [("", "This can't be undone.")], answers: [
             .init(title: "Cancel", key: "escape") { _ in },
             .init(title: "Empty Trash", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths), agreed: all.held, confirmed: seen) },

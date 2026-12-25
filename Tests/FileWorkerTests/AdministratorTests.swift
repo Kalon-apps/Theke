@@ -46,7 +46,7 @@ import Testing
         #expect(b.worker.perform(.putBack([PutBack(there, to: three[0], makesFolder: false)])).problems == [] && b.folder.text("in/One.app/Contents/x") == "one")
         _ = b.worker.perform(.trash([three[0]]))
         let o = b.worker.perform(.emptyTrash([there]))
-        #expect(o.problems == [] && o.count == 1 && b.tree(".Trash") == ["": "folder"] && window.asked.last == "empty Trash", "\(o)")
+        #expect(o.problems == [] && o.count == 1 && b.tree(".Trash") == ["": "folder"] && window.asked.last == "empty the Trash", "\(o)")
     }
     @Test func deletingPermanently() {
         b.folder.file("in/One.app/locked", "l"); b.folder.lock("in/One.app/locked"); b.folder.link("in/One.app/out", to: b.p("in/own.txt"))
@@ -102,7 +102,7 @@ import Testing
     @Test func onlyWhatWasSeenInTheQuestionIsDeleted() {
         let seen = Worker.identities(of: [three[1]])
         rename(b.p("in/two.txt"), b.p("in/elsewhere")); b.folder.file("in/two.txt", "other")
-        #expect(b.worker.perform(.deleteForGood([three[1]]), confirmed: seen).problems == [.init(name: "two.txt", trouble: .changedMeanwhile)] && b.folder.text("in/two.txt") == "other")
+        #expect(b.worker.perform(.deleteForGood([three[1]]), confirmed: seen).problems == [.init(name: "two.txt", trouble: .replacedMeanwhile)] && b.folder.text("in/two.txt") == "other")
         #expect(b.worker.perform(.deleteForGood([three[1]]), confirmed: Worker.identities(of: [three[1]])).problems == [])
     }
     @Test func toAnotherFolderWithTheSameNameTheUserIsAsked() {
@@ -152,10 +152,10 @@ import Testing
         b.folder.file("in/a", "a"); b.folder.file("in/b", "b"); b.folder.folder("out")
         let source = try folder("in"), goal = try folder("out"), a = try #require(try source.facts("a")), other = try #require(try source.facts("b"))
         let admin = try helper([a])
-        #expect(throws: Trouble.changedMeanwhile) { try admin.move(source, "b", other, to: goal, "b") }
-        #expect(throws: Trouble.changedMeanwhile) { try admin.remove("b", in: source, other) }
+        #expect(throws: Trouble.replacedMeanwhile) { try admin.move(source, "b", other, to: goal, "b") }
+        #expect(throws: Trouble.replacedMeanwhile) { try admin.remove("b", in: source, other) }
         // Another one under the agreed name, and the agreed one under a wrong name.
-        #expect(throws: Trouble.changedMeanwhile) { try admin.move(source, "b", a, to: goal, "b") }
+        #expect(throws: Trouble.replacedMeanwhile) { try admin.move(source, "b", a, to: goal, "b") }
         for name in ["", ".", "..", "../in/a", "x/../a"] { #expect(throws: Trouble.self) { try admin.move(source, name, a, to: goal, "a") }; #expect(throws: Trouble.self) { try admin.move(source, "a", a, to: goal, name) } }
         #expect(b.tree("in").count == 3 && b.tree("out").count == 1)
         b.folder.file("out/a", "there")

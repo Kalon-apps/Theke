@@ -33,7 +33,7 @@ func mayTouch(_ path: String) -> Bool {
     case "private": return parts[1] == "tmp" && parts.count > 2
     case "Volumes": return parts.count > 2
     // No other user's home, nor this one's as a whole.
-    case "Users": return parts.count > 2 && path != home + "/Library" && (path.hasPrefix(home + "/") || parts[1] == "Shared")
+    case "Users": return !home.isEmpty && parts.count > 2 && path != home + "/Library" && (path.hasPrefix(home + "/") || parts[1] == "Shared")
     default: return true
     }
 }
@@ -121,13 +121,17 @@ nonisolated(unsafe) var removed: Int32 = 0
 func remove(_ folder: Int32, _ name: String, _ disk: dev_t) throws {
     let s = try look(folder, name)
     if s.st_dev != disk { throw Refused(EBUSY) }
-    if s.st_flags & locks != 0 { try setLocks(folder, name, s.st_flags & ~locks, of: s) }
+    let isLocked = s.st_flags & locks != 0
+    if isLocked { try setLocks(folder, name, s.st_flags & ~locks, of: s) }
+    var isGone = false
+    defer { if isLocked, !isGone { try? setLocks(folder, name, s.st_flags, of: s) } }
     if s.st_mode & S_IFMT == S_IFDIR {
         let inside = try enter(folder, name, s)
         defer { close(inside) }
         for child in try names(in: inside) { try remove(inside, child, disk) }
         try succeed(unlinkat(folder, name, AT_REMOVEDIR))
     } else { try succeed(unlinkat(folder, name, 0)) }
+    isGone = true
     removed += 1
 }
 
@@ -175,10 +179,10 @@ func carryOut(_ words: [String]) throws {
         setrlimit(RLIMIT_NOFILE, &most)
         _ = write(1, "ready\n", 6)
         while true {
-            // Nobody waits here for ever.
-            alarm(600)
+            // Nobody waits here for ever. No alarm: a program that is started from a queue gets none.
+            var order = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
+            guard poll(&order, 1, 600_000) > 0 else { break }
             guard let head = read(4), case let count = head.reduce(0, { $0 << 8 | Int($1) }), count > 0, count < 1 << 16, let body = read(count), body.last == 0 else { break }
-            alarm(0)
             removed = 0
             do {
                 try carryOut(body.dropLast().split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) })

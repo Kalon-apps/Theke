@@ -36,7 +36,7 @@ final class Administrator {
         let ids = items.map(Administrator.id)
         self.items = Set(ids)
         // A name can hold anything, also lines that look like words of macOS.
-        let line = String(purpose.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) || $0.properties.isBidiControl ? " " : Character($0) }.prefix(200))
+        let line = String(purpose.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) || $0.properties.isBidiControl ? " " : Character($0) }.prefix(300))
         // No settings of anybody go along, and -p lets the shell keep its rights and take no functions.
         pipe = try window.start("/usr/bin/env", ["-i", "/bin/sh", "-p", "-c", Administrator.script, "admin", String(helper.count), String(getuid())] + ids, purpose: line)
         // If it ends early, that is no reason to end as well.
@@ -76,19 +76,19 @@ final class Administrator {
     private func order(_ words: [String]) throws {
         removed = 0
         let body = words.reduce(into: Data()) { $0.append(contentsOf: $1.utf8); $0.append(0) }
-        try send(Data(withUnsafeBytes(of: UInt32(body.count).bigEndian) { Array($0) }) + body)
+        do { try send(Data(withUnsafeBytes(of: UInt32(body.count).bigEndian) { Array($0) }) + body) } catch { throw Trouble.rightsAreOver }
         var answer: [Int32] = [0, 0], got = 0
         while got < 8 {
             let n = answer.withUnsafeMutableBytes { read(pipe, $0.baseAddress! + got, 8 - got) }
             if n < 0, errno == EINTR { continue }
-            // It is gone. What it has done by then is looked at on the disk.
-            guard n > 0 else { throw Trouble.guarded }
+            // It is gone. What it has done by then is looked at on the disk; a deletion has perhaps begun.
+            guard n > 0 else { if words[0] == "remove" { removed = 1 }; throw Trouble.guarded }
             got += n
         }
         removed = Int(answer[1])
         switch answer[0] {
         case 0: return
-        case ESTALE: throw Trouble.changedMeanwhile
+        case ESTALE: throw Trouble.replacedMeanwhile
         case EAUTH: throw Trouble.sealed
         case EBUSY: throw Trouble.holdsDisk
         // Even the administrator may not.
@@ -136,7 +136,8 @@ extension Worker {
     func needsAdministrator(_ folder: Folder, _ name: String, _ facts: Facts, leaves: Bool = true, to goal: Folder? = nil) -> Bool {
         guard administrator?.helper != nil, !facts.isSealed, hand.mayTouch(folder.path(name)), Worker.isForAdministrator(folder.path(name), home: home) else { return false }
         if let isForeign = hand.isForeign { return isForeign(facts) }
-        func isShut(_ folder: Folder) -> Bool { access(folder.path, W_OK) != 0 && folder.facts.map { !$0.isOwn } == true }
+        // No password helps on a disk that can only be read.
+        if access(folder.path, W_OK) != 0, errno == EROFS { return false }
         if isShut(folder) || goal.map(isShut) == true { return true }
         guard !facts.isOwn else { return false }
         if facts.isLocked { return true }
@@ -146,24 +147,29 @@ extension Worker {
         return access(folder.path(name), _DELETE_OK) != 0 || leaves && facts.kind == .folder && access(folder.path(name), W_OK) != 0
     }
 
+    private func isShut(_ folder: Folder) -> Bool { access(folder.path, W_OK) != 0 && folder.facts.map { !$0.isOwn } == true }
+
     /// Those items of a change that need it, all known before the first one is touched, so that macOS asks once.
-    typealias Foreign = [(path: String, facts: Facts)]
-    func foreignItems(_ change: Change) -> Foreign {
+    /// `goal`: where it goes, with its name there. Nil if it is deleted.
+    typealias Foreign = [(path: String, facts: Facts, goal: String?)]
+    func foreignItems(_ change: Change) throws -> Foreign {
         guard administrator?.helper != nil else { return [] }
         func some(_ paths: [String], leaves: Bool = true, to goal: String? = nil) -> Foreign {
             let goal = goal.flatMap { try? Folder($0) }
+            // Nothing new goes into a folder of the administrator, whoever it belongs to. Undo and Put Back bring back what was there.
+            if let goal, isShut(goal) { return [] }
             return paths.compactMap { path in
                 let (parent, given) = Worker.split(path)
                 guard let folder = try? Folder(parent), case let name = folder.stored(given), let facts = folder.facts(orNil: name) else { return nil }
                 // To another disk it is copied, and then it would be the user's.
                 if let goal, goal.facts?.device != facts.device { return nil }
-                return needsAdministrator(folder, name, facts, leaves: leaves) ? (path, facts) : nil
+                return needsAdministrator(folder, name, facts, leaves: leaves) ? (path, facts, goal?.path(name)) : nil
             }
         }
         switch change {
-        case .trash(let paths): return some(Worker.roots(paths))
+        case .trash(let paths): return try some(Worker.roots(paths)).map { ($0.path, $0.facts, try placeInTrash($0.path)) }
         case .move(let paths, let goal), .gather(let paths, let goal, _): return some(Worker.roots(paths), to: goal)
-        case .rename(let path, _): return some([path], leaves: false)
+        case .rename(let path, let new): return some([path], leaves: false).map { ($0.path, $0.facts, Worker.join(Worker.split(path).folder, new)) }
         // Many at once are all renamed or none. After a crash that could not be brought about without the rights, so they are refused.
         case .putBack(let all): return returning(all.map { ($0.path, $0.to) })
         default: return []
@@ -175,7 +181,7 @@ extension Worker {
             let (parent, given) = Worker.split(one.from), goal = Worker.split(one.to).folder
             guard let folder = try? Folder(parent), case let name = folder.stored(given), let facts = folder.facts(orNil: name) else { return nil }
             let there = try? Folder(goal)
-            return needsAdministrator(folder, name, facts, leaves: goal != parent, to: there) ? (one.from, facts) : nil
+            return needsAdministrator(folder, name, facts, leaves: goal != parent, to: there) ? (one.from, facts, one.to) : nil
         }
     }
     /// The same for undo and redo.
@@ -195,14 +201,41 @@ extension Worker {
         return !facts.isOwn && !facts.isSealed && (facts.isLocked || facts.kind == .folder && access(path, W_OK) != 0 && (try? Folder(path).names().isEmpty) != true)
     }
 
+    /// Known before the user types a password: the Trash can be opened, as the helper needs it.
+    private func placeInTrash(_ path: String) throws -> String {
+        do {
+            let folder = try trashCan.folder(for: path)
+            _ = try Folder(folder)
+            return Worker.join(folder, Worker.name(path))
+        } catch Trouble.noPermission { throw Refusal(name: Worker.name(path), trouble: .trashNeedsAccess) }
+    }
+
+    /// What the user reads when things go back. It tells what will be moved, and where to, and not what the notes call the change:
+    /// any program of the user can write into those.
+    static func sentence(_ items: Foreign) -> String {
+        func short(_ text: String, _ most: Int) -> String { text.count > most ? text.prefix(most / 2) + "…" + text.suffix(most / 2) : text }
+        func list(_ all: [String], _ more: String) -> String {
+            let shown = all.prefix(all.count == 3 ? 3 : 2).joined(separator: ", ")
+            return all.count > 3 ? shown + " and \(all.count - 2) more \(more)" : shown
+        }
+        let names = list(items.map { "“\(short(Worker.name($0.path), 30))”" }, "items")
+        if let one = items.first, items.count == 1, let goal = one.goal, Worker.split(goal).folder == Worker.split(one.path).folder { return "rename \(names) to “\(short(Worker.name(goal), 30))”" }
+        let folders = items.compactMap { $0.goal.map { Worker.split($0).folder } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return "move \(names) to \(list(folders.map { "“\(short($0, 60))”" }, "folders"))"
+    }
+
     /// macOS asks the user now. Throws `.stopped` if the answer is no.
-    func callAdministrator(_ items: Foreign, _ title: String) throws {
+    func callAdministrator(_ items: Foreign, _ purpose: String) throws {
         guard !items.isEmpty, let administrator else { return }
-        hand.administrator = try Administrator(administrator, items.map(\.facts), purpose: title.prefix(1).lowercased() + title.dropFirst())
-        // The window can stay open for long. What has another item in its place by now is not what the user was asked about.
+        let goals = Set(items.compactMap { $0.goal.map { Worker.split($0).folder } })
+        func folders() -> [String: Identity] { goals.reduce(into: [:]) { $0[$1] = (try? Folder($1))?.facts.map(Identity.init) } }
+        let before = folders()
+        hand.administrator = try Administrator(administrator, items.map(\.facts), purpose: purpose.prefix(1).lowercased() + purpose.dropFirst())
+        // The window can stay open for long. What has another item in its place by now is not what the user was asked about, and neither is another goal.
+        let after = folders()
         for one in items {
-            let (parent, name) = Worker.split(one.path)
-            guard let now = (try? Folder(parent))?.facts(orNil: name), now.isSameItem(as: one.facts) else { throw Refusal(name: name, trouble: .changedMeanwhile) }
+            let (parent, name) = Worker.split(one.path), goal = one.goal.map { Worker.split($0).folder }
+            guard let now = (try? Folder(parent))?.facts(orNil: name), now.isSameItem(as: one.facts), goal.map({ before[$0] == after[$0] }) != false else { throw Refusal(name: name, trouble: .replacedMeanwhile) }
         }
     }
 
@@ -217,6 +250,7 @@ extension Worker {
             defer { reached.removed = hand.administrator?.removed ?? 0 }
             try hand.removeAsAdministrator(name, in: source, facts)
         }
-        try course.add(Int64(hand.administrator?.removed ?? 1))
+        // It is gone, also if it was stopped meanwhile. Whoever goes on looks at that.
+        try? course.add(Int64(hand.administrator?.removed ?? 1))
     }
 }

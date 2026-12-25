@@ -25,7 +25,7 @@ import Testing
         await s.press("cmd+backspace")
         #expect(s.has(".Trash/Numbers.app/x") && !s.has("Downloads/Numbers.app") && s.question == nil, "\(s.status)")
         await s.press("cmd+z")
-        #expect(s.has("Downloads/Numbers.app/x") && window.asked == ["move “Numbers.app” to the Trash", "move “Numbers.app” to the Trash", "undo: Move “Numbers.app” to the Trash"], "\(window.asked)")
+        #expect(s.has("Downloads/Numbers.app/x") && window.asked.prefix(2) == ["move “Numbers.app” to the Trash", "move “Numbers.app” to the Trash"] && window.asked.last?.hasSuffix("/Downloads”") == true, "\(window.asked)")
     }
     @Test func deletingHasItsOwnQuestionFirst() async {
         let (s, window) = await stage()

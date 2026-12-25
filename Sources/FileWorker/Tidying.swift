@@ -304,7 +304,7 @@ extension Worker {
             // What has gone meanwhile is no problem.
             if let real = try? Folder(folder), (try? real.facts(real.stored(name))) != nil { there.append(path) }
         }
-        try deleteAll(there, &outcome, title: Worker.title(.emptyTrash(paths)))
+        try deleteAll(there, &outcome, title: "Empty the Trash")
     }
 
     /// What lies in these Trash folders now. Links are counted and not followed. Reads only.
