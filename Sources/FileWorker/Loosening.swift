@@ -185,7 +185,7 @@ extension Worker {
     /// An item that this change has opened already gets back what it had before that.
     func looseningForTrash(_ folder: Folder, _ name: String, _ facts: Facts) throws -> (now: Marks, plan: Loosening)? {
         let held = try loosening(folder, name, facts)
-        guard try held != nil || opened.contains(where: { $0.mark.number == facts.number }) else { return nil }
+        guard held != nil || opened.contains(where: { $0.mark.number == facts.number }) else { return nil }
         let now = try held?.start ?? hand.marks(name, in: folder, withTags: false, withAccess: true)
         return (now, Loosening(start: beforeOpening(facts, now), open: now.loose, end: now.loose))
     }

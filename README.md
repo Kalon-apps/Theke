@@ -75,6 +75,10 @@ and delete. It is off by default because it is new.
 - **What is held can go, too, after one question:** folders that macOS protects (Music, Desktop …), locked items, and items in a
   read-only folder of yours. That works for moving, renaming, deleting and the Trash. `Cmd + Z` and Put Back bring them back with
   their protection and lock, and a moved item keeps them, as far as the other disk has a place for that. Your home folder, its Library as a whole, and what is a part of macOS stay.
+- **What belongs to the administrator can go as well,** such as programs that an installer put into Applications. macOS then
+  asks for the password in its own window, once for the change and only for those items. The password never reaches this program,
+  and nothing stays behind that could use the rights again. Undo and Put Back ask once more. Such items can't go to another
+  disk, and only one at a time gets a new name.
 - Three commands delete permanently, and they ask every time, with a key of their own for yes (`Y`): Delete Permanently (`Option + Cmd + Backspace`), `Cmd + Backspace` in the Trash itself, and Empty Trash.
 
 What a copy doesn't keep: special access lists (ACLs), hard links (each becomes a file of its own), and on another
