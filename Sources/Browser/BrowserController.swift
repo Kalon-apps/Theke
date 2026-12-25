@@ -397,7 +397,7 @@ import FileWorker
             content.pause = job.isPaused
             content.pace = changes.pace(of: job) ?? ""
             content.waiting = changes.jobs.count - 1
-        } else if let said { content.left = said } else if awaited > 0 {
+        } else if awaited > 0 {
             content.left = "Waiting for \(awaited == 1 ? "a file" : "\(awaited) files") from the other program…"
             content.progress = -1
         } else if let measuring = pane.measuring {
@@ -421,6 +421,8 @@ import FileWorker
             if pane.moving != .plain { parts.append(pane.moving == .range ? "moving selects, v ends it" : "s selects, esc ends it") }
             content.left = parts.joined(separator: "  ·  ")
         }
+        // What is said for a moment is seen also while something is being copied.
+        if let said, reader.begun.isEmpty { (content.left, content.isWarning) = (said, false) }
         if let disk = Disk.holding(pane.folder, in: app.disks), disk.total > 0 { content.right = look.settings.wording.size(disk.free) + " free" }
         status.onStop = { [weak self] in self?.run(.stop_change) }
         status.onPause = { [weak self] in self?.run(.pause_change) }
@@ -620,7 +622,7 @@ import FileWorker
         app.readDisks()
     }
     /// The first time a copy is still going on, the window only says so.
-    func windowShouldClose(_ sender: NSWindow) -> Bool { changes.job(of: self) == nil && awaited == 0 || app.mayEnd() }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { app.mayEnd(self) }
     func windowWillClose(_ notification: Notification) {
         isClosed = true
         spring.stop()

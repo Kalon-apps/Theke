@@ -84,16 +84,21 @@ import FileWorker
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    /// Something is still being copied: once asked again, it stops after the item at hand.
-    private var isStopping = false
-    func mayEnd() -> Bool {
-        guard changes.isBusy || !passing.isEmpty, !isStopping else { return true }
-        isStopping = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.isStopping = false }
-        if let job = changes.jobs.first { (job.window ?? frontWindow)?.say("“\(job.title)” is not done yet. Close again to stop it") } else {
-            (windows.first { $0.awaited > 0 } ?? frontWindow)?.say("Another program still hands something over. Close again to go without it")
+    /// The windows that said a moment ago that something in them is not done.
+    private var warned: Set<ObjectIdentifier> = []
+    /// Whether this window may close, or without one the whole program. The first time, each window in which something
+    /// is still being copied says so and stays; asked again, it stops after the item at hand.
+    func mayEnd(_ window: BrowserController? = nil) -> Bool {
+        let busy = (window.map { [$0] } ?? windows).filter { (changes.job(of: $0) != nil || $0.awaited > 0) && !warned.contains(ObjectIdentifier($0)) }
+        for one in busy {
+            let id = ObjectIdentifier(one)
+            warned.insert(id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.warned.remove(id) }
+            if let job = changes.job(of: one) { one.say("“\(job.title)” is not done yet. Close again to stop it") } else {
+                one.say("Another program still hands something over. Close again to go without it")
+            }
         }
-        return false
+        return busy.isEmpty
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard changes.isBusy || !passing.isEmpty else { return .terminateNow }
