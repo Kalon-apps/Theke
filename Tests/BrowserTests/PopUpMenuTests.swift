@@ -368,6 +368,20 @@ import Testing
         #expect(await s.until { menu == nil && view == nil && panel == nil })
     }
 
+    /// macOS gives some entries a picture in one color, which has to be seen on a dark menu too, and in its own shape.
+    @Test func aPictureOfOneColorHasTheColorOfTheText() async throws {
+        let s = await Stage(vim: false), entry = line(""), wide = NSImage(size: NSSize(width: 32, height: 8), flipped: false) { NSColor.black.setFill(); $0.fill(); return true }
+        wide.isTemplate = true
+        entry.image = wide
+        let view = open(s, .make("", [entry])).levels[0], r = view.rect(0)
+        let drawn = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: drawn)
+        let scale = CGFloat(drawn.pixelsWide) / view.bounds.width
+        func light(_ dy: CGFloat) -> CGFloat { drawn.colorAt(x: Int((view.padding + 17) * scale), y: Int((r.midY + dy) * scale))?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0 }
+        #expect(light(0) > 0.6, "in the middle of the picture")
+        #expect(light(6) < 0.3, "it is not as high as it is wide")
+    }
+
     // MARK: Services
 
     /// Only macOS knows them, so the menu is filled when it is opened.

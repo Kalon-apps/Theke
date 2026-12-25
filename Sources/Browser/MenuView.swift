@@ -115,16 +115,19 @@ import BrowserCore
         if isLit { p.fill(r, isStrongest ? .selection : .field, radius: look.radius * 0.7) }
         let role: Palette.Role = isStrongest ? .on_selection : .text, small: Palette.Role = isStrongest ? .on_selection : pale
         if item.state == .on { p.symbol("checkmark", isStrongest ? .on_selection : .accent, at: CGPoint(x: side + 5, y: r.midY), size: 10, bold: true) }
-        if let image = picture(item) { p.image(image, CGRect(x: item.state == .on ? side + MenuView.mark : side - 1, y: r.midY - 8, width: 16, height: 16)) }
+        if let image = item.image, image.size.width > 0, image.size.height > 0 {
+            let part = 16 / max(image.size.width, image.size.height), size = CGSize(width: image.size.width * part, height: image.size.height * part)
+            let middle = (item.state == .on ? side + MenuView.mark : side - 1) + 8
+            // A picture of one color is black by itself.
+            if let drawn = Symbols.draw(image, size, tint: image.isTemplate ? look.palette[role].nsColor : nil) {
+                p.image(drawn, CGRect(x: middle - size.width / 2, y: r.midY - size.height / 2, width: size.width, height: size.height))
+            }
+        }
         var right = bounds.width - side
         if item.submenu != nil { p.symbol("chevron.right", small, at: CGPoint(x: right - 3, y: r.midY), size: 9, bold: true); right -= 24 }
         if !detail(item).isEmpty { right -= p.text(detail(item), .small, small, x: right, middle: r.midY, fromRight: true) + 16 }
         p.text(item.title, .normal, role, x: side + lead, middle: r.midY, width: right - side - lead)
         if !item.isEnabled { p.context.restoreGState() }
-    }
-    private func picture(_ item: NSMenuItem) -> CGImage? {
-        var size = CGRect(x: 0, y: 0, width: 16 * Symbols.scale, height: 16 * Symbols.scale)
-        return item.image?.cgImage(forProposedRect: &size, context: nil, hints: nil)
     }
 
     // MARK: Pointer

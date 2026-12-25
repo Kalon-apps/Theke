@@ -184,7 +184,8 @@ struct Fonts {
     private var asked: Set<Icon> = []
     private static let queue = DispatchQueue(label: "icons", qos: .userInitiated)
 
-    private nonisolated static func draw(_ image: NSImage, _ size: CGSize, tint: NSColor?) -> CGImage? {
+    /// `tint` gives all of it one color.
+    nonisolated static func draw(_ image: NSImage, _ size: CGSize, tint: NSColor?) -> CGImage? {
         let wide = Int((size.width * scale).rounded(.up)), high = Int((size.height * scale).rounded(.up))
         guard wide > 0, high > 0, let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }

@@ -43,7 +43,11 @@ import TestFolders
         let s = await Stage.changing(config: config, at: "Downloads", dark: dark, vim: false)
         s.outside.screenOfTests.size.height = height
         s.window.window.setFrameOrigin(NSPoint(x: 60, y: 100))
-        s.outside.fillServices = { menu in for title in ["New Terminal at Folder", "Open in Editor", "Send to Notes"] { menu.addItem(withTitle: title, action: #selector(NSText.copy(_:)), keyEquivalent: "") } }
+        s.outside.fillServices = { menu in for title in ["New Terminal at Folder", "Open in Editor", "Send to Notes"] {
+            let line = MenuLine(title) {}
+            line.image = title == "Send to Notes" ? NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil) : nil
+            menu.addItem(line)
+        } }
         rightClick(s, "one.jpg"); keep(s, "file-" + name)
         keys("down down right down", s); keep(s, "open-with-" + name)
         rightClick(s, "one.jpg"); keys("end right", s); keep(s, "more-" + name)
