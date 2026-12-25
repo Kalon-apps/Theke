@@ -30,7 +30,8 @@ extension NSTextField {
     }
     /// In the middle of a box.
     @MainActor func place(in box: CGRect) {
-        let height = font.map { ceil($0.boundingRectForFont.height) } ?? 18
+        // What the field itself takes for a line. The box around all signs of a font is much higher for some, and the text stood too high then.
+        let height = ceil(cell?.cellSize.height ?? 18)
         frame = CGRect(x: box.minX, y: (box.midY - height / 2).rounded(), width: box.width, height: height)
     }
     @MainActor func takeKeys(_ look: Look) {
