@@ -14,6 +14,8 @@ struct Zone {
     /// For the middle mouse button.
     var other: (@MainActor () -> Void)?
     var menu: (@MainActor () -> NSMenu?)?
+    /// For zones that can move by themselves while the button is down: the click belongs to what was pressed, wherever that is by then.
+    var id: String?
 }
 
 /// A view that draws itself and has zones. It does the clicks, the light under the pointer, the hints
@@ -22,7 +24,7 @@ struct Zone {
     var look: Look { didSet { rebuild() } }
     private(set) var zones: [Zone] = []
     private(set) var hovered: Int?
-    private var pressed: Int?
+    private var pressed: (index: Int, zone: Zone)?
     private var elements: [ZoneElement] = []
 
     init(_ look: Look) {
@@ -78,13 +80,18 @@ struct Zone {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        pressed = zone(event)
+        pressed = zone(event).map { ($0, zones[$0]) }
         if pressed == nil { pressedNothing(event) }
     }
     override func mouseUp(with event: NSEvent) {
         defer { pressed = nil }
-        guard let pressed, zone(event) == pressed, zones.indices.contains(pressed), zones[pressed].isEnabled else { return }
-        zones[pressed].action()
+        guard let pressed else { return }
+        if let id = pressed.zone.id {
+            guard pressed.zone.rect.contains(convert(event.locationInWindow, from: nil)), let now = zones.first(where: { $0.id == id }), now.isEnabled else { return }
+            return now.action()
+        }
+        guard zone(event) == pressed.index, zones.indices.contains(pressed.index), zones[pressed.index].isEnabled else { return }
+        zones[pressed.index].action()
     }
     override func otherMouseUp(with event: NSEvent) {
         guard event.buttonNumber == 2, let i = zone(event) else { return super.otherMouseUp(with: event) }
