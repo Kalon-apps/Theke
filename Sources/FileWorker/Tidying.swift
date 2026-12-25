@@ -271,6 +271,8 @@ extension Worker {
                 }
                 let target = try Folder(folder)
                 outcome.places[target.path] = folder
+                returning = lost(one.path)
+                defer { returning = nil }
                 try bring(one.path, target, isCopy: false, as: old, &answers, &outcome)
             } catch Trouble.stopped { throw Trouble.stopped } catch let trouble as Trouble { outcome.problems.append(.init(name: name, trouble: trouble)) }
         }
@@ -318,6 +320,12 @@ extension Worker {
         for number in journal.numbers {
             for case .trashed(let from, let to?, let mark) in journal.items(number).joined() {
                 for item in resolved[to] ?? [] where mark.fits(item.facts) { found[item.path] = from }
+            }
+        }
+        // Thrown away once more by redo, and the first note is gone.
+        for number in journal.numbers {
+            for case .moved(let from, let to, let mark) in journal.items(number).joined() {
+                for item in resolved[to] ?? [] where found[item.path] == nil && mark.fits(item.facts) { found[item.path] = from }
             }
         }
         for (parent, names) in folders where Trash.holds(parent, home: home) {

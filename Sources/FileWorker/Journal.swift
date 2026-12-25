@@ -71,6 +71,8 @@ struct Plan: Codable, Equatable {
     var sourceFolder: UInt64 = 0, targetFolder: UInt64 = 0
     /// Only where the marks are changed.
     var was: Marks?, now: Marks?
+    /// Something keeps it where it is, and the user has said that it may be taken off.
+    var loosening: Loosening?
 }
 
 enum Line: Codable {
@@ -114,6 +116,8 @@ struct ChangeNote: Codable, Equatable {
     let title: String
     /// Can't be undone.
     var isFinal: Bool?
+    /// The user has said yes to taking off what holds an item. That holds for undo and redo, too.
+    var isLoosening: Bool?
 }
 
 /// The notes of all changes: one file for each, a line for each step, on the disk before the step is taken.
@@ -235,6 +239,8 @@ final class Journal {
         // in between, the item is found as after a crash just before them. That halves the waiting for many small items.
         case .done, .turned, .written: return
         case .workFolder(_, let there, _) where there != disk: try wait(F_FULLFSYNC)
+        // Another disk could lose this note and still keep that the lock is off.
+        case .begin(let plan) where plan.loosening != nil && plan.sourceDisk != disk: try wait(F_FULLFSYNC)
         case .coming, .placing where isElsewhere, .removing where isElsewhere: try wait(F_FULLFSYNC)
         default: try wait()
         }

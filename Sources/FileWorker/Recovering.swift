@@ -50,6 +50,7 @@ extension Worker {
                 var found = Interrupted(title: note.title)
                 found.isFinal = note.isFinal == true
                 course = Course()
+                isLoosening = note.isLoosening == true
                 (rests, beside, changed) = ([], [], [])
                 do {
                     try sortOut(journal.lines(number))

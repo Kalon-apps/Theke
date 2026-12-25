@@ -27,10 +27,12 @@ public struct Facts: Equatable, Sendable {
         size = Int64(s.st_size)
         room = s.st_flags & UInt32(UF_COMPRESSED) != 0 ? size : min(size, Int64(s.st_blocks) * 512)
         modified = Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec)
-        (number, device, flags, mode) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777)
+        (number, device, flags, mode, owner) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777, s.st_uid)
         (created, changed) = (s.st_birthtimespec, s.st_mtimespec)
     }
     static let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+    let owner: UInt32
+    var isOwn: Bool { owner == geteuid() }
     var isLocked: Bool { flags & (Facts.locks | UInt32(SF_IMMUTABLE | SF_APPEND)) != 0 }
     func isSameItem(as other: Facts) -> Bool { number == other.number && device == other.device }
     public static func == (a: Facts, b: Facts) -> Bool { a.isSameItem(as: b) && a.kind == b.kind && a.size == b.size && a.modified == b.modified }
@@ -319,7 +321,7 @@ final class Hand: @unchecked Sendable {
     }
 
     /// Opens the item itself, also a link.
-    private func openItself(_ name: String, in folder: Folder) throws -> Int32 {
+    func openItself(_ name: String, in folder: Folder) throws -> Int32 {
         let file = openat(folder.descriptor, name, O_RDONLY | O_SYMLINK | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else { throw Trouble(errno) }
         return file
@@ -337,9 +339,10 @@ final class Hand: @unchecked Sendable {
         if result != 0, errno != ENOATTR { throw errno == ENOTSUP ? Trouble.notKept : Trouble(errno) }
     }
 
-    func marks(_ name: String, in folder: Folder, withTags: Bool) throws -> Marks {
+    func marks(_ name: String, in folder: Folder, withTags: Bool, withAccess: Bool = false) throws -> Marks {
         guard let facts = try folder.facts(name) else { throw Trouble.notThere }
         var marks = Marks(mode: facts.mode, isLocked: facts.flags & Marks.lock != 0)
+        if withAccess { marks.acl = try accessList(name, in: folder) }
         guard withTags else { return marks }
         let file = try openItself(name, in: folder)
         defer { close(file) }

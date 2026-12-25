@@ -51,6 +51,6 @@ case "undo": exit(worker.undo()?.problems.isEmpty == true ? 0 : 1)
 case "redo": exit(worker.redo()?.problems.isEmpty == true ? 0 : 1)
 default: exit(64)
 }
-let outcome = worker.perform(change, ask: { c in (c.canMerge ? answers[a[6]]! : a[6] == "keepBoth" ? .keepBoth : .replace, false) })
+let outcome = worker.perform(change, ask: { c in (c.canMerge ? answers[a[6]]! : a[6] == "keepBoth" ? .keepBoth : .replace, false) }, loosen: a[6] == "loosen" ? { _ in true } : nil)
 exit(outcome.problems.isEmpty ? 0 : 1)
 #endif
