@@ -12,7 +12,11 @@ import BrowserCore
             /// Text that can be typed, and how wide its box is.
             case field(String, hint: String, width: CGFloat)
             case swatch(RGBA, isOn: Bool), palette(PalettePair, String, isOn: Bool)
-            case add, reset, more(String, isOpen: Bool)
+            /// Shows itself only while the pointer or the keys are on its line; its room is always there.
+            case add(String)
+            /// A line without anything of its kind.
+            case none
+            case reset, more(String, isOpen: Bool)
         }
         let kind: Kind
         /// For screen readers.
@@ -70,6 +74,8 @@ import BrowserCore
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
     }
     required init?(coder: NSCoder) { nil }
 
@@ -94,23 +100,32 @@ import BrowserCore
         case .keys(let text, _): return max(partHeight, wide(text, .normal) + 18)
         case .slider: return 150
         case .field(_, _, let width): return width
-        case .add, .reset: return partHeight
+        case .add(let text): return wide(text, .normal) + 26
+        case .none: return wide("None", .normal) + 18
+        case .reset: return partHeight
         case .more: return 0
         }
     }
 
     private func height(_ kind: Part.Kind) -> CGFloat { if case .palette = kind { return 66 + fontSize + 14 }; return partHeight }
 
+    /// Two keys of a line are two ways, not one long key; so there is a word between them.
+    private var orWidth: CGFloat { wide("or", .small) + 14 }
+    private func isKeys(_ kind: Part.Kind) -> Bool { if case .keys = kind { return true }; return false }
+
     /// Parts beside each other, in as many rows as they need.
     private func flow(_ parts: [Part], _ room: CGFloat) -> (rects: [CGRect], width: CGFloat, height: CGFloat) {
         var x: CGFloat = 0, y: CGFloat = 0, widest: CGFloat = 0, rects: [CGRect] = []
         for (i, part) in parts.enumerated() {
-            let w = min(room, width(part.kind, room)), high = height(part.kind)
+            // The word stands before the second key, also when that one begins a new row.
+            let or = i > 0 && isKeys(part.kind) && isKeys(parts[i - 1].kind) ? orWidth : 0
+            let w = min(room - or, width(part.kind, room)), high = height(part.kind)
             var joins = false, gap = SettingsList.gap
             if case .palette = part.kind { gap *= 1.5 }
             if i > 0, case .segment = part.kind, case .segment = parts[i - 1].kind { joins = true }
+            if or > 0 { gap = or }
             if x > 0 { x += joins ? 0 : gap }
-            if x > 0, x + w > room { x = 0; y += high + 6 }
+            if x > 0, x + w > room { x = or; y += high + 6 }
             rects.append(CGRect(x: x, y: y, width: w, height: high))
             x += w
             widest = max(widest, x)
@@ -132,12 +147,17 @@ import BrowserCore
         // Beside the title if both fit, or else below it.
         let isBeside = line.parts.isEmpty || flowed.height == partHeight && flowed.width + 20 + min(textNeeds, room * 0.6) <= room
         // Below the title nothing is in the way of the button that takes a change back.
-        if !isBeside { flowed = flow(line.parts, right - left) }
+        if !isBeside { flowed = flow(line.parts, line.isTight ? room : right - left) }
+        // In a long list the parts stay at the right, one below the other.
+        if !isBeside, line.isTight {
+            let ends = Dictionary(flowed.rects.map { ($0.minY, $0.maxX) }, uniquingKeysWith: max)
+            flowed.rects = flowed.rects.map { $0.offsetBy(dx: room - ends[$0.minY]!, dy: 0) }
+        }
         let textWidth = max(40, isBeside && !line.parts.isEmpty ? room - flowed.width - 20 : room)
         let title = line.title.isEmpty ? [] : look.lines.wrapped(line.title, titleStyle, width: textWidth), help = text.isEmpty ? [] : look.lines.wrapped(text, helpStyle, width: textWidth)
         let textHeight = CGFloat(title.count) * step + CGFloat(help.count) * (step - 1)
-        let height = isBeside ? max(textHeight, partHeight) + (line.isTight ? 8 : 16) : textHeight + 8 + flowed.height + 20
-        let dx = isBeside ? left + room - flowed.width : left, dy = isBeside ? y + ((height - partHeight) / 2).rounded() : y + 10 + textHeight + 8
+        let height = isBeside ? max(textHeight, partHeight) + (line.isTight ? 8 : 16) : textHeight + flowed.height + (line.isTight ? 20 : 28)
+        let dx = isBeside ? left + room - flowed.width : left, dy = isBeside ? y + ((height - partHeight) / 2).rounded() : y + textHeight + (line.isTight ? 12 : 18)
         var parts = zip(line.parts, flowed.rects).map { ($0, $1.offsetBy(dx: dx, dy: dy)) }
         if let reset = line.reset { parts.append((reset, CGRect(x: right - partHeight + 6, y: isBeside ? dy : y + 6, width: partHeight, height: partHeight))) }
         return Placed(line: line, box: CGRect(x: SettingsList.side, y: y, width: bounds.width - 2 * SettingsList.side, height: height), title: title, help: help, textWidth: textWidth, parts: parts)
@@ -194,6 +214,17 @@ import BrowserCore
         guard let found = find(line, part) else { return }
         if case .field = found.part.kind { edit(line, part) } else { found.part.act(found.rect) }
     }
+
+    /// The line under the pointer.
+    private(set) var pointed: String? { didSet { if pointed != oldValue { needsDisplay = true } } }
+    private func point(at place: CGPoint?) { pointed = place.flatMap { place in placed.first { $0.box.contains(place) }?.line.id } }
+    override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(at: convert(event.locationInWindow, from: nil)) }
+    override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); point(at: convert(event.locationInWindow, from: nil)) }
+    override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(at: nil) }
+    /// The pointer rests while the page moves under it.
+    @objc private func scrolled() { if pointed != nil, let window { point(at: convert(window.mouseLocationOutsideOfEventStream, from: nil)) } }
+
+    func showsAdding(_ line: String) -> Bool { pointed == line || focus?.line == line }
 
     private var dragged: (part: Part, rect: CGRect)?
     override func mouseDown(with event: NSEvent) {
@@ -291,7 +322,7 @@ import BrowserCore
         let line = lines[min(lines.count - 1, max(0, next))]
         // Where one comes to a choice, the part that is on is the one to begin from.
         let isOn = line.parts.firstIndex { switch $0.part.kind { case .segment(_, true), .palette(_, _, true): true; default: false } }
-        focus = (line.line.id, isOn ?? 0)
+        focus = (line.line.id, isOn ?? first(of: line.line.id))
         reveal(line.box)
         return true
     }
@@ -317,7 +348,9 @@ import BrowserCore
         if let remove = one.remove { return remove() }
         if let reset = placed.first(where: { $0.line.id == focus.line })?.line.reset { reset.act(rect) }
     }
-    func focus(on line: String, part: Int = 0) { focus = (line, part); rect(of: line).map(reveal) }
+    func focus(on line: String, part: Int? = nil) { focus = (line, part ?? first(of: line)); rect(of: line).map(reveal) }
+    /// Where one begins in a line: at what it has, not at what could be added.
+    private func first(of line: String) -> Int { parts(of: line).firstIndex { if case .add = $0.part.kind { false } else { true } } ?? 0 }
     func leaveFocus() { focus = nil }
     private func reveal(_ rect: CGRect) { scrollToVisible(rect.insetBy(dx: 0, dy: -34)) }
 
@@ -352,13 +385,17 @@ import BrowserCore
         let step = fontSize + 6, textHeight = CGFloat(one.title.count) * step + CGFloat(one.help.count) * (step - 1), isWrong = one.line.isWarning || complaint?.line == one.line.id
         if one.line.isDim { p.context.saveGState(); p.context.setAlpha(0.5) }
         let isBelow = one.parts.contains { $0.rect.minY > one.box.minY + textHeight }
-        var y = one.box.minY + (isBelow ? 10 : ((one.box.height - textHeight) / 2).rounded()) + step / 2
+        var y = one.box.minY + (isBelow ? (one.line.isTight ? 8 : 10) : ((one.box.height - textHeight) / 2).rounded()) + step / 2
         for text in one.title { p.text(text, .normal, .text, x: one.box.minX + SettingsList.inset, middle: y, width: one.textWidth); y += step }
         if one.line.isDim { p.context.restoreGState() }
         for text in one.help { p.text(text, .small, isWrong ? .warning : .muted, x: one.box.minX + SettingsList.inset, middle: y - 1, width: one.textWidth); y += step - 1 }
         if one.line.isDim { p.context.saveGState(); p.context.setAlpha(0.5) }
         segments(one, p)
-        for (i, part) in one.parts.enumerated() { draw(part.part.kind, part.rect, isLit: hovered == number + i, isEdited: editing.map { $0.line == one.line.id && $0.part == i } ?? false, p) }
+        for (i, part) in one.parts.enumerated() {
+            if case .add = part.part.kind, !showsAdding(one.line.id) { continue }
+            if i > 0, isKeys(part.part.kind), isKeys(one.parts[i - 1].part.kind) { p.text("or", .small, .muted, x: part.rect.minX - orWidth + 7, middle: part.rect.midY) }
+            draw(part.part.kind, part.rect, isLit: hovered == number + i, isEdited: editing.map { $0.line == one.line.id && $0.part == i } ?? false, p)
+        }
         if one.line.isDim { p.context.restoreGState() }
         if let focus, focus.line == one.line.id, one.parts.indices.contains(focus.part), editing == nil {
             p.frame(one.parts[focus.part].rect.insetBy(dx: -3, dy: -3), .accent, radius: small + 3, width: 1.5)
@@ -447,9 +484,12 @@ import BrowserCore
         case .palette(let pair, let name, let isOn):
             draw(pair, CGRect(x: r.minX, y: r.minY, width: r.width, height: 66), isOn: isOn, isLit: isLit, p)
             p.text(name, isOn ? .strong : .normal, .text, x: r.minX + 2, middle: r.minY + 66 + (fontSize + 14) / 2, width: r.width - 4)
-        case .add:
+        case .add(let text):
+            if isLit { p.fill(r, .line, radius: small) } else { p.frame(r, .line, radius: small) }
+            label(text, isLit ? .text : .muted)
+        case .none:
             if isLit { p.fill(r, .field, radius: small) }
-            p.symbol("plus", isLit ? .text : .muted, at: CGPoint(x: r.midX, y: r.midY), size: 11, bold: true)
+            label("None", .muted)
         case .reset:
             if isLit { p.fill(r, .field, radius: small) }
             p.symbol("arrow.uturn.backward", .accent, at: CGPoint(x: r.midX, y: r.midY), size: 11)

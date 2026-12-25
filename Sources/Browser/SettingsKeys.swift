@@ -21,20 +21,20 @@ extension SettingsController {
     /// The commands that fit, in their groups.
     func commands(_ test: NameTest, isFound: Bool) -> [SettingsList.Card] {
         var cards: [SettingsList.Card] = []
-        if !isFound, !settings.keys.isEmpty {
+        if !isFound {
             let count = settings.keys.count
-            cards.append(.init(lines: [.init(id: "keys", title: "\(count) \(count == 1 ? "command has" : "commands have") keys of your own", parts: [
-                Part(kind: .button("All back to usual"), name: "All commands back to their usual keys", act: { [weak self] _ in self?.resetKeys() }),
+            cards.append(.init(lines: [.init(id: "keys", title: count == 0 ? "" : "\(count) custom shortcut\(count == 1 ? "" : "s")", help: "Click a shortcut to change it. Point at a row to add another.", parts: count == 0 ? [] : [
+                Part(kind: .button("Reset All to Defaults"), name: "Reset All to Defaults", act: { [weak self] _ in self?.resetKeys() }),
             ])]))
         }
         for group in Command.Group.allCases {
             let all = Command.all.filter { command in
                 guard command.info.group == group else { return false }
                 let keys = app.keyMap.keys(for: command)
-                return test.accepts((["Keyboard keys", group.rawValue, command.title, command.rawValue] + command.otherWords + keys.flatMap { [$0.symbols, $0.written] }).joined(separator: " "))
+                return test.accepts((["Keyboard shortcuts keys", group.rawValue, group.former, command.title, command.rawValue] + command.otherWords + keys.flatMap { [$0.spelled, $0.written, $0.symbols] }).joined(separator: " "))
             }
             guard !all.isEmpty else { continue }
-            var card = SettingsList.Card(title: (isFound ? "Keyboard  ·  " : "") + group.rawValue, lines: all.map { line($0) })
+            var card = SettingsList.Card(title: (isFound ? "Keyboard Shortcuts  ·  " : "") + group.rawValue, lines: all.map { line($0) })
             if isFound { card.open = { [weak self] in self?.open(all[0]) } }
             cards.append(card)
         }
@@ -51,29 +51,33 @@ extension SettingsController {
         let keys = app.keyMap.keys(for: command), title = command.title
         line.parts = keys.enumerated().map { i, one in
             if let recording, recording.command == command, recording.replaces == i { return waiting(recording) }
-            return Part(kind: .keys(one.symbols, isWaiting: false), name: "\(title), \(one.written.replacingOccurrences(of: "+", with: " "))", tip: "Click and press another key", act: { [weak self] _ in self?.wait(command, i) },
+            return Part(kind: .keys(one.spelled, isWaiting: false), name: "\(title), \(one.spelled.replacingOccurrences(of: " + ", with: " "))", tip: "Click to change", act: { [weak self] _ in self?.wait(command, i) },
                         remove: { [weak self] in self?.remove(command, i) })
         }
         if let recording, recording.command == command {
             if recording.replaces == nil { line.parts.append(waiting(recording)) }
-            if !recording.owners.isEmpty { line.parts.append(Part(kind: .button("Use it here"), name: "Use it for \(title)", act: { [weak self] _ in self?.useKeys() })) }
-            if let i = recording.replaces, recording.owners.isEmpty { line.parts.append(Part(kind: .button("Remove"), name: "Remove this key", act: { [weak self] _ in self?.remove(command, i) })) }
+            if !recording.owners.isEmpty { line.parts.append(Part(kind: .button("Use Here"), name: "Use for \(title)", act: { [weak self] _ in self?.useKeys() })) }
+            if let i = recording.replaces, recording.owners.isEmpty { line.parts.append(Part(kind: .button("Remove"), name: "Remove shortcut", act: { [weak self] _ in self?.remove(command, i) })) }
             line.parts.append(Part(kind: .button("Cancel"), name: "Cancel", act: { [weak self] _ in self?.stopRecording() }))
-            if let problem = recording.problem { line.help = problem + ". Press another one."; line.isWarning = true }
+            if let problem = recording.problem { line.help = problem + ". Try another one."; line.isWarning = true }
             if let owner = recording.owners.first {
                 let others = recording.owners.count - 1
-                line.help = "\(recording.keys.symbols) belongs to “\(owner.title)”" + (others > 0 ? " and \(others) more" : "") + "."
+                line.help = "\(recording.keys.spelled) is already used by “\(owner.title)”" + (others > 0 ? " and \(others) more" : "") + "."
                 line.isWarning = true
             }
-        } else { line.parts.append(Part(kind: .add, name: "\(title), one more key", tip: "One more key", act: { [weak self] _ in self?.wait(command, nil) })) }
+        } else {
+            let add: @MainActor (CGRect) -> Void = { [weak self] _ in self?.wait(command, nil) }
+            if keys.isEmpty { line.parts = [Part(kind: .none, name: "\(title), no shortcut", tip: "Click to add one", act: add)] }
+            line.parts.insert(Part(kind: .add("Add Shortcut"), name: "\(title), add shortcut", tip: "", act: add), at: 0)
+        }
         if settings.keys[command] != nil {
-            line.reset = Part(kind: .reset, name: "\(title), back to the usual keys", tip: "Back to the usual keys", act: { [weak self] _ in self?.write([command: nil]) })
+            line.reset = Part(kind: .reset, name: "\(title), reset to default", tip: "Reset to Default", act: { [weak self] _ in self?.write([command: nil]) })
         }
         return line
     }
     private func waiting(_ recording: Recording) -> Part {
-        let text = recording.keys.isEmpty ? "Press a key" : recording.owners.isEmpty ? recording.keys.symbols + " …" : recording.keys.symbols
-        return Part(kind: .keys(text, isWaiting: true), name: "Waiting for a key for \(recording.command.title)")
+        let text = recording.keys.isEmpty ? "Press a shortcut" : recording.owners.isEmpty ? recording.keys.spelled + " …" : recording.keys.spelled
+        return Part(kind: .keys(text, isWaiting: true), name: "Press a shortcut for \(recording.command.title)")
     }
 
     // MARK: Pressing a key
@@ -97,7 +101,7 @@ extension SettingsController {
         // After a key that is taken the next one is tried from the beginning.
         let begun = now.owners.isEmpty ? now.keys : []
         now = Recording(command: now.command, replaces: now.replaces)
-        if let taken = chord.takenBy { now.problem = taken } else if chord.isText, !isVim { now.problem = "A letter alone types a name. Hold Cmd or Ctrl as well, or choose Vim above" } else { now.keys = begun + [chord] }
+        if let taken = chord.takenBy { now.problem = taken } else if chord.isText, !isVim { now.problem = "A letter alone types a name. Hold Cmd or Ctrl as well, or choose the Vim shortcut style above" } else { now.keys = begun + [chord] }
         recording = now
         if isVim, now.keys.count == 1, chord.isText {
             recording?.timer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.finishRecording() } }

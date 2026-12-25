@@ -10,8 +10,8 @@ import BrowserCore
 
     init(_ look: Look, _ map: KeyMap, _ own: [OwnCommand] = []) {
         self.look = look
-        let mine = own.compactMap { c in c.key.map { (title: c.name, keys: [$0.symbols], isOff: false) } }
-        page = Page(look, KeysView.groups(map, look.settings.fileChanges) + (mine.isEmpty ? [] : [("Your own", mine)]))
+        let mine = own.compactMap { c in c.key.map { (title: c.name, keys: [$0.spelled], isOff: false) } }
+        page = Page(look, KeysView.groups(map, look.settings.fileChanges) + (mine.isEmpty ? [] : [("Custom Commands", mine)]))
         super.init(frame: .zero)
         scroll.documentView = page
         scroll.drawsBackground = false
@@ -29,20 +29,20 @@ import BrowserCore
         Command.Group.allCases.map { group in
             var rows: [(title: String, keys: [String], isOff: Bool)] = []
             for command in Command.all where command.info.group == group {
-                let keys = map.keys(for: command).map(\.symbols)
+                let keys = map.keys(for: command).map(\.spelled)
                 // Eight lines that say the same would only fill the page.
-                if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "cmd+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "cmd+8")!] { rows.append(("Tab 1 to 8", ["⌘1 … ⌘8"], false)); continue }
-                if rows.contains(where: { $0.title == "Tab 1 to 8" }), command.rawValue.hasPrefix("tab_") { continue }
+                if command == .tab_1, map.keys(for: .tab_1) == [KeySequence(keys: "cmd+1")!], map.keys(for: .tab_8) == [KeySequence(keys: "cmd+8")!] { rows.append(("Go to Tab 1 to 8", ["Cmd + 1 to 8"], false)); continue }
+                if rows.contains(where: { $0.title == "Go to Tab 1 to 8" }), command.rawValue.hasPrefix("tab_") { continue }
                 if !keys.isEmpty { rows.append((command.title, keys, command.changesFiles && !changes)) }
             }
-            return (group.rawValue + (rows.contains { $0.isOff } ? " (waiting)" : ""), rows)
+            return (group.rawValue + (rows.contains { $0.isOff } ? " (turned off)" : ""), rows)
         }.filter { !$0.rows.isEmpty }
     }
 
     private var box: CGRect {
         // Below the window's own buttons, which are always in front.
         let above = TopBar.height, room = bounds.height - above - 24
-        let width = min(bounds.width - 40, 1120), height = min(room, page.height(for: width) + 24)
+        let width = min(bounds.width - 40, page.widest), height = min(room, page.height(for: width) + 24)
         return CGRect(x: ((bounds.width - width) / 2).rounded(), y: (above + (room - height) / 2).rounded(), width: width, height: height)
     }
     override func setFrameSize(_ size: NSSize) {
@@ -75,7 +75,7 @@ import BrowserCore
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
-    override func accessibilityValue() -> Any? { page.groups.map { $0.title + ": " + $0.rows.map { $0.title + " " + $0.keys.joined(separator: " ") }.joined(separator: ", ") }.joined(separator: ". ") }
+    override func accessibilityValue() -> Any? { page.groups.map { $0.title + ": " + $0.rows.map { $0.title + " " + $0.keys.joined(separator: " or ") }.joined(separator: ", ") }.joined(separator: ". ") }
 
     /// The groups in up to four columns, each group whole.
     @MainActor private final class Page: NSView {
@@ -90,10 +90,15 @@ import BrowserCore
         required init?(coder: NSCoder) { nil }
         override var isFlipped: Bool { true }
 
+        private func wide(_ text: String) -> CGFloat { look.lines.line(text, .init(font: .small, role: .text)).width.rounded(.up) }
+        /// Room for each name with its first key.
+        private lazy var columnWidth: CGFloat = (groups.flatMap(\.rows).map { wide($0.title) + wide($0.keys[0]) }.max() ?? 0) + 28 + 22
+        /// Four columns at the most, and not wider than they need to be.
+        var widest: CGFloat { 20 + 4 * columnWidth }
         private func height(_ g: Group) -> CGFloat { CGFloat(g.rows.count) * step + 42 }
         /// Fills each column up to an equal share before the next begins.
         private func columns(_ width: CGFloat) -> [[Group]] {
-            let count = max(1, min(4, Int(width / 232)))
+            let count = max(1, min(4, Int((width - 20) / columnWidth)))
             var best: [[Group]] = [], limit = groups.map(height).max() ?? 0
             while true {
                 best = [[]]
@@ -121,11 +126,14 @@ import BrowserCore
                     for row in group.rows {
                         let title = p.text(row.title, .small, .muted, x: x, middle: y, width: right - x - 24)
                         var at = right
-                        // As many of its keys as there is room for, the first ones first.
-                        let widths = row.keys.map { look.lines.line($0, .init(font: .small, role: .text)).width }
+                        // As many of its keys as there is room for, the first ones first. The settings show them all.
+                        let widths = row.keys.map(wide), between = wide("or") + 14
                         var count = row.keys.count
-                        while count > 1, widths[..<count].reduce(0, +) + CGFloat(count - 1) * 10 > right - x - title - 12 { count -= 1 }
-                        for k in (0..<count).reversed() { at -= p.text(row.keys[k], .small, row.isOff ? .muted : .text, x: at, middle: y, fromRight: true) + 10 }
+                        while count > 1, widths[..<count].reduce(0, +) + CGFloat(count - 1) * between > right - x - title - 12 { count -= 1 }
+                        for k in (0..<count).reversed() {
+                            at -= p.text(row.keys[k], .small, row.isOff ? .muted : .text, x: at, middle: y, fromRight: true) + 7
+                            if k > 0 { at -= p.text("or", .small, .muted, x: at, middle: y, fromRight: true) + 7 }
+                        }
                         y += step
                     }
                     y += 38 - step
