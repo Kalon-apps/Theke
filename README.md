@@ -35,7 +35,9 @@ A quick file manager for the Mac, for the keyboard and for the mouse. *Theke* (Î
 You need a Mac with Apple Silicon and macOS 14 or later.
 
 ```sh
-brew install --cask kalon-apps/tap/theke
+brew tap kalon-apps/tap
+brew trust kalon-apps/tap
+brew install --cask theke
 ```
 
 Or take the disk image from the [releases](https://github.com/Kalon-apps/Theke/releases) and drag the app into Applications.
