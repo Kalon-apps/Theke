@@ -34,7 +34,7 @@ import BrowserCore
     override func makeZones() -> [Zone] {
         headings.compactMap { h in
             guard let key = h.key else { return nil }
-            return Zone(rect: CGRect(x: h.x - 6, y: 2, width: h.width + 6, height: bounds.height - 4), name: "Sort by \(h.title.lowercased())", isOn: sort.key == key,
+            return Zone(rect: CGRect(x: h.x - 6, y: 2, width: h.width + 6, height: bounds.height - 4), name: "Sort by \(h.title)", isOn: sort.key == key,
                         action: { [weak self] in self?.onSort(key) })
         }
     }

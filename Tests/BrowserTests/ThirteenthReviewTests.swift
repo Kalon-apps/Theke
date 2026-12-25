@@ -16,9 +16,9 @@ import Testing
         let s = await trashed()
         for _ in 0..<6 { Press.send("d", to: s.window) }
         await s.settle()
-        #expect(s.question?.first == "Delete “a.txt” for good?" && s.has(".Trash/a.txt"))
+        #expect(s.question?.first == "Delete “a.txt” permanently?" && s.has(".Trash/a.txt"))
         await s.press("escape d E e E")
-        #expect(s.question?.first == "Empty the Trash?" && s.has(".Trash/a.txt"))
+        #expect(s.question?.first == "Empty Trash?" && s.has(".Trash/a.txt"))
     }
     @Test func anOwnCommandNeedsFilesOnTheDisk() async {
         let t = TestFolder.ordinary()

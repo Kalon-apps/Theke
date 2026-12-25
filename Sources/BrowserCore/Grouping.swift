@@ -51,8 +51,8 @@ public enum Grouping: String, CaseIterable, Codable, Sendable {
     /// The word for a kind over several items.
     static func many(_ kind: String) -> String {
         switch kind {
-        case "Folder", "Picture", "Film", "Sound", "PDF", "Text", "Table", "Archive", "Disk image", "Font", "Program", "Package", "Broken link": return kind + "s"
-        case "Link to folder": return "Links to folders"
+        case "Folder", "Image", "Movie", "PDF", "Text", "Spreadsheet", "Presentation", "Archive", "Disk Image", "Font", "Application", "Executable", "Package", "Broken Link": return kind + "s"
+        case "Link to Folder": return "Links to Folders"
         case "File": return "Other files"
         default: return kind.hasSuffix(" file") ? kind + "s" : kind
         }
@@ -70,7 +70,7 @@ public enum Grouping: String, CaseIterable, Codable, Sendable {
         func start(_ year: Int, _ month: Int) -> UInt32 { seconds(calendar.date(from: DateComponents(year: year, month: month))) }
         for month in (1...calendar.component(.month, from: now)).reversed() where start(year, month) < days(29) { steps.append((months[month - 1], start(year, month))) }
         for earlier in stride(from: year - 1, through: 1971, by: -1) where start(earlier, 1) < days(29) { steps.append((String(earlier), start(earlier, 1))) }
-        steps.append(("Long ago", 0))
+        steps.append(("Earlier", 0))
         return steps
     }
 }

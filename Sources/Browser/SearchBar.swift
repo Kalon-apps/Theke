@@ -12,8 +12,8 @@ import BrowserCore
 
     typealias Choice = (title: String, value: String)
     static let choices: [(key: Query.Key, name: String, all: [Choice])] = [
-        (.kind, "Kind", [("Folders", "folder"), ("Pictures", "picture"), ("Films", "film"), ("Sounds", "sound"), ("Documents", "document"), ("Code", "code"), ("Archives", "archive"), ("Programs", "program")]),
-        (.changed, "Date", [("Today", "today"), ("Since yesterday", ">yesterday"), ("Last 7 days", "week"), ("Last 30 days", "month"), ("Last 12 months", "year"), ("Older than that", "<year")]),
+        (.kind, "Kind", [("Folders", "folder"), ("Images", "picture"), ("Movies", "film"), ("Audio", "sound"), ("Documents", "document"), ("Code", "code"), ("Archives", "archive"), ("Applications", "program")]),
+        (.changed, "Date", [("Today", "today"), ("Since yesterday", ">yesterday"), ("Last 7 days", "week"), ("Last 30 days", "month"), ("Last 12 months", "year"), ("Older", "<year")]),
         (.size, "Size", [("Over 1 MB", ">1mb"), ("Over 10 MB", ">10mb"), ("Over 100 MB", ">100mb"), ("Over 1 GB", ">1gb"), ("Under 1 MB", "<1mb")]),
         (.tag, "Tag", Tag.usual.map { ($0.name, $0.name.lowercased()) }),
     ]
@@ -36,7 +36,7 @@ import BrowserCore
             x += width + gap
         }
         add("Names", !isInside, .names, gap: 2)
-        add("Inside texts", isInside, .inside, gap: 18)
+        add("Contents", isInside, .inside, gap: 18)
         for i in SearchBar.choices.indices { let (text, isOn) = title(i); add(text, isOn, .choose(i), more: 14) }
         return all
     }

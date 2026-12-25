@@ -28,7 +28,7 @@ import Testing
         await s.press("u")
         #expect(s.rows.isEmpty && s.status.hasPrefix("Undone"), "\(s.status)")
         await s.press("U")
-        #expect(s.rows == ["plan.txt"] && s.status.hasPrefix("Done again"), "\(s.status)")
+        #expect(s.rows == ["plan.txt"] && s.status.hasPrefix("Redone"), "\(s.status)")
     }
     @Test func cutAndPasteMovesOnce() async {
         let s = await Stage.changing(at: "Documents")
@@ -59,7 +59,7 @@ import Testing
     @Test func deletingForGoodAsksFirst() async {
         let s = await Stage.changing(at: "Downloads")
         await s.press("d D")
-        #expect(s.question?.first == "Delete “one.jpg” for good?")
+        #expect(s.question?.first == "Delete “one.jpg” permanently?")
         await s.press("return")
         #expect(s.question == nil && s.has("Downloads/one.jpg"))
         await s.press("d D escape")
@@ -70,11 +70,11 @@ import Testing
     @Test func newFolderIsSelected() async {
         let s = await Stage.changing(at: "Documents")
         await s.press("a return")
-        #expect(s.window.question?.complaint == "It needs a name")
+        #expect(s.window.question?.complaint == "Enter a name")
         await s.press("N e w return")
         #expect(s.question == nil && s.selected == ["New"] && s.has("Documents/New"), "\(s.rows)")
         await s.press("A plan.txt return")
-        #expect(s.window.question?.complaint == "There is already “plan.txt” here")
+        #expect(s.window.question?.complaint == "An item named “plan.txt” already exists")
         await s.press("escape")
         #expect(s.question == nil && s.rows == ["New", "Notes", "plan.txt"])
     }
@@ -91,7 +91,7 @@ import Testing
         await s.press("f2 Notes")
         s.window.renaming?.field.text.currentEditor()?.selectAll(nil)
         await s.press("Notes return")
-        #expect(s.rows == ["Notes", "idea.txt"] && s.window.renaming != nil && s.status.contains("There is already “Notes” here"), "\(s.status)")
+        #expect(s.rows == ["Notes", "idea.txt"] && s.window.renaming != nil && s.status.contains("An item named “Notes” already exists"), "\(s.status)")
         await s.press("escape")
         await s.press("r a/b return")
         #expect(s.rows == ["Notes", "idea.txt"] && s.status.contains("“/”") && s.window.renaming != nil, "\(s.status)")
@@ -126,9 +126,9 @@ import Testing
     @Test func aTakenNameIsAskedAbout() async {
         let s = await clash()
         await s.press("p")
-        #expect(s.question?.first == "“one.jpg” is already in “Empty”" && s.question?[1].hasSuffix("(newer)") == true, "\(s.question ?? [])")
+        #expect(s.question?.first == "“one.jpg” already exists in “Empty”" && s.question?[1].hasSuffix("(newer)") == true, "\(s.question ?? [])")
         await s.press("r")
-        #expect(s.question?.first == "“two.zip” is already in “Empty”")
+        #expect(s.question?.first == "“two.zip” already exists in “Empty”")
         await s.press("b")
         #expect(s.question == nil && s.rows == ["one.jpg", "three.jpg", "two 2.zip", "two.zip"], "\(s.rows)")
         #expect(s.home.text("Empty/one.jpg") == "1" && s.home.text(".Trash/one.jpg") == "mine")
@@ -137,7 +137,7 @@ import Testing
         let s = await clash()
         await s.press("p a s")
         #expect(s.question == nil && s.rows == ["one.jpg", "three.jpg", "two.zip"] && s.home.text("Empty/one.jpg") == "mine")
-        #expect(s.status.contains("2 left out"), "\(s.status)")
+        #expect(s.status.contains("2 skipped"), "\(s.status)")
     }
     @Test func escapeStopsAndLeavesAllAsItWas() async {
         let s = await clash()
@@ -161,7 +161,7 @@ import Testing
         s.home.remove("Downloads/one.jpg"); s.home.remove("Downloads/two.zip")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.question?.first == "Copy 3 items to “Empty”: 2 not done" && s.question?.last == "The other one is done.", "\(s.question ?? [])")
+        #expect(s.question?.first == "Copy 3 items to “Empty”: 2 failed" && s.question?.last == "The other one is done.", "\(s.question ?? [])")
         await s.press("return")
         #expect(s.question == nil && s.rows == ["three.jpg"])
     }
@@ -368,19 +368,19 @@ import Testing
         s.home.remove("Downloads/one.jpg")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.status == "“one.jpg”: it is no longer where it was. 2 items are done", "\(s.status)")
+        #expect(s.status == "“one.jpg”: it no longer exists. 2 items completed", "\(s.status)")
     }
     @Test func aHiddenNewFileIsSaid() async {
         let s = await Stage.changing(at: "Documents")
         await s.press("A .env return")
-        #expect(s.has("Documents/.env") && s.status.contains("hidden files are not shown. . shows them"), "\(s.status)")
+        #expect(s.has("Documents/.env") && s.status.contains("hidden files are not shown. Period shows them"), "\(s.status)")
     }
     @Test func aRefusedUndoSaysHowToGoOn() async {
         let s = await Stage.changing(at: "Documents")
         await s.press("G c c")
         s.home.file("Documents/plan copy.txt", "edited")
         await s.press("u")
-        #expect(s.status == "Copy “plan.txt” to “Documents”: “plan copy.txt”: it has changed since. u again goes on with the one before it", "\(s.status)")
+        #expect(s.status == "Copy “plan.txt” to “Documents”: “plan copy.txt”: it has been modified since. U again to undo the previous change", "\(s.status)")
     }
 
     // MARK: What is said stays to be read
@@ -406,7 +406,7 @@ import Testing
         s.home.mode(".Trash", 0o300)
         defer { s.home.mode(".Trash", 0o700) }
         await s.press("u")
-        #expect(s.question?.last?.contains("You can drag it out in the Finder") == true && s.question?.last?.hasSuffix("goes on with the one before it") == true, "\(s.question ?? []) \(s.status)")
+        #expect(s.question?.last?.contains("You can do it in Finder") == true && s.question?.last?.hasSuffix("to undo the previous change") == true, "\(s.question ?? []) \(s.status)")
         s.picture("trashclosed-\(width)")
         await s.press("escape")
         #expect(s.question == nil)
@@ -419,7 +419,7 @@ import Testing
         s.home.remove("Downloads/two.zip")
         s.window.go(s.home.path + "/Empty"); await s.settle()
         await s.press("p")
-        #expect(s.question?.last?.contains("no longer where it was") == true, "\(s.question ?? []) \(s.status)")
+        #expect(s.question?.last?.contains("no longer exists") == true, "\(s.question ?? []) \(s.status)")
     }
     @Test func aPartlyDeletedFolderIsSaid() async {
         let s = await Stage.changing(at: "Empty")
@@ -430,12 +430,12 @@ import Testing
         protect(true); chmod(shut, 0o555); defer { chmod(shut, 0o755); protect(false) }
         s.pane.refresh(); await s.settle()
         await s.press("g g d D y")
-        #expect(s.status == "“dir”: only a part of it could be deleted. The rest is still there", "\(s.status) \(s.question ?? [])")
+        #expect(s.status == "“dir”: it was only partly deleted", "\(s.status) \(s.question ?? [])")
     }
     @Test func aCopyThatWasNotWholeIsSaid() async {
         let s = await Stage.changing(at: "Documents")
         s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", damaged: ["one.jpg"])])
-        #expect(s.question?.first == "Interrupted: Copy 3 items to “Empty”" && s.question?.last?.contains("“one.jpg” was not whole") == true, "\(s.question ?? [])")
+        #expect(s.question?.first == "Interrupted: Copy 3 items to “Empty”" && s.question?.last?.contains("“one.jpg” was incomplete") == true, "\(s.question ?? [])")
         await s.press("escape")
         s.app.changes.tell([.init(title: "Copy 3 items to “Empty”")])
         #expect(s.question == nil && s.status.contains("Interrupted"))

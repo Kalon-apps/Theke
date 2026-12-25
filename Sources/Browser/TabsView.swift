@@ -60,7 +60,7 @@ import BrowserCore
         for (i, rect) in tabs.enumerated() where items.count > 1 && rect.width >= 60 {
             all.append(Zone(rect: cross(rect), name: "Close \(items[i].title)", action: { [weak self] in self?.onClose(i) }))
         }
-        all.append(Zone(rect: CGRect(x: min(bounds.width - 34, (tabs.last?.maxX ?? 10) + 6), y: 10, width: 28, height: TabsView.high), name: "New tab", action: { [weak self] in self?.onNew() }))
+        all.append(Zone(rect: CGRect(x: min(bounds.width - 34, (tabs.last?.maxX ?? 10) + 6), y: 10, width: 28, height: TabsView.high), name: "New Tab", action: { [weak self] in self?.onNew() }))
         return all
     }
     private func cross(_ tab: CGRect) -> CGRect { CGRect(x: tab.maxX - 24, y: tab.midY - 9, width: 18, height: 18) }

@@ -28,7 +28,7 @@ enum Running {
             let status = process.terminationStatus, wasStopped = process.terminationReason == .uncaughtSignal
             // What it said last may still be on its way.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                MainActor.assumeIsolated { done(status == 0 ? nil : tail.lastLine ?? (wasStopped ? "it was stopped" : "it ended with error \(status)")) }
+                MainActor.assumeIsolated { done(status == 0 ? nil : tail.lastLine ?? (wasStopped ? "it was stopped" : "it failed with error \(status)")) }
             }
         }
         do { try process.run() } catch {

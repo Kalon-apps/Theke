@@ -34,7 +34,7 @@ import Testing
         #expect(await s.until { s.app.changes.job(of: s.window) != nil })
         func close() { if how.hasPrefix("cmd") { Press.send(how, to: s.window) } else { s.window.closeTab(0) } }
         close()
-        #expect(!s.window.isClosed && s.status.contains("Close again to stop it") && s.app.closedTabs.isEmpty, "\(s.status)")
+        #expect(!s.window.isClosed && s.status.contains("Close it again to stop") && s.app.closedTabs.isEmpty, "\(s.status)")
         gate.signal(); await s.settle()
         #expect(s.has("E/d.txt"))
         close()
@@ -90,9 +90,9 @@ import Testing
         let s = await stage()
         (s.outside.trash as! StandInTrash).trouble = .noTrash
         await s.press("home cmd+backspace")
-        #expect(s.status.contains("⌥⌘⌫"), "\(s.status)")
+        #expect(s.status.contains("Option + Cmd + Backspace"), "\(s.status)")
         await s.press("cmd+a cmd+backspace")
-        #expect(s.question?.contains { $0.contains("⌥⌘⌫") } == true, "\(s.question ?? [])")
+        #expect(s.question?.contains { $0.contains("Option + Cmd + Backspace") } == true, "\(s.question ?? [])")
     }
     @Test(arguments: [NSSize(width: 460, height: 320), NSSize(width: 1000, height: 640)]) func aLongListFitsIntoTheWindow(size: NSSize) async {
         let t = TestFolder()

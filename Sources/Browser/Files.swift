@@ -9,22 +9,22 @@ extension BrowserController {
     /// Says why, if the switch in the settings is off.
     func mayChange() -> Bool {
         if look.settings.fileChanges { return true }
-        let title = Settings.whyOff, how = "The switch is in the settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.symbols))" } ?? ""), under Behaviour"
+        let title = Settings.whyOff, how = "Turn it on in Settings\(app.keyMap.keys(for: .open_settings).first.map { " (\($0.spelled))" } ?? ""), under General"
         if status.fits(title + ". " + how) { say(title + ". " + how) } else { tell(title, how) }
         return false
     }
     /// The selected items, but not while the keys belong to the sidebar. A new name takes nothing anywhere, so there `isWhole` may be false.
     func chosen(isWhole: Bool = true) -> [String]? {
         guard mayChange() else { return nil }
-        if isInSidebar { say("The keys are in the sidebar" + (app.keyMap.keys(for: .switch_area).first.map { ". \($0.map(\.symbols).joined(separator: " ")) goes back to the files" } ?? "")); return nil }
+        if isInSidebar { say("The sidebar has the keyboard focus" + (app.keyMap.keys(for: .switch_area).first.map { ". \($0.spelled) returns to the files" } ?? "")); return nil }
         let paths = pane.chosenPaths
-        if paths.isEmpty { say("Nothing is selected") }
+        if paths.isEmpty { say("No items selected") }
         return paths.isEmpty || isWhole && holdsHidden() ? nil : paths
     }
     /// Says so if a chosen folder also holds items that the filter hides, because they would go with it unseen.
     func holdsHidden() -> Bool {
         guard let folder = pane.shown.chosenWithHidden else { return false }
-        say("“\(folder)” also holds items that the filter hides. Esc shows them")
+        say("“\(folder)” also contains items hidden by the filter. Press Esc to show them")
         return true
     }
 
@@ -59,7 +59,7 @@ extension BrowserController {
             return start(.trash(paths)) { _ in changes.leaving = nil }
         }
         ask(.init(title: "Move \(what(paths)) to the Trash?", lines: [], answers: [
-            .init(title: "Move", key: "return") { [weak self] _ in self?.start(.trash(paths)) },
+            .init(title: "Move to Trash", key: "return") { [weak self] _ in self?.start(.trash(paths)) },
             .init(title: "Cancel", key: "escape") { _ in },
         ]))
     }
@@ -69,18 +69,18 @@ extension BrowserController {
         guard question == nil || command == .stop_change || command == .pause_change else { return }
         // A key that is held down must not go on through all files.
         guard !isKeyHeld else { return }
-        if [.paste, .move_here, .new_folder, .new_file].contains(command), look.settings.fileChanges, isInTrash(pane.folder + "/x") { return say("Nothing new is put into the Trash. Things get there with “Move to the Trash”") }
+        if [.paste, .move_here, .new_folder, .new_file].contains(command), look.settings.fileChanges, isInTrash(pane.folder + "/x") { return say("New items can't be created in the Trash") }
         switch command {
         case .cut_files:
             guard let paths = chosen() else { return }
             app.outside.copyFiles(paths)
             changes.setCut(paths)
-            say(paths.count == 1 ? "“\(Paths.name(paths[0]))” will be moved to where you paste it" : "\(Wording.grouped(paths.count)) items will be moved to where you paste them")
+            say(paths.count == 1 ? "“\(Paths.name(paths[0]))” is ready to move. Paste it where you want it" : "\(Wording.grouped(paths.count)) items are ready to move. Paste them where you want them")
         case .paste, .move_here:
             guard mayChange() else { return }
             let paths = app.outside.pastedFiles()
             if paths.isEmpty, command == .paste { return pasteContent() }
-            guard !paths.isEmpty else { return say("There are no files to paste") }
+            guard !paths.isEmpty else { return say("No files to paste") }
             let isMove = command == .move_here || changes.isCut(paths)
             if isMove {
                 // The key pressed twice.
@@ -91,7 +91,7 @@ extension BrowserController {
             start(isMove ? .move(paths, to: pane.folder) : .copy(paths, to: pane.folder)) { if isMove { changes.arriving = nil; if $0.count > 0, changes.isCut(paths) { changes.setCut(nil) } } }
         case .duplicate:
             guard let paths = chosen(), let folder = Paths.parent(paths[0]) else { return }
-            guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("These are in different folders") }
+            guard paths.allSatisfy({ Paths.parent($0) == folder }) else { return say("The selected items are in different folders") }
             start(.copy(paths, to: folder))
         case .trash:
             guard let paths = chosen() else { return }
@@ -101,9 +101,8 @@ extension BrowserController {
             guard let paths = chosen() else { return }
             countAll(pane.shown.chosenRows.filter { pane.shown.entry($0).flags.contains(.folder) }.map(pane.path)) { [weak self] inside, isAll in
                 guard let self else { return }
-                let them = paths.count == 1 ? "it" : "the folders"
-                let count = inside == 0 ? (isAll ? "" : "What is in \(them) will be gone, too; it could not be counted.") : "With what is in \(them), \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be gone."
-                ask(.init(title: "Delete \(what(paths)) for good?", lines: (count.isEmpty ? [] : [("", count)]) + [("", "This can't be undone.")], answers: [
+                let count = inside == 0 ? (isAll ? "" : "The contents will be deleted, too. They could not be counted.") : "Including the contents, \(isAll ? "" : "more than ")\(Wording.count(inside + paths.count, "item")) will be deleted."
+                ask(.init(title: "Delete \(what(paths)) permanently?", lines: (count.isEmpty ? [] : [("", count)]) + [("", "This can't be undone.")], answers: [
                     .init(title: "Cancel", key: "escape") { _ in },
                     .init(title: "Delete", key: "y") { [weak self] _ in self?.start(.deleteForGood(paths)) },
                 ]))
@@ -118,19 +117,19 @@ extension BrowserController {
             let acts = acts, began = DispatchTime.now()
             changes.turn(command == .redo, in: self) { [weak self] outcome in
                 guard let self else { return }
-                guard let outcome else { return say(command == .redo ? "There is nothing to do again" : "There is nothing to undo") }
+                guard let outcome else { return say(command == .redo ? "Nothing to redo" : "Nothing to undo") }
                 // One that can't be undone doesn't stand in the way of those before it.
                 if outcome.count == 0, !outcome.isStopped, let problem = outcome.problems.first {
-                    let key = app.keyMap.keys(for: command).first.map { ". \($0.map(\.symbols).joined(separator: " ")) again goes on with the one \(command == .redo ? "after" : "before") it" } ?? ""
-                    return report(command == .redo ? "Not done again: \(outcome.title)" : "Not undone: \(outcome.title)", (problem.name.isEmpty ? "" : "“\(problem.name)”: ") + problem.trouble.reason + key, before: outcome.title + ": ", since: began)
+                    let key = app.keyMap.keys(for: command).first.map { ". \($0.spelled) again to \(command == .redo ? "redo the next" : "undo the previous") change" } ?? ""
+                    return report(command == .redo ? "Can't redo: \(outcome.title)" : "Can't undo: \(outcome.title)", (problem.name.isEmpty ? "" : "“\(problem.name)”: ") + problem.trouble.reason + key, before: outcome.title + ": ", since: began)
                 }
-                finished(outcome, command == .redo ? "Done again: " : "Undone: ", isAlone: acts == self.acts, since: began)
+                finished(outcome, command == .redo ? "Redone: " : "Undone: ", isAlone: acts == self.acts, since: began)
             }
         case .stop_change:
-            if changes.job(of: self) != nil { changes.stop(self); say("Stopping after this item…") }
-            else if pane.measuring != nil { pane.stopMeasuring(); say("Stopped. Folders without a size were not measured") }
+            if changes.job(of: self) != nil { changes.stop(self); say("Stopping after the current item…") }
+            else if pane.measuring != nil { pane.stopMeasuring(); say("Stopped. Folders without a size were not calculated") }
         case .pause_change:
-            if changes.isBusy { changes.togglePause() } else { say("Nothing is being copied") }
+            if changes.isBusy { changes.togglePause() } else { say("No operation is running") }
         default: break
         }
     }
@@ -152,15 +151,15 @@ extension BrowserController {
             then(outcome)
             guard let self else { return }
             var hint = ""
-            if case .trash = change, outcome.problems.contains(where: { $0.trouble == .noTrash }), let key = app.keyMap.keys(for: .delete_for_good).first { hint = "\(key.map(\.symbols).joined(separator: " ")) deletes at once" }
+            if case .trash = change, outcome.problems.contains(where: { $0.trouble == .noTrash }), let key = app.keyMap.keys(for: .delete_for_good).first { hint = "\(key.spelled) deletes it permanently" }
             // With other marks a file stays where it is, and so does the selection.
             let isMoved = if case .attributes = change { false } else { true }
             finished(outcome, "", isAlone: isMoved && acts == self.acts, since: began, hint: hint)
             if let note, outcome.problems.isEmpty, !outcome.isStopped, outcome.count > 0 { say(Worker.doneTitle(outcome.title) + ". " + note) }
-            if case .deleteForGood = change, outcome.isStopped { say("Stopped. What was not deleted yet is still there") }
+            if case .deleteForGood = change, outcome.isStopped { say("Stopped. The remaining items were not deleted") }
             // Made, but not to be seen.
             let name: String? = switch change { case .newFile(_, let n), .newFolder(_, let n), .fromTemplate(_, _, let n), .rename(_, let n), .gather(_, _, let n): n; default: nil }
-            if let name, name.hasPrefix("."), outcome.count > 0, !look.settings.showHidden { say("“\(name)” is there, but hidden files are not shown. \(app.keyMap.keys(for: .toggle_hidden).first?.map(\.symbols).joined(separator: " ") ?? "The View menu") shows them") }
+            if let name, name.hasPrefix("."), outcome.count > 0, !look.settings.showHidden { say("“\(name)” was created, but hidden files are not shown. \(app.keyMap.keys(for: .toggle_hidden).first?.spelled ?? "View menu > Show Hidden Files") shows them") }
         }
     }
 
@@ -187,22 +186,22 @@ extension BrowserController {
             pane.refresh(selecting: made)
         }
         showStatus()
-        let done = outcome.count == 0 ? "" : outcome.count == 1 ? "1 item is done" : "\(Wording.grouped(outcome.count)) items are done"
+        let done = outcome.count == 0 ? "" : outcome.count == 1 ? "1 item completed" : "\(Wording.grouped(outcome.count)) items completed"
         if outcome.problems.count > 1 {
             let shown = outcome.problems.prefix(8).map { (name: "", text: "“\(Wording.brief($0.name))”: \($0.trouble.reason)") }
             let more = outcome.problems.count - shown.count
-            return ask(.init(title: "\(outcome.title): \(Wording.grouped(outcome.problems.count)) not done", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]) + (hint.isEmpty ? [] : [("", hint + ".")]),
+            return ask(.init(title: "\(outcome.title): \(Wording.grouped(outcome.problems.count)) failed", lines: shown + (more > 0 ? [("", "and \(Wording.grouped(more)) more")] : []) + (done.isEmpty ? [] : [("", (outcome.count == 1 ? "The other one" : "The other \(Wording.grouped(outcome.count))") + (outcome.count == 1 ? " is done." : " are done."))]) + (hint.isEmpty ? [] : [("", hint + ".")]),
                              answers: [.init(title: "OK", key: "escape") { _ in }]), isAsked: false)
         }
         if let problem = outcome.problems.first {
             let reason = problem.trouble.reason
             let what = problem.name.isEmpty ? reason.prefix(1).uppercased() + reason.dropFirst() : "“\(problem.name)”: \(problem.trouble.reason)"
             if [.restStays, .originalStays, .partDeleted].contains(problem.trouble), done.isEmpty { return report(outcome.title, what, since: began) }
-            return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Not done. " : "") + what + (done.isEmpty ? "" : ". \(done)") + (hint.isEmpty ? "" : ". " + hint), since: began)
+            return report(outcome.title, (outcome.isStopped && !done.isEmpty ? "Stopped at " : done.isEmpty ? "Failed. " : "") + what + (done.isEmpty ? "" : ". \(done)") + (hint.isEmpty ? "" : ". " + hint), since: began)
         }
-        if outcome.isStopped { return say("Stopped. " + (done.isEmpty ? "Everything is as it was" : "\(done), the others are as they were")) }
+        if outcome.isStopped { return say("Stopped. " + (done.isEmpty ? "Nothing was changed" : "\(done), the rest was not changed")) }
         if outcome.count == 0 { return say("Nothing was changed") }
-        if outcome.skipped > 0 { return say("\(done), \(Wording.grouped(outcome.skipped)) left out") }
+        if outcome.skipped > 0 { return say("\(done), \(Wording.grouped(outcome.skipped)) skipped") }
         say(before.isEmpty ? Worker.doneTitle(outcome.title) : before + outcome.title)
     }
 
@@ -263,17 +262,17 @@ extension BrowserController {
                 self?.changes.stop(job)
             }
         }
-        show(ChoiceView(look, hint: "Which one shall be stopped?", nothing: "No copy is called that", lines))
+        show(ChoiceView(look, hint: "Choose an operation to stop", nothing: "No matching operation", lines))
     }
 
     func askName(_ title: String, _ change: @escaping (_ folder: String, _ name: String) -> Change) {
         guard mayChange() else { return }
         let folder = pane.folder
         ask(.init(title: title, answers: [
-            .init(title: "Make", key: "return", check: { [weak self] view in
+            .init(title: "Create", key: "return", check: { [weak self] view in
                 let name = view.typed
-                if let trouble = Names.check(name) { view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
-                else if self?.pane.model.row(named: name) != nil { view.complaint = "There is already “\(name)” here" }
+                if let trouble = Names.check(name) { view.complaint = name.isEmpty ? "Enter a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
+                else if self?.pane.model.row(named: name) != nil { view.complaint = "An item named “\(name)” already exists" }
                 return view.complaint == nil
             }) { [weak self] view in if let view { self?.start(change(folder, view.typed)) } },
             .init(title: "Cancel", key: "escape") { _ in },
@@ -288,14 +287,14 @@ extension BrowserController {
             return (f.kind == .file ? w.size(f.size) + ", " : f.kind == .folder ? "Folder, " : "Link, ") + "changed " + date
         }
         let isNewer = conflict.sourceFacts.modified > conflict.targetFacts.modified, isSame = conflict.sourceFacts.modified == conflict.targetFacts.modified
-        var answers: [QuestionView.Answer] = [.init(title: "Keep both", key: "b", action: give(.keepBoth))]
+        var answers: [QuestionView.Answer] = [.init(title: "Keep Both", key: "b", action: give(.keepBoth))]
         if conflict.canReplace { answers.append(.init(title: "Replace", key: "r", action: give(.replace))) }
         if conflict.canMerge { answers.append(.init(title: "Merge", key: "m", action: give(.merge))) }
         answers += [.init(title: "Skip", key: "s", action: give(.skip)), .init(title: "Stop", key: "escape", action: give(.stop))]
         let folder = Paths.name(Paths.parent(conflict.target) ?? "/")
-        ask(.init(title: "“\(Paths.name(conflict.target))” is already in “\(folder)”", lines: [
+        ask(.init(title: "“\(Paths.name(conflict.target))” already exists in “\(folder)”", lines: [
             ("New", about(conflict.sourceFacts) + (isSame ? "" : isNewer ? " (newer)" : " (older)")), ("Here", about(conflict.targetFacts)),
-            ("", conflict.canReplace ? "What is replaced goes to the Trash." : "It can't be replaced safely, so only these are offered."),
+            ("", conflict.canReplace ? "The replaced item is moved to the Trash." : "It can't be replaced safely."),
         ], answers: answers, forAll: conflict.canBeFollowed, isOfChange: true), isAsked: false)
     }
 
@@ -309,11 +308,11 @@ extension BrowserController {
         let field = NameField(look, name, isFolder: pane.shown.entry(row).opensAsFolder) { [weak self] new, isReturn in
             guard let self else { return true }
             if isReturn, let new, new != name, Paths.parent(path) == pane.folder, pane.model.row(named: new) != nil {
-                say("There is already “\(new)” here. Another name, or Esc to leave it")
+                say("An item named “\(new)” already exists. Enter another name, or press Esc to cancel")
                 return false
             }
             if isReturn, let new, !new.isEmpty, let trouble = Names.check(new, was: name) {
-                say(trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() + ". Another name, or Esc to leave it")
+                say(trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() + ". Enter another name, or press Esc to cancel")
                 return false
             }
             defer { afterRenaming(path, name, new) }

@@ -57,7 +57,7 @@ extension Stage {
         s.openSettings("look")
         s.settings.list.parts(of: "look.font_size")[0].part.step!(1)
         #expect(s.config == mine.replacingOccurrences(of: "= 14", with: "= 15"))
-        s.pressPart("look.font_size", "usual value")
+        s.pressPart("look.font_size", "reset to default")
         #expect(s.config?.contains("# font_size = 15 # my eyes") == true && s.app.settings.fontSize == 13)
         s.pressSettings("cmd+z cmd+z")
         #expect(s.app.settings.fontSize == 14 && s.config?.contains("# my eyes") == true)
@@ -71,7 +71,7 @@ extension Stage {
         s.pressPart("list.show_hidden", "off")
         #expect(s.config == wrong && !s.app.settings.showHidden && s.app.settings.rowHeight == 40, "the last good settings stay")
         #expect(s.settings.list.cards[0].lines[0].help.contains("line 7") && s.settings.list.cards[0].lines[0].isWarning)
-        s.pressPart("trouble", "settings file")
+        s.pressPart("trouble", "Settings File")
         #expect(s.outside.notes.last?.hasPrefix("open ") == true)
         // Mended in the editor.
         s.home.file(".config/\(Product.command)/config.toml", mine)
@@ -92,7 +92,7 @@ extension Stage {
         s.app.change { $0.sidebarWidth = 260; $0.previewWidth = 333 }
         s.openSettings("sides")
         #expect(s.settings.list.rect(of: "sidebar.width") != nil, "it was changed, so it is not hidden")
-        s.pressPart("sidebar.width", "usual value")
+        s.pressPart("sidebar.width", "reset to default")
         #expect(s.app.settings.sidebarWidth == 200 && s.app.settings.previewWidth == 333)
         s.app.filesChanged()
         #expect(s.app.settings.sidebarWidth == 200 && s.app.settings.previewWidth == 333)
@@ -138,14 +138,25 @@ extension Stage {
         s.settings.search("width kind")
         #expect(s.settings.list.cards.flatMap(\.lines).first { $0.id == "list.kind_width" }?.isDim == true)
     }
+    /// Whoever remembers what a setting was called before finds it by that name, too.
+    @Test func whatItWasCalledBeforeStillFindsIt() async {
+        let s = await Stage(.ordinary(), config: "", vim: false)
+        s.openSettings()
+        for page in s.settings.pages { for group in page.groups { for item in group.items {
+            for old in [item.former, group.former, page.former] where !old.isEmpty {
+                s.settings.search(old)
+                #expect(s.settings.list.rect(of: item.row.key) != nil, "\(old)")
+            }
+        } } }
+    }
     @Test func rareSettingsWaitUnlessTheyWereChanged() async {
         let s = await Stage(.ordinary(), config: mine + "long_names = \"end\"\n", vim: false)
         s.openSettings("files")
         #expect(s.settings.list.rect(of: "list.long_names") != nil && s.settings.list.rect(of: "list.hidden_last") == nil)
-        s.settings.list.press("files/Order", 0)
+        s.settings.list.press("files/View & Sorting", 0)
         #expect(s.settings.list.rect(of: "list.hidden_last") != nil)
         // It does not vanish under the pointer when it goes back to its usual value.
-        s.pressPart("list.long_names", "usual value")
+        s.pressPart("list.long_names", "reset to default")
         #expect(s.settings.list.rect(of: "list.long_names") != nil && s.app.settings.longNames == .middle)
     }
     @Test func theSearchFindsEverySetting() async {

@@ -104,12 +104,12 @@ import TestFolders
     @Test func theMenuShowsTheKeyOfTheTrash() async {
         let s = await stage()
         let file = s.app.makeMainMenu().items.first { $0.title == "File" }!.submenu!
-        #expect(file.items.first { $0.title == "Move to the Trash" }!.keyEquivalent == "\u{8}")
+        #expect(file.items.first { $0.title == "Move to Trash" }!.keyEquivalent == "\u{8}")
     }
     @Test func thePageOfKeysShowsWhatIsSwitchedOff() async {
         let s = await Stage(home(), at: "Fruit", vim: false)
-        let group = KeysView.groups(s.app.keyMap, false).first { $0.title.hasPrefix("Changing files") }!
-        #expect(group.title.contains("(waiting)") && group.rows.contains { $0.title == "Rename" && $0.isOff } && group.rows.contains { $0.title == "Copy" && !$0.isOff })
+        let group = KeysView.groups(s.app.keyMap, false).first { $0.title.hasPrefix("Edit") }!
+        #expect(group.title.contains("(turned off)") && group.rows.contains { $0.title == "Rename" && $0.isOff } && group.rows.contains { $0.title == "Copy" && !$0.isOff })
         await s.press("cmd+/"); s.picture("keys-off")
     }
 
@@ -137,7 +137,7 @@ import TestFolders
     @Test func aMessageThatDoesNotFitIsAskedToBeRead() async {
         let s = await Stage(home(), at: "Fruit", size: NSSize(width: 460, height: 320), vim: false)
         await s.press("ban"); await s.press("cmd+r")
-        #expect(s.question?.joined().contains("under Behaviour") == true)
+        #expect(s.question?.joined().contains("under General") == true)
         s.picture("off-small")
     }
 
@@ -162,7 +162,7 @@ import TestFolders
     @Test func theTrashKeyInTheSidebarIsAnswered() async {
         let s = await stage()
         await s.press("tab cmd+backspace")
-        #expect(s.rows.count == 4 && s.status == "The keys are in the sidebar. ⇥ goes back to the files", "\(s.status)")
+        #expect(s.rows.count == 4 && s.status == "The sidebar has the keyboard focus. Tab returns to the files", "\(s.status)")
     }
     @Test func aQuestionLetsTheMacSleep() async {
         let s = await stage()
@@ -176,12 +176,12 @@ import TestFolders
     @Test func afterACrashItSaysWhatIsTrue() async {
         let s = await stage()
         s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", isNothing: true)])
-        #expect(s.status == "Interrupted: Copy 3 items to “Empty”. Nothing was done")
+        #expect(s.status == "Interrupted: Copy 3 items to “Empty”. Nothing was changed")
         s.app.changes.tell([.init(title: "Copy 3 items to “Empty”", damaged: ["one.jpg"], areInTrash: false)])
-        #expect(s.question?.last?.contains("The copy is deleted again; the original is where it was") == true, "\(s.question ?? [])")
+        #expect(s.question?.last?.contains("It was deleted; the original is unchanged") == true, "\(s.question ?? [])")
         await s.press("escape")
         s.app.changes.tell([.init(title: "Move “a” to “Stick”", waiting: "/x/.theke-1/a")])
-        #expect(s.question?.last?.contains("the original waits in the hidden folder “/x/.theke-1”") == true, "\(s.question ?? [])")
+        #expect(s.question?.last?.contains("the original is kept in the hidden folder “/x/.theke-1”") == true, "\(s.question ?? [])")
         s.picture("waiting original")
     }
     @Test func whatWaitsForALongCopySaysSo() async {
@@ -191,7 +191,7 @@ import TestFolders
         s.window.start(.copy([s.home.path + "/Downloads/one.jpg"], to: s.home.path + "/Empty"))
         try? await Task.sleep(for: .milliseconds(500))
         s.window.start(.rename(s.home.path + "/Fruit/plan.txt", to: "new plan.txt"))
-        #expect(s.status.hasPrefix("Then: Rename “plan.txt” to “new plan.txt”  ·  Now: Copy “one.jpg” to “Empty”"), "\(s.status)")
+        #expect(s.status.hasPrefix("Next: Rename “plan.txt” to “new plan.txt”  ·  Now: Copy “one.jpg” to “Empty”"), "\(s.status)")
         s.picture("waiting change")
         gate.signal(); await s.settle()
         #expect(s.has("Fruit/new plan.txt") && s.has("Empty/one.jpg"))
@@ -201,15 +201,15 @@ import TestFolders
         await s.press("end cmd+x"); s.window.go(s.home.path + "/Empty"); await s.settle()
         Press.send("cmd+v", to: s.window); Press.send("cmd+v", to: s.window)
         await s.settle()
-        #expect(s.rows == ["zebra.txt"] && s.question == nil && !s.status.contains("Not done"), "\(s.status)")
+        #expect(s.rows == ["zebra.txt"] && s.question == nil && !s.status.contains("Failed"), "\(s.status)")
     }
     @Test func onlyAPartIsLeftIsSaid() async {
         let s = await stage()
         s.app.changes.tell([.init(title: "Move “dir” to “Stick”", rests: [.init(path: "/x/in/dir", copy: "/Volumes/Stick/My project")])])
-        #expect(s.question?.last == "“dir” was being taken away from “in”, so what is there now is not whole. The whole one is the copy: “/Volumes/Stick/My project”. Keep that one.", "\(s.question ?? [])")
+        #expect(s.question?.last == "“dir” was being taken away from “in”, so what is there now is incomplete. The complete one is the copy: “/Volumes/Stick/My project”. Keep that one.", "\(s.question ?? [])")
         await s.press("escape")
         s.app.changes.tell([.init(title: "Copy “one” to “Stick”", doubtful: ["one"])])
-        #expect(s.question?.last?.contains("nothing was done with it") == true)
+        #expect(s.question?.last?.contains("it was left alone") == true)
         s.picture("doubtful")
     }
 }

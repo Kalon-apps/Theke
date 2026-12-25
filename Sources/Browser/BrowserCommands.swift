@@ -26,7 +26,7 @@ extension BrowserController {
             if isInSidebar { openSidebarRow() } else if let row = shown.cursor { enter(row) }
         case .unfold:
             guard !isInSidebar, let row = shown.cursor else { return }
-            if pane.view != .list { say("Folders open inside the list only") } else if !pane.canUnfold(row) { say("Only a folder can be opened in the list") } else { pane.unfold(row) }
+            if pane.view != .list { say("Folders can only be expanded in List view") } else if !pane.canUnfold(row) { say("Only a folder can be expanded") } else { pane.unfold(row) }
         case .fold: if !isInSidebar, let row = shown.cursor, pane.view == .list { pane.fold(row) }
         case .look_inside: if let row = shown.cursor { enter(row, evenOthers: true) }
         case .parent_folder:
@@ -69,7 +69,7 @@ extension BrowserController {
             app.prefer { $0.preview = showsPreview }
             layout()
             showPreview()
-            if showsPreview, !room.preview { say("The window is too narrow for the preview; \(app.keyMap.keys(for: .quick_preview).first?.symbols ?? "the quick preview") shows a large one") }
+            if showsPreview, !room.preview { say("The window is too narrow for the preview. \(app.keyMap.keys(for: .quick_preview).first?.spelled ?? "Quick Look") opens a large one") }
         case .toggle_sidebar:
             showsSidebar.toggle()
             app.prefer { $0.sidebar = showsSidebar }
@@ -82,7 +82,7 @@ extension BrowserController {
             pane.setShowHidden(show)
             app.prefer { $0.showHidden = show }
             if let c = pane.shown.cursor { active?.reveal(c) }
-            say(show ? "Hidden files are shown" : "Hidden files are left out")
+            say(show ? "Hidden files are shown" : "Hidden files are not shown")
         case .view_list: set(Settings.View.list)
         case .view_columns: set(Settings.View.columns)
         case .forget_view: forgetView()

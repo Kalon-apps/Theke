@@ -49,7 +49,7 @@ import BrowserCore
             guard let self else { return }
             self.owner.app.change { $0.turn(column) }
             guard self.owner.look.settings.columns.contains(column), !list.layout.others.contains(where: { $0.content == .column(column) }) else { return }
-            self.owner.say("There is no room for “\(column.title)” yet. A wider window or a column less makes some")
+            self.owner.say("There is no room for “\(column.title)”. Widen the window or hide another column")
         }
         header.onResize = { [weak app = owner.app] column, width in app?.change { $0.widths[column] = width } }
         message.onButton = { [weak self] in self.map { $0.owner.turn(to: $0); $0.owner.messageButton() } }
@@ -132,7 +132,7 @@ import BrowserCore
 
     private func fillBar(_ pane: Pane) {
         searchBar?.text = pane.finding?.text ?? ""
-        bar?.content = .init(name: Paths.name(pane.archive ?? ""), selected: pane.shown.selectedCount, key: owner.app.keyMap.keys(for: .extract).first?.map(\.symbols).joined(separator: " ") ?? "")
+        bar?.content = .init(name: Paths.name(pane.archive ?? ""), selected: pane.shown.selectedCount, key: owner.app.keyMap.keys(for: .extract).first?.spelled ?? "")
     }
     private func placeBar(_ pane: Pane, _ files: inout CGRect) {
         // Where nothing can be seen there is nothing to choose either.

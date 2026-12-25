@@ -82,7 +82,7 @@ import Testing
     @Test func theButtonTakesOutEverything() async throws {
         let s = await inside()
         let bar = try #require(s.window.area.bar)
-        #expect(bar.zones.map(\.name) == ["Extract all", "Extract 1 item"], "\(bar.zones.map(\.name))")
+        #expect(bar.zones.map(\.name) == ["Extract All", "Extract 1 item"], "\(bar.zones.map(\.name))")
         bar.zones[0].action(); await s.settle()
         #expect(s.has("Documents/photos/holiday/beach.txt") && s.has("Documents/photos/list.txt") && s.status.contains("“../out.txt”: it would have ended up outside"), "\(s.status) \(s.question ?? [])")
         await s.press("cmd+up")
@@ -101,7 +101,7 @@ import Testing
         let before = FileManager.default.contents(atPath: s.home.path + "/Documents/photos.zip")
         for command in Command.all where !command.worksInArchive {
             s.window.say(""); s.window.run(command); await s.settle()
-            #expect(s.status.hasPrefix("This is still in the archive."), "\(command): \(s.status)")
+            #expect(s.status.hasPrefix("This item is in an archive."), "\(command): \(s.status)")
             #expect(s.question == nil && s.window.palette == nil && s.folder == "/Documents/photos.zip", "\(command)")
         }
         #expect(s.window.drop([s.home.path + "/Documents/plan.txt"], on: s.pane.folder, .every) == [])
@@ -111,7 +111,7 @@ import Testing
     @Test func aFileInItSaysHowItComesOut() async {
         let s = await inside()
         s.window.moveTo(1); await s.press("return")
-        #expect(s.status == "This is still in the archive. ⌥⌘X takes it out" && s.outside.notes.isEmpty, "\(s.status)")
+        #expect(s.status == "This item is in an archive. Option + Cmd + X extracts it" && s.outside.notes.isEmpty, "\(s.status)")
     }
 
     @Test func thePreviewShowsWhatIsInIt() async {
@@ -119,7 +119,7 @@ import Testing
         s.window.moveTo(1); await s.settle()
         #expect(s.window.preview.preview?.text == ["1 2 3"], "\(String(describing: s.window.preview.preview))")
         s.window.moveTo(0); await s.settle()
-        #expect(s.window.preview.preview?.facts.contains { $0 == ("Inside", "2 items") } == true)
+        #expect(s.window.preview.preview?.facts.contains { $0 == ("Contains", "2 items") } == true)
     }
     @Test func aPictureInIt() async throws {
         let t = home(), space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -134,9 +134,9 @@ import Testing
         let t = home()
         runTool("/usr/bin/zip", ["-q", "-P", "geheim", "locked.zip", "plan.txt"], in: t.path + "/Documents")
         let s = await Stage.changing(t, config: "", at: "Documents/locked.zip", vim: false)
-        #expect(s.rows == ["plan.txt"] && s.window.preview.preview?.note == "Locked with a password.", "\(s.rows)")
+        #expect(s.rows == ["plan.txt"] && s.window.preview.preview?.note == "Password-protected.", "\(s.rows)")
         await s.press("cmd+alt+x")
-        #expect(s.question == ["“locked.zip” needs a password"])
+        #expect(s.question == ["“locked.zip” is password-protected"])
         await s.press("g e h e i m return")
         #expect(s.home.text("Documents/plan 2.txt") == "plan", "\(s.status) \(s.question ?? [])")
     }
@@ -145,11 +145,11 @@ import Testing
         let s = await Stage.changing(at: "Downloads", vim: true)
         s.window.go(s.home.path + "/Downloads", item: "two.zip"); await s.settle()
         await s.press("return")
-        #expect(s.window.message.content?.title == "“two.zip” can't be looked into" && s.window.message.content?.text == "It is no archive, or of a kind that is not known here", "\(String(describing: s.window.message.content))")
+        #expect(s.window.message.content?.title == "“two.zip” can't be opened" && s.window.message.content?.text == "It is not an archive, or its format is not supported", "\(String(describing: s.window.message.content))")
         await s.press("h")
         #expect(s.folder == "/Downloads" && s.cursor == "two.zip")
         s.window.moveTo(s.rows.firstIndex(of: "one.jpg")!); await s.press("L")
-        #expect(s.window.message.content?.title == "“one.jpg” can't be looked into")
+        #expect(s.window.message.content?.title == "“one.jpg” can't be opened")
         s.window.go(s.home.path + "/Downloads"); await s.settle()
         s.window.go(s.home.path + "/Downloads/nowhere/x"); await s.settle()
         #expect(s.folder == "/Downloads" && s.status.hasPrefix("There is no folder"), "\(s.status)")
@@ -182,7 +182,7 @@ import Testing
         s.window.run(.two_panes); await s.settle()
         s.window.go(s.home.path + "/Documents", item: "plan.txt"); await s.settle()
         s.window.run(.copy_to_other); await s.settle()
-        #expect(s.status == "The other side shows an archive, and nothing can be put into it", "\(s.status)")
+        #expect(s.status == "The other pane shows an archive. Files can't be added to it", "\(s.status)")
     }
 
     /// A name with a thousand folders in it, a name that is a file and a folder, and one that comes twice.

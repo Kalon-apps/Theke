@@ -20,7 +20,7 @@ import Testing
         #expect(b.folder.text("out/old") == "new" && b.folder.text("out/x/a") == "first" && b.folder.text("out/x/a 2") == "second")
     }
     @Test func aSlashInANameIsNamed() {
-        #expect(Names.check("a/b")?.reason == "a name can't have “/” in it")
+        #expect(Names.check("a/b")?.reason == "a name can't contain “/”")
     }
     /// Where nothing can go to a Trash.
     @Test func somethingNewAndEmptyCanBeUndoneWithoutATrash() {

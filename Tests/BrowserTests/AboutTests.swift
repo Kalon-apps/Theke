@@ -28,7 +28,7 @@ import TestFolders
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         s.window.run(.about)
         for zone in s.window.about!.zones { zone.action() }
-        #expect(s.window.about!.zones.map(\.name) == ["Project on GitHub", "Licence", "Credits"])
+        #expect(s.window.about!.zones.map(\.name) == ["GitHub Project", "License", "Credits"])
         #expect(Product.home == "https://github.com/Kalon-apps/Theke" && s.outside.notes.first == "open " + Product.home)
     }
     @Test func pictures() async {

@@ -12,9 +12,9 @@ import Testing
         await s.press("j shift+down c a")
         #expect(s.question?.first == "New folder with 2 items", "\(s.question ?? [])")
         await s.press("return")
-        #expect(s.window.question?.complaint == "It needs a name")
+        #expect(s.window.question?.complaint == "Enter a name")
         await s.press("one.jpg return")
-        #expect(s.window.question?.complaint == "There is already “one.jpg” here")
+        #expect(s.window.question?.complaint == "An item named “one.jpg” already exists")
         s.window.question?.subviews.compactMap { $0 as? NSTextField }.first?.stringValue = ""
         await s.press("Pictures return")
         #expect(s.rows == ["Pictures", "one.jpg"] && s.selected == ["Pictures"] && s.has("Downloads/Pictures/two.zip"), "\(s.rows)")
@@ -45,7 +45,7 @@ import Testing
         s.home.remove("Documents/plan.txt")
         s.pane.refresh(); await s.settle()
         await s.press("return return")
-        #expect(s.status == "There is nothing where “plan.txt alias” leads", "\(s.status)")
+        #expect(s.status == "The original of “plan.txt alias” can't be found", "\(s.status)")
     }
 }
 
@@ -63,7 +63,7 @@ import Testing
         let s = await Stage.changing(photos(), at: "Photos")
         await s.press("cmd+a c r")
         let sheet = try #require(s.window.renameSheet)
-        #expect(sheet.summary.text == "Nothing changes yet")
+        #expect(sheet.summary.text == "No changes yet")
         s.picture("rename-empty-dark")
         await type(s, "IMG")
         await s.press("tab")
@@ -82,7 +82,7 @@ import Testing
         await type(s, ".+")
         await s.press("tab")
         await type(s, "same")
-        #expect(sheet.summary.isWarning && !sheet.preview.isReady && sheet.preview.rows[0].problem == "another would get the same name", "\(sheet.preview)")
+        #expect(sheet.summary.isWarning && !sheet.preview.isReady && sheet.preview.rows[0].problem == "another item would get the same name", "\(sheet.preview)")
         s.picture("rename-clash-dark")
         await s.press("return")
         #expect(s.window.renameSheet != nil && s.has("Photos/notes.txt"))
@@ -167,14 +167,14 @@ import Testing
     @Test func onlyOutOfTheTrash() async {
         let s = await Stage.changing(at: "Downloads")
         await s.press("d p")
-        #expect(s.status == "Only what lies in the Trash itself can be put back" && s.has("Downloads/one.jpg"), "\(s.status)")
+        #expect(s.status == "Only items at the top level of the Trash can be put back" && s.has("Downloads/one.jpg"), "\(s.status)")
     }
     @Test func theFolderItWasInIsGone() async {
         let s = await Stage.changing(at: "Documents/Notes")
         await s.press("d d")
         try? FileManager.default.removeItem(atPath: s.home.path + "/Documents/Notes")
         await s.press("g x d p")
-        #expect(s.question == ["The folder “Notes” is gone", "“a.md” was in it."], "\(s.question ?? [])")
+        #expect(s.question == ["The folder “Notes” no longer exists", "“a.md” was in it."], "\(s.question ?? [])")
         s.picture("trash-folder-gone-dark")
         await s.press("escape")
         #expect(s.has(".Trash/a.md") && !s.has("Documents/Notes"))
@@ -186,7 +186,7 @@ import Testing
         await s.press("d d")
         try? FileManager.default.removeItem(atPath: s.home.path + "/Documents/Notes")
         await s.press("g x d p m")
-        #expect(s.status == "Open the folder it should go to and paste" && s.outside.pastedFiles() == [s.home.path + "/.Trash/a.md"], "\(s.status)")
+        #expect(s.status == "Open the destination folder and paste" && s.outside.pastedFiles() == [s.home.path + "/.Trash/a.md"], "\(s.status)")
         await s.press("g d cmd+v")
         #expect(s.has("Downloads/a.md") && !s.has(".Trash/a.md"), "\(s.folder) \(s.status)")
     }
@@ -197,16 +197,16 @@ import Testing
         #expect(s.selected.count == 2, "\(s.selected) \(s.rows)")
         await s.press("d p")
         #expect(s.has("Downloads/one.jpg") && s.has(".Trash/from elsewhere.txt"))
-        #expect(s.status == "Put “one.jpg” back. Only the Finder knows where “from elsewhere.txt” was", "\(s.status)")
+        #expect(s.status == "Put “one.jpg” back. Only Finder knows the original location of “from elsewhere.txt”", "\(s.status)")
         await s.press("d p")
-        #expect(s.question == ["Where it was isn't known", "Only the Finder knows where “from elsewhere.txt” was. Choose “Put Back” there, or cut it here and paste it where you want it."], "\(s.question ?? [])")
+        #expect(s.question == ["The original location is unknown", "Only Finder knows the original location of “from elsewhere.txt”. Choose “Put Back” in Finder, or cut it here and paste it where you want it."], "\(s.question ?? [])")
         s.picture("trash-unknown-dark")
     }
     @Test func emptyingAsksFirst() async {
         for dark in [true, false] {
             let s = await thrown("shift+down d d", dark: dark)
             await s.press("d E")
-            #expect(s.question == ["Empty the Trash?", "2 items, 4 bytes", "This can't be undone."], "\(s.question ?? [])")
+            #expect(s.question == ["Empty Trash?", "2 items, 4 bytes", "This can't be undone."], "\(s.question ?? [])")
             s.picture("trash-ask-\(dark ? "dark" : "light")")
             // Return is the harmless answer.
             await s.press("return")
@@ -215,7 +215,7 @@ import Testing
             s.home.file(".Trash/came later", "l")
             await s.press("y")
             #expect(!s.has(".Trash/one.jpg") && !s.has(".Trash/three.jpg") && s.has(".Trash/came later"), "\(s.status)")
-            #expect(s.status == "Emptied the Trash", "\(s.status)")
+            #expect(s.status == "Emptied Trash", "\(s.status)")
         }
     }
     @Test func emptyingFromElsewhereSaysWhatStays() async {
@@ -242,7 +242,7 @@ import Testing
     @Test func inTheTrashThrowingAwayIsForGood() async {
         let s = await thrown()
         await s.press("d d")
-        #expect(s.question?.first == "Delete “one.jpg” for good?", "\(s.question ?? []) \(s.status)")
+        #expect(s.question?.first == "Delete “one.jpg” permanently?", "\(s.question ?? []) \(s.status)")
         // Pressed once too often, or held a little too long, it deletes nothing.
         await s.press("d d")
         Press.event(KeyChord("y")!, in: s.window.window, isHeld: true).map(s.window.window.sendEvent); await s.settle()

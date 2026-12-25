@@ -47,12 +47,12 @@ import BrowserCore
     override func makeZones() -> [Zone] {
         if content.progress != nil {
             var zones = [Zone(rect: stop, name: "Stop", action: { [weak self] in self?.onStop() })]
-            if let pause { zones.append(Zone(rect: pause, name: content.pause == true ? "Go on" : "Pause", tip: content.pause == true ? "Go on" : "Pause", action: { [weak self] in self?.onPause() })) }
-            if let waiting { zones.append(Zone(rect: waiting, name: waitingText, tip: "Show what waits", action: { [weak self] in self?.onWaiting() })) }
+            if let pause { zones.append(Zone(rect: pause, name: content.pause == true ? "Resume" : "Pause", tip: content.pause == true ? "Resume" : "Pause", action: { [weak self] in self?.onPause() })) }
+            if let waiting { zones.append(Zone(rect: waiting, name: waitingText, tip: "Show Queue", action: { [weak self] in self?.onWaiting() })) }
             return zones
         }
         guard content.isWarning, let onWarning else { return [] }
-        return [Zone(rect: bounds.insetBy(dx: 8, dy: 2), name: content.left, tip: "Open the settings file", action: onWarning)]
+        return [Zone(rect: bounds.insetBy(dx: 8, dy: 2), name: content.left, tip: "Open Settings File", action: onWarning)]
     }
 
     override func paint(_ p: Painter) {

@@ -27,7 +27,7 @@ extension BrowserController {
         pane.grouping = grouping
         keepView { $0.group = grouping }
         if let cursor = pane.shown.cursor { active?.reveal(cursor) }
-        if pane.view == .columns, grouping != .none { say("Columns have no groups; list and grid show them") }
+        if pane.view == .columns, grouping != .none { say("Column view has no groups. Use List or Grid view") }
     }
 
     // MARK: Two folders side by side
@@ -36,7 +36,7 @@ extension BrowserController {
     static let sideWidth: CGFloat = 250
 
     private func openSide() {
-        guard root.bounds.width - 16 >= 2 * BrowserController.sideWidth + 1 else { return say("The window is too narrow for two folders side by side") }
+        guard root.bounds.width - 16 >= 2 * BrowserController.sideWidth + 1 else { return say("The window is too narrow for Split View") }
         top.stopEditing()
         keepScroll()
         let other = Pane(pane.folder, app.settings, home: app.surroundings.home)
@@ -55,7 +55,7 @@ extension BrowserController {
 
     /// The folder the cursor is on, beside the one it is in.
     private func openOnOtherSide() {
-        guard let folder = folderHere() else { return say("Only a folder opens on the other side") }
+        guard let folder = folderHere() else { return say("Only a folder can be opened in the other pane") }
         if pane.beside == nil { openSide() }
         pane.beside?.go(folder)
     }
@@ -163,10 +163,10 @@ extension BrowserController {
 
     /// Copies or moves what is chosen into the folder of the other side.
     private func sendOver(_ command: Command) {
-        guard let other = pane.beside else { return say("There is no other side. \(app.keyMap.keys(for: .two_panes).first?.symbols ?? "The View menu") shows two folders") }
+        guard let other = pane.beside else { return say("Split View is off. \(app.keyMap.keys(for: .two_panes).first?.spelled ?? "View menu > Split View") turns it on") }
         guard question == nil, !isKeyHeld, let paths = chosen() else { return }
-        guard other.folder != pane.folder else { return say("Both sides show the same folder") }
-        guard other.archive == nil else { return say("The other side shows an archive, and nothing can be put into it") }
+        guard other.folder != pane.folder else { return say("Both panes show the same folder") }
+        guard other.archive == nil else { return say("The other pane shows an archive. Files can't be added to it") }
         guard other.state == .ready else { return say("The other folder can't be opened") }
         start(command == .copy_to_other ? .copy(paths, to: other.folder) : .move(paths, to: other.folder))
     }
@@ -175,7 +175,7 @@ extension BrowserController {
 
     private func showPlaces() {
         let lines = places(besides: pane.folder)
-        let view = ChoiceView(look, hint: "Where do you want to go?", nothing: lines.isEmpty ? "You have not been anywhere else yet" : "No place is called that", lines)
+        let view = ChoiceView(look, hint: "Search recent folders", nothing: lines.isEmpty ? "No recent folders" : "No matching folder", lines)
         view.opener = .recent_places
         show(view)
     }
@@ -198,10 +198,10 @@ extension BrowserController {
         for pin in app.pins.places(home: home) { add(pin.path, pin.title, "pin.fill") }
         for disk in app.disks where !disk.isImage { add(disk.path, disk.name, disk.canEject ? "externaldrive" : "internaldrive") }
         if !recent.isEmpty {
-            lines.append(Choice(id: "forget", title: "Forget all recent places", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
+            lines.append(Choice(id: "forget", title: "Clear Recent Folders", words: ["Forget"], rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
                 leave(self)
                 self?.app.forgetRecent()
-                self?.say("The list of recent places is empty now")
+                self?.say("Recent folders cleared")
             })
         }
         return lines
@@ -223,13 +223,13 @@ extension BrowserController {
             return line
         }
         if !lines.isEmpty {
-            lines.append(Choice(id: "forget", title: "Forget all recent files and places", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
+            lines.append(Choice(id: "forget", title: "Clear Recent Files and Folders", words: ["Forget"], rank: 1, sign: .symbol("xmark.circle")) { [weak self] in
                 leave(self)
                 self?.app.forgetRecent()
-                self?.say("Both lists are empty now")
+                self?.say("Recent files and folders cleared")
             })
         }
-        let view = ChoiceView(look, hint: "Which file do you want to open again?", nothing: lines.isEmpty ? "No file was opened from here yet" : "No file is called that", lines)
+        let view = ChoiceView(look, hint: "Search recent files", nothing: lines.isEmpty ? "No recent files" : "No matching file", lines)
         view.opener = .recent_files
         show(view)
     }
@@ -240,11 +240,11 @@ extension BrowserController {
             DispatchQueue.main.async { [weak self] in
                 Work.end()
                 guard let self else { return }
-                guard isThere else { return say("“\(Paths.name(path))” is not there any more") }
+                guard isThere else { return say("“\(Paths.name(path))” no longer exists") }
                 app.opened(path)
                 app.outside.open(URL(fileURLWithPath: path), with: nil) { _, error in
                     guard error != nil else { return }
-                    DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No program could open “\(Paths.name(path))”") } }
+                    DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No app could open “\(Paths.name(path))”") } }
                 }
             }
         }

@@ -42,7 +42,7 @@ enum MeasureCopy {
         _ = time("undo the move") { worker.undo() }
         _ = time("put them in the Trash") { worker.perform(.trash(copies)) }
         _ = time("take them out again") { worker.undo() }
-        _ = time("delete them for good") { worker.perform(.deleteForGood(copies)) }
+        _ = time("delete them permanently") { worker.perform(.deleteForGood(copies)) }
         exit(FileManager.default.fileExists(atPath: whole) ? 1 : 0)
     }
 }

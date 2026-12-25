@@ -145,7 +145,7 @@ import FileWorker
         tabs.onSelect = { [weak self] in self?.selectTab($0) }
         tabs.onClose = { [weak self] in self?.closeTab($0) }
         tabs.onNew = { [weak self] in self?.run(.new_tab) }
-        tabs.onAway = { [weak self] i in self.map { me in i.map { me.say(me.panes.count > 1 ? "Let go to give “\(me.panes[$0].title)” a window of its own" : "Let go over another window to move the tab there") } ?? me.unsay() } }
+        tabs.onAway = { [weak self] i in self.map { me in i.map { me.say(me.panes.count > 1 ? "Release to move “\(me.panes[$0].title)” to a new window" : "Release over another window to move the tab there") } ?? me.unsay() } }
         tabs.onLetGo = { [weak self] in self?.letGo($0, at: $1) }
         tabs.onMove = { [weak self] in self?.moveTab($0, $1) }
         preview.onResize = { [weak app] width in app?.change { $0.previewWidth = width } }
@@ -340,25 +340,25 @@ import FileWorker
         switch pane.state {
         case .failed(.noPermission):
             if pane.folder == app.surroundings.home + "/.Trash" {
-                return .init(symbol: "lock", title: "macOS keeps the Trash closed", text: "Allow “Full Disk Access” for \(Product.name) in System Settings,\nunder Privacy & Security, and start it again.", button: "Try again")
+                return .init(symbol: "lock", title: "Full Disk Access is needed to show the Trash", text: "Turn it on for \(Product.name) in System Settings,\nunder Privacy & Security, then reopen the app.", button: "Try Again")
             }
-            return .init(symbol: "lock", title: "This folder can't be opened", text: "Your user account or macOS doesn't allow it.", button: "Try again")
+            return .init(symbol: "lock", title: "This folder can't be opened", text: "You don't have permission to view it.", button: "Try Again")
         case .failed(.missing) where pane.folder == Trash.inHome(app.surroundings.home): return .init(symbol: "trash", title: "The Trash is empty")
-        case .failed(.missing), .failed(.notAFolder): return .init(symbol: "questionmark.folder", title: "This folder is not there", button: "Try again")
-        case .failed(.archive(let path, nil)): return .init(symbol: "lock", title: "“\(Paths.name(path))” is locked", text: "Even the names in it need the password.", button: "Extract")
-        case .failed(.archive(let path, let why?)): return .init(symbol: "exclamationmark.triangle", title: "“\(Paths.name(path))” can't be looked into", text: why.prefix(1).uppercased() + why.dropFirst(), button: "Try again")
+        case .failed(.missing), .failed(.notAFolder): return .init(symbol: "questionmark.folder", title: "This folder doesn't exist", button: "Try Again")
+        case .failed(.archive(let path, nil)): return .init(symbol: "lock", title: "“\(Paths.name(path))” is password-protected", text: "The password is needed even to list its contents.", button: "Extract")
+        case .failed(.archive(let path, let why?)): return .init(symbol: "exclamationmark.triangle", title: "“\(Paths.name(path))” can't be opened", text: why.prefix(1).uppercased() + why.dropFirst(), button: "Try Again")
         case .failed(let error):
             let reason = if case .other(let n) = error { String(cString: strerror(n)) } else { "" }
-            return .init(symbol: "exclamationmark.triangle", title: "This folder can't be read", text: reason, button: "Try again")
+            return .init(symbol: "exclamationmark.triangle", title: "This folder can't be read", text: reason, button: "Try Again")
         case .reading: return nil
         case .ready: break
         }
         guard pane.shown.count == 0 else { return nil }
         if let finding = pane.finding, !finding.text.isEmpty {
             if pane.isSearching { return nil }
-            if pane.archive != nil, Query(finding.text).needsFiles { return .init(symbol: "magnifyingglass", title: "Only names can be looked for in an archive", text: "Extract it to look for tags and inside its files.") }
-            return .init(symbol: "magnifyingglass", title: "Nothing with “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and all below it" + (pane.searchLeftOut.isEmpty ? "" : ",\nwithout \(leftOut(pane)), where you have not been yet"),
-                         button: finding.kind == .filter ? "Search below this folder" : nil)
+            if pane.archive != nil, Query(finding.text).needsFiles { return .init(symbol: "magnifyingglass", title: "Only names can be searched in an archive", text: "Extract it to search tags and file contents.") }
+            return .init(symbol: "magnifyingglass", title: "No results for “\(finding.text)”", text: finding.kind == .filter ? "in this folder" : "in this folder and its subfolders" + (pane.searchLeftOut.isEmpty ? "" : ",\n\(leftOut(pane)) not included, because you haven't opened them yet"),
+                         button: finding.kind == .filter ? "Search Subfolders" : nil)
         }
         // In columns an empty folder is just an empty column.
         guard pane.view != .columns || pane.model.count > 0 else { return nil }
@@ -367,7 +367,7 @@ import FileWorker
         if Trash.holds(pane.folder, home: app.surroundings.home), all.entries.indices.allSatisfy({ all.name($0) == ".DS_Store" }) {
             return .init(symbol: "trash", title: "The Trash is empty")
         }
-        return .init(symbol: "folder", title: "Empty", text: hidden > 0 ? "\(Wording.count(hidden, "hidden item")) here" : "", button: hidden > 0 ? "Show hidden files" : nil)
+        return .init(symbol: "folder", title: "Folder Is Empty", text: hidden > 0 ? "\(Wording.count(hidden, "hidden item")) here" : "", button: hidden > 0 ? "Show Hidden Files" : nil)
     }
 
     func leftOut(_ pane: Pane) -> String { pane.searchLeftOut.prefix(3).map(Paths.name).joined(separator: ", ") + (pane.searchLeftOut.count > 3 ? " and others" : "") }
@@ -386,22 +386,22 @@ import FileWorker
         var content = StatusView.Content()
         let shown = pane.shown
         if !reader.begun.isEmpty {
-            content.begun = reader.begun.symbols
+            content.begun = reader.begun.spelled
             content.keys = app.keyMap.continuations(of: reader.begun).map { ($0.keys, $0.command.title) }
         } else if let job = changes.job(of: self), let first = changes.jobs.first, job !== first {
-            content.left = "\(job.title) waits until this is done: \(first.title)"
+            content.left = "\(job.title) is waiting for: \(first.title)"
         } else if let job = changes.job(of: self), seconds(since: job.began) > 0.4 || job.isPaused {
             let next = changes.jobs.dropFirst().first { $0.window === self }
-            content.left = (job.isPaused ? "Paused: " : next.map { "Then: \($0.title)  ·  Now: " } ?? "") + job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
+            content.left = (job.isPaused ? "Paused: " : next.map { "Next: \($0.title)  ·  Now: " } ?? "") + job.title + (job.progress.map { $0.name.isEmpty ? "" : "  ·  " + $0.name } ?? "")
             content.progress = job.progress?.part ?? -1
             content.pause = job.isPaused
             content.pace = changes.pace(of: job) ?? ""
             content.waiting = changes.jobs.count - 1
         } else if awaited > 0 {
-            content.left = "Waiting for \(awaited == 1 ? "a file" : "\(awaited) files") from the other program…"
+            content.left = "Waiting for \(awaited == 1 ? "a file" : "\(awaited) files") from the other app…"
             content.progress = -1
         } else if let measuring = pane.measuring {
-            content.left = "Measuring the folders" + (measuring.bytes > 0 ? ", \(look.settings.wording.size(measuring.bytes)) so far" : "")
+            content.left = "Calculating folder sizes" + (measuring.bytes > 0 ? ", \(look.settings.wording.size(measuring.bytes)) so far" : "")
             content.progress = -1
         } else if let warning = app.warning {
             content.left = warning
@@ -410,15 +410,15 @@ import FileWorker
             var parts: [String] = []
             if let finding = pane.finding, !finding.text.isEmpty {
                 if finding.kind == .filter { parts.append("\(Wording.grouped(shown.count)) of \(Wording.count(pane.model.listing.count - pane.model.hiddenCount, "item"))") } else {
-                    parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", still searching…" : pane.searchReachedLimit ? "; the search stopped there" : pane.searchLeftOut.isEmpty ? "" : ", without " + leftOut(pane)))
+                    parts.append("\(Wording.grouped(shown.count)) found" + (pane.isSearching ? ", searching…" : pane.searchReachedLimit ? "; result limit reached" : pane.searchLeftOut.isEmpty ? "" : ", not searched: " + leftOut(pane)))
                 }
-            } else if pane.state == .reading { parts.append("Reading…") } else if pane.state == .ready { parts.append(Wording.count(shown.count, "item")) }
+            } else if pane.state == .reading { parts.append("Loading…") } else if pane.state == .ready { parts.append(Wording.count(shown.count, "item")) }
             if shown.selectedCount > 0 {
                 parts.append("\(Wording.grouped(shown.selectedCount)) selected")
                 let size = shown.selectedSize
                 if size > 0 { parts.append(look.settings.wording.size(size)) }
             }
-            if pane.moving != .plain { parts.append(pane.moving == .range ? "moving selects, v ends it" : "s selects, esc ends it") }
+            if pane.moving != .plain { parts.append(pane.moving == .range ? "Selection mode: move to select, V to end" : "S selects, Esc to end") }
             content.left = parts.joined(separator: "  ·  ")
         }
         // What is said for a moment is seen also while something is being copied.
@@ -514,18 +514,18 @@ import FileWorker
         }
     }
     private func isTooMuch(_ count: Int) -> Bool {
-        if count > 30 { say("Opening \(Wording.grouped(count)) at once is too much; 30 is the most") }
+        if count > 30 { say("Can't open \(Wording.grouped(count)) items at once. The limit is 30") }
         return count > 30
     }
     func openFile(_ path: String, _ entry: Entry, with program: URL? = nil) {
         guard !isInArchive(path) else { return sayTakeOut() }
         let name = Paths.name(path), url = URL(fileURLWithPath: path, isDirectory: entry.opensAsFolder || entry.flags.contains(.package))
-        if entry.flags.contains(.brokenLink) { return say("There is nothing where “\(name)” leads") }
-        if entry.flags.contains(.special) { return say("“\(name)” is not a file that can be opened") }
+        if entry.flags.contains(.brokenLink) { return say("The original of “\(name)” can't be found") }
+        if entry.flags.contains(.special) { return say("“\(name)” can't be opened") }
         app.opened(path)
         let done: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
             guard error != nil else { return }
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No program could open “\(name)”") } }
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("No app could open “\(name)”") } }
         }
         // An alias is a small file. It is looked at away from the main thread before it is opened.
         guard program == nil, entry.size < 1 << 20, entry.flags.isDisjoint(with: [.link, .folder]) else { return app.outside.open(url, with: program, done: done) }
@@ -540,7 +540,7 @@ import FileWorker
     // MARK: Tabs
 
     func openTab(_ folder: String, inFront: Bool? = nil, visit: History.Visit? = nil) {
-        guard panes.count < 32 else { return say("There are 32 tabs already") }
+        guard panes.count < 32 else { return say("The limit is 32 tabs") }
         let new = Pane(folder, app.settings, home: app.surroundings.home)
         new.view = pane.view
         new.owner = self

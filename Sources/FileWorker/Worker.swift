@@ -262,7 +262,7 @@ public final class Worker: @unchecked Sendable {
         case .copy(let paths, let to): return "Copy \(what(paths)) to “\(name(to))”"
         case .move(let paths, let to): return "Move \(what(paths)) to “\(name(to))”"
         case .trash(let paths): return "Move \(what(paths)) to the Trash"
-        case .deleteForGood(let paths): return "Delete \(what(paths)) for good"
+        case .deleteForGood(let paths): return "Delete \(what(paths)) permanently"
         case .rename(let path, let new): return "Rename \(what([path])) to “\(new)”"
         case .newFolder(_, let name): return "New folder “\(name)”"
         case .newFile(_, let name), .fromTemplate(_, _, let name): return "New file “\(name)”"
@@ -270,9 +270,9 @@ public final class Worker: @unchecked Sendable {
         case .renameMany(let all): return "Rename \(what(all.map(\.path)))"
         case .gather(let paths, _, let name): return "Move \(what(paths)) to the new folder “\(name)”"
         case .alias(let paths, _): return "Make an alias of \(what(paths))"
-        case .link(let paths, _): return "Make a link to \(what(paths))"
+        case .link(let paths, _): return "Create a symbolic link to \(what(paths))"
         case .putBack(let all): return "Put \(what(all.map(\.to))) back"
-        case .emptyTrash: return "Empty the Trash"
+        case .emptyTrash: return "Empty Trash"
         case .compress(let paths, let goal, _): return "Compress \(what(paths)) into “\(name(goal))”"
         case .extract(let archives, let folder, let only, _): return "Extract \(only.map(what).map { $0 + " from " } ?? "")\(what(archives)) to “\(name(folder))”"
         case .attributes(let paths, .permissions): return "Change the permissions of \(what(paths))"
@@ -282,7 +282,7 @@ public final class Worker: @unchecked Sendable {
     }
     /// The same once it is done: "Copy" becomes "Copied".
     public static func doneTitle(_ title: String) -> String {
-        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed "), ("Paste ", "Pasted "), ("Lock ", "Locked "), ("Unlock ", "Unlocked ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
+        for (now, then) in [("Copy ", "Copied "), ("Move ", "Moved "), ("Delete ", "Deleted "), ("Rename ", "Renamed "), ("Make ", "Made "), ("Create ", "Created "), ("Empty ", "Emptied "), ("Compress ", "Compressed "), ("Extract ", "Extracted "), ("Change ", "Changed "), ("Paste ", "Pasted "), ("Lock ", "Locked "), ("Unlock ", "Unlocked ")] where title.hasPrefix(now) { return then + title.dropFirst(now.count) }
         return title
     }
     /// Without what goes along anyway, because the folder it is in is there too.

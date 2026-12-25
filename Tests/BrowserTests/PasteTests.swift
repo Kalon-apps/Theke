@@ -31,7 +31,7 @@ import Testing
     @Test func filesComeFirstAndNothingIsSaid() async {
         let s = await Stage.changing(at: "Empty", vim: false)
         await s.press("cmd+v")
-        #expect(s.status == "There is nothing to paste")
+        #expect(s.status == "Nothing to paste")
         s.outside.content = .text("t")
         s.outside.copyFiles([s.home.path + "/Downloads/one.jpg"])
         await s.press("cmd+v")
@@ -68,7 +68,7 @@ import Testing
         let s = await Stage.changing(home, at: "Empty", dark: dark, vim: false)
         await s.press("cmd+alt+n")
         let question = try #require(s.window.question)
-        #expect(question.ways.map(\.title) == ["Empty file", "Letter.txt", "Meeting notes.md", "script.sh"])
+        #expect(question.ways.map(\.title) == ["Empty File", "Letter.txt", "Meeting notes.md", "script.sh"])
         await s.press("down")
         #expect(question.typed == "Letter.txt" && question.way == 1)
         s.picture(dark ? "templates" : "templates-light")

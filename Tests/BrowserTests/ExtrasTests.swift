@@ -32,10 +32,10 @@ import UniformTypeIdentifiers
     }
     @Test func theUsualProgramOfAKindCanBeChanged() async {
         let s = await stage()
-        press(s.window.openWithMenu(), "Always open “.jpg” with", "Other…"); await s.settle()
+        press(s.window.openWithMenu(), "Always Open “.jpg” With", "Other…"); await s.settle()
         await s.press("alp return")
         #expect(s.outside.notes == ["always public.jpeg with \(s.home.path)/Programs/Alpha.app"])
-        #expect(s.status == "“.jpg” files open with Alpha from now on")
+        #expect(s.status == "“.jpg” files now open with Alpha")
         await s.press("cmd+a")
         #expect(!s.window.openWithMenu().items.contains { $0.title.hasPrefix("Always") }, "not for several kinds at once")
     }
@@ -73,7 +73,7 @@ import UniformTypeIdentifiers
         #expect(s.outside.notes.last == "open afp://me:secret@old")
         #expect(s.app.servers == ["afp://me@old", "smb://nas.local/films"], "a password is never kept")
         await s.press("cmd+k")
-        #expect(s.window.palette?.found.map(\.title) == ["afp://me@old", "smb://nas.local/films", "Forget these addresses"])
+        #expect(s.window.palette?.found.map(\.title) == ["afp://me@old", "smb://nas.local/films", "Clear Recent Servers"])
         s.picture("servers-" + (dark ? "dark" : "light"))
         await s.press("films return")
         #expect(s.app.servers.first == "smb://nas.local/films")
@@ -84,9 +84,9 @@ import UniformTypeIdentifiers
         let s = await stage()
         s.app.show([Disk(name: "Mac", path: "/", free: 1, total: 2, canEject: false), Disk(name: "Stick", path: s.home.path + "/Downloads", free: 1, total: 2, canEject: true)])
         await s.press("cmd+e"); await s.settle()
-        #expect(s.outside.notes == ["eject \(s.home.path)/Downloads"] && s.folder == "" && s.status == "“Stick” can be taken out")
+        #expect(s.outside.notes == ["eject \(s.home.path)/Downloads"] && s.folder == "" && s.status == "“Stick” was ejected and can be removed")
         await s.press("cmd+e")
-        #expect(s.outside.notes.count == 1 && s.status.contains("“Mac” belongs to this Mac"))
+        #expect(s.outside.notes.count == 1 && s.status.contains("“Mac” can't be ejected"))
     }
     @Test func theFolderOfPrograms() async {
         let s = await stage()

@@ -11,8 +11,8 @@ extension BrowserController {
     }
 
     func forgetView() {
-        guard app.settings.rememberPerFolder else { return say("Folders keep no view of their own. The settings switch that on, under Files") }
-        guard app.forgetView(of: pane.folder) else { return say("“\(pane.title)” has no view of its own") }
+        guard app.settings.rememberPerFolder else { return say("Views are not remembered per folder. Turn it on in Settings, under Files") }
+        guard app.forgetView(of: pane.folder) else { return say("“\(pane.title)” has no custom view") }
         let usual = app.settings
         keepScroll()
         pane.view = usual.view
@@ -20,6 +20,6 @@ extension BrowserController {
         columns.setSort(usual.sort)
         pane.setSort(usual.sort)
         showPane()
-        say("“\(pane.title)” is shown like other folders again")
+        say("“\(pane.title)” uses the default view again")
     }
 }

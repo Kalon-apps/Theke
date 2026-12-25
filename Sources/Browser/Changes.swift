@@ -71,7 +71,7 @@ private final class Gate: @unchecked Sendable {
     private var activity: NSObjectProtocol?
     var keepsAwake: Bool { activity != nil }
     private func keepAwake(_ on: Bool) {
-        if on, activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Changing files") }
+        if on, activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "File operation") }
         if !on { activity.map(ProcessInfo.processInfo.endActivity); activity = nil }
     }
 
@@ -87,7 +87,7 @@ private final class Gate: @unchecked Sendable {
     /// Sorts out what a crash has left. Asks nothing of the disk if nothing was ever changed.
     func recover() {
         Work.begin()
-        let worker = worker, app = app, job = Job("Looking whether all copies are whole", app.frontWindow)
+        let worker = worker, app = app, job = Job("Checking recent copies", app.frontWindow)
         jobs.append(job)
         // Never one that waits.
         _ = job.gate.begin()
@@ -109,26 +109,26 @@ private final class Gate: @unchecked Sendable {
     func tell(_ all: [Worker.Interrupted]) {
         guard let window = app.frontWindow else { return }
         for one in all where !one.damaged.isEmpty {
-            let isOne = one.damaged.count == 1, what = isOne ? "“\(one.damaged[0])” was not whole. The copy is" : "\(one.damaged.count) copies were not whole. They are"
-            window.tell("Interrupted: \(one.title)", what + (one.areInTrash ? " in the Trash; " : " deleted again; ") + (isOne ? "the original is where it was." : "the originals are where they were.")
-                + (one.replaced.isEmpty ? "" : " What stood there before, " + one.replaced.map { "“\($0.name)”" }.joined(separator: ", ") + ", is " + (one.replaced.allSatisfy(\.isBack) ? "back in its place." : "in the Trash; you can drag it out in the Finder.")))
+            let isOne = one.damaged.count == 1, what = isOne ? "“\(one.damaged[0])” was incomplete. It was " : "\(one.damaged.count) copies were incomplete. They were "
+            window.tell("Interrupted: \(one.title)", what + (one.areInTrash ? "moved to the Trash; " : "deleted; ") + (isOne ? "the original is unchanged." : "the originals are unchanged.")
+                + (one.replaced.isEmpty ? "" : " The previous " + one.replaced.map { "“\($0.name)”" }.joined(separator: ", ") + ", is " + (one.replaced.allSatisfy(\.isBack) ? "back in its place." : "in the Trash; you can drag it out in Finder.")))
         }
-        for one in all { if let path = one.waiting, toldWaiting.insert(path).inserted { window.tell("Interrupted: \(one.title)", "The other disk is not connected. Until it is, the original waits in the hidden folder “\(Paths.parent(path) ?? path)”.") } }
+        for one in all { if let path = one.waiting, toldWaiting.insert(path).inserted { window.tell("Interrupted: \(one.title)", "The other disk is not connected. Until it is, the original is kept in the hidden folder “\(Paths.parent(path) ?? path)”.") } }
         for one in all {
             for rest in one.rests {
                 let name = Paths.name(rest.path), folder = Paths.name(Paths.parent(rest.path) ?? "/")
-                window.tell("Interrupted: \(one.title)", rest.isDeleted ? "Only a part of “\(name)” could be deleted. The rest is still in “\(folder)”."
-                    : "“\(name)” was being taken away from “\(folder)”, so what is there now is not whole. The whole one is the copy" + (rest.copy.map { ": “\($0)”" } ?? " that was made, wherever it is now") + ". Keep that one.")
+                window.tell("Interrupted: \(one.title)", rest.isDeleted ? "“\(name)” was only partly deleted. The rest is still in “\(folder)”."
+                    : "“\(name)” was being taken away from “\(folder)”, so what is there now is incomplete. The complete one is the copy" + (rest.copy.map { ": “\($0)”" } ?? " that was made, wherever it is now") + ". Keep that one.")
             }
             func names(_ all: [String]) -> String { all.map { "“\($0)”" }.joined(separator: ", ") }
-            if !one.beside.isEmpty { window.tell("Interrupted: \(one.title)", "What was to be replaced is still there, now as \(names(one.beside)). Please look which one you want to keep.") }
-            if !one.changed.isEmpty { window.tell("Interrupted: \(one.title)", "\(names(one.changed)) was changed since, so it stays as it is, and undo was not taken further there.") }
+            if !one.beside.isEmpty { window.tell("Interrupted: \(one.title)", "The item to be replaced is still there, now named \(names(one.beside)). Please check which one to keep.") }
+            if !one.changed.isEmpty { window.tell("Interrupted: \(one.title)", "\(names(one.changed)) has changed since, so it was not undone.") }
             if !one.doubtful.isEmpty {
-                window.tell("Interrupted: \(one.title)", one.doubtful.map { "“\($0)”" }.joined(separator: ", ") + " may not be whole: something in it is missing or shorter than in the original. It was changed since, so nothing was done with it. Please compare the two.")
+                window.tell("Interrupted: \(one.title)", one.doubtful.map { "“\($0)”" }.joined(separator: ", ") + " may be incomplete: something is missing or shorter than in the original. It has changed since, so it was left alone. Please compare the two.")
             }
         }
         if let last = all.last(where: { $0.damaged.isEmpty && $0.waiting == nil && $0.rests.isEmpty && $0.doubtful.isEmpty && $0.beside.isEmpty && $0.changed.isEmpty }) {
-            window.say("Interrupted: \(last.title). " + (last.isNothing ? "Nothing was done" : last.isFinal ? "It is done now" : "What was done is whole"))
+            window.say("Interrupted: \(last.title). " + (last.isNothing ? "Nothing was changed" : last.isFinal ? "It is complete now" : "What was finished is complete"))
         }
     }
 

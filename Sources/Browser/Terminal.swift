@@ -12,7 +12,7 @@ import BrowserCore
             do { try command.run() } catch { failed("\(program) can't be started") }
             return
         }
-        guard let app = NSWorkspace.shared.program(named: settings.terminal) else { return failed("There is no program “\(settings.terminal)”") }
+        guard let app = NSWorkspace.shared.program(named: settings.terminal) else { return failed("There is no app named “\(settings.terminal)”") }
         NSWorkspace.shared.open([URL(fileURLWithPath: folder)], withApplicationAt: app, configuration: .init()) { _, error in
             guard error != nil else { return }
             DispatchQueue.main.async { failed("“\(settings.terminal)” can't open this folder") }

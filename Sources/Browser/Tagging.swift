@@ -11,7 +11,7 @@ extension BrowserController {
         findTags(of: paths) { [weak self] tags in
             // By now something else may have been begun.
             guard let self, acts == self.acts else { return }
-            let list = ChoiceView(look, hint: paths.count == 1 ? "Tags of “\(Paths.name(paths[0]))”, or a new one" : "Tags of \(Wording.grouped(paths.count)) items, or a new one", nothing: "Type the name of a new tag", [])
+            let list = ChoiceView(look, hint: paths.count == 1 ? "Tags of “\(Paths.name(paths[0]))”, or a new one" : "Tags of \(Wording.grouped(paths.count)) items, or type a new one", nothing: "Type the name of a new tag", [])
             list.all = tagLines(tags, paths, list)
             list.offers = { [weak self, weak list] text in
                 guard let self, let list, !list.all.contains(where: { $0.title.lowercased() == text.lowercased() }) else { return [] }
@@ -40,7 +40,7 @@ extension BrowserController {
         for tag in app.ownTags.reversed() + now.map(\.tag) where !usual.contains(tag.name) { own[tag.name] = tag }
         return (Tag.usual + own.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }).map { tag in
             let howMany = now.first { $0.tag.name == tag.name }?.howMany ?? .none
-            return Choice(id: tag.name, title: tag.name, detail: howMany == .some ? "on some of them" : "", sign: .dot(tag.color), isOn: howMany == .all) { [weak self, weak list] in
+            return Choice(id: tag.name, title: tag.name, detail: howMany == .some ? "some items" : "", sign: .dot(tag.color), isOn: howMany == .all) { [weak self, weak list] in
                 if let list { self?.setTag(tag, howMany != .all, paths, list) }
             }
         }

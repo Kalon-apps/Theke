@@ -70,7 +70,7 @@ public struct Query: Sendable {
 
     private static let otherWords: [(String, [Kind.Family])] = [
         ("documents", [.pdf, .text, .table, .slides]), ("images", [.picture]), ("photos", [.picture]), ("videos", [.film]), ("movies", [.film]), ("music", [.sound]), ("audio", [.sound]),
-        ("applications", [.program]), ("zip", [.archive]), ("spreadsheets", [.table]),
+        ("applications", [.program]), ("apps", [.program]), ("presentations", [.slides]), ("zip", [.archive]), ("spreadsheets", [.table]),
     ]
     /// Also the beginning of a word, one of several with commas between them, and with an s at the end.
     private static func kinds(_ value: String) -> [Kind.Family] {

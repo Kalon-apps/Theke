@@ -80,18 +80,18 @@ import QuickLookThumbnailing
         var p = Preview(name: item.name, symbol: item.kind.symbol, symbolRole: item.kind.family == .folder ? .folder : .file)
         if e.flags.contains(.link) {
             let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: item.path)) ?? "?"
-            p.facts.append(("Leads to", target))
-            if e.flags.contains(.brokenLink) { p.note = "There is nothing where this link leads."; return p }
+            p.facts.append(("Original", target))
+            if e.flags.contains(.brokenLink) { p.note = "The original can't be found."; return p }
         }
         if e.opensAsFolder {
             p.facts.insert(("Kind", item.kind.name), at: 0)
-            if e.flags.contains(.onlyInCloud) { p.note = "Only in iCloud"; p.facts += dates(e, wording); return p }
+            if e.flags.contains(.onlyInCloud) { p.note = "Stored in iCloud"; p.facts += dates(e, wording); return p }
             if !item.mayLook { p.facts += dates(e, wording); return p }
             switch Result(catching: { try FolderReader.read(item.path) }) {
             case .success(let listing):
                 let hidden = listing.entries.filter { $0.flags.contains(.hidden) }.count
-                p.facts.append(("Inside", Wording.count(listing.count - hidden, "item") + (hidden > 0 ? ", \(Wording.grouped(hidden)) hidden" : "")))
-            case .failure(let error): p.note = error as? ReadError == .noPermission ? "macOS does not let us look inside." : "It can't be read."
+                p.facts.append(("Contains", Wording.count(listing.count - hidden, "item") + (hidden > 0 ? ", \(Wording.grouped(hidden)) hidden" : "")))
+            case .failure(let error): p.note = error as? ReadError == .noPermission ? "You don't have permission to view its contents." : "It can't be opened."
             }
             p.facts += dates(e, wording)
             return p
@@ -99,9 +99,9 @@ import QuickLookThumbnailing
         let type = UTType(filenameExtension: item.ending)
         p.facts.insert(("Kind", type.flatMap(\.localizedDescription).map(capitalized) ?? item.kind.name), at: 0)
         if !e.flags.contains(.package) { p.facts.append(("Size", wording.size(e.size))) }
-        if e.flags.contains(.onlyInCloud) { p.note = "Only in iCloud, so there is no preview."; p.facts += dates(e, wording); return p }
+        if e.flags.contains(.onlyInCloud) { p.note = "Stored in iCloud. No preview available."; p.facts += dates(e, wording); return p }
         if e.isReadableFile {
-            if item.kind.family == .picture, let pixels = pixels(item.path) { p.facts.append(("Pixels", pixels)) }
+            if item.kind.family == .picture, let pixels = pixels(item.path) { p.facts.append(("Dimensions", pixels)) }
             if item.kind.family == .pdf, let pages = CGPDFDocument(URL(fileURLWithPath: item.path, isDirectory: false) as CFURL)?.numberOfPages { p.facts.append(("Pages", Wording.grouped(pages))) }
             if settings.previewText, mayBeText(item), let text = TextReader.lines(item.path) {
                 p.text = text
@@ -125,7 +125,7 @@ import QuickLookThumbnailing
     private nonisolated static func capitalized(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
     private nonisolated static func dates(_ e: Entry, _ wording: Wording) -> [(String, String)] {
-        [("Changed", wording.exactDate(e.modified)), ("Created", wording.exactDate(e.created))]
+        [("Modified", wording.exactDate(e.modified)), ("Created", wording.exactDate(e.created))]
     }
 
     /// Width and height. Reads only the head of the file, not the picture.

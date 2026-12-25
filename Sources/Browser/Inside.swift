@@ -46,9 +46,9 @@ enum Inside {
         Fence.check(path)
         var s = stat()
         // Only looking must not fetch anything from iCloud.
-        if stat(path, &s) == 0, s.st_flags & UInt32(SF_DATALESS) != 0 { throw ReadError.archive(path, why: "it is only in iCloud") }
+        if stat(path, &s) == 0, s.st_flags & UInt32(SF_DATALESS) != 0 { throw ReadError.archive(path, why: "it is stored in iCloud and not downloaded") }
         let file = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard file >= 0 else { throw errno == EACCES || errno == EPERM ? ReadError.archive(path, why: "your user account or macOS doesn't allow it") : ReadError.other(errno) }
+        guard file >= 0 else { throw errno == EACCES || errno == EPERM ? ReadError.archive(path, why: "you don't have permission") : ReadError.other(errno) }
         defer { close(file) }
         guard fstat(file, &s) == 0, s.st_mode & S_IFMT == S_IFREG else { throw ReadError.notAFolder }
         do { return try work(file, s) }
@@ -125,13 +125,13 @@ enum Inside {
         p.facts.append(("Kind", item.kind.name))
         let all = try? contents(archive, goOn)
         if e.flags.contains(.folder) {
-            if let children = all?.children(of: way) { p.facts.append(("Inside", Wording.count(children.count, "item"))) }
+            if let children = all?.children(of: way) { p.facts.append(("Contains", Wording.count(children.count, "item"))) }
         } else if e.isReadableFile, !e.flags.contains(.link) {
             p.facts.append(("Size", wording.size(e.size)))
             let folder = Paths.parent("/" + way).map { String($0.dropFirst()) } ?? "", child = all?.children(of: folder)?.first { $0.name == item.name }
-            if child?.isSecret == true { p.note = "Locked with a password." } else if let child, child.before < mostBefore { look(item, way, archive, &p, settings, side, goOn) }
+            if child?.isSecret == true { p.note = "Password-protected." } else if let child, child.before < mostBefore { look(item, way, archive, &p, settings, side, goOn) }
         }
-        if e.modified > 0 { p.facts.append(("Changed", wording.exactDate(e.modified))) }
+        if e.modified > 0 { p.facts.append(("Modified", wording.exactDate(e.modified))) }
         if e.created > 0 { p.facts.append(("Created", wording.exactDate(e.created))) }
         return p
     }
@@ -166,7 +166,7 @@ extension BrowserController {
         panes.contains { pane in [pane, pane.beside].contains { $0?.archive.map { Paths.isInside(path, $0) } == true } }
     }
     func sayTakeOut() {
-        let key = app.keyMap.keys(for: .extract).first.map { $0.map(\.symbols).joined(separator: " ") }
-        say("This is still in the archive. " + (key.map { "\($0) takes it out" } ?? "Extract it first"))
+        let key = app.keyMap.keys(for: .extract).first.map { $0.spelled }
+        say("This item is in an archive. " + (key.map { "\($0) extracts it" } ?? "Extract it first"))
     }
 }

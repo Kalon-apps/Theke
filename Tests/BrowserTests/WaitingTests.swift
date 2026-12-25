@@ -12,9 +12,9 @@ import Testing
             #expect(menu.items.filter { $0.title == Settings.whyOff }.count == (mayChange ? 0 : 1))
         }
         await s.press("down")
-        check(s.app.makeMainMenu().items.first { $0.title == "File" }!.submenu!, ["New folder", "New empty file", "Rename", "Duplicate", "Move to the Trash", "Delete for good"])
-        check(s.window.menuForRows(), ["Cut", "Rename", "Duplicate", "Move to the Trash", "Delete for good"])
-        check(s.window.menuForFolder(), ["New folder", "New empty file", "Paste"])
+        check(s.app.makeMainMenu().items.first { $0.title == "File" }!.submenu!, ["New Folder", "New File", "Rename", "Duplicate", "Move to Trash", "Delete Permanently"])
+        check(s.window.menuForRows(), ["Cut", "Rename", "Duplicate", "Move to Trash", "Delete Permanently"])
+        check(s.window.menuForFolder(), ["New Folder", "New File", "Paste"])
         #expect(s.window.menuForRows().items.first { $0.title == "Copy" }!.isEnabled)
         await s.press("cmd+shift+p"); await s.press("trash")
         #expect(s.window.palette?.shown.first == .trash)

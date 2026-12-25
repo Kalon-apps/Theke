@@ -70,8 +70,8 @@ import Testing
         #expect(mistake("[list]\ncolumns = [\"size\", \"size\"]").hasPrefix("line 2: \"columns\" must be a list out of"))
         #expect(mistake("[list]\nview = 1\nsort = 2") == "line 2: \"view\" must be \"list\" or \"columns\" or \"grid\" (and 1 more)")
         #expect(mistake("[general]\nstart_in = \"Projects\"") == "line 2: \"start_in\" must be \"home\", \"last\" or a folder")
-        #expect(mistake("[colors]\naccent = \"red\"") == "line 2: \"accent\" must be a colour such as \"#d8b4a0\"")
-        #expect(mistake("[colors.dark]\nacent = \"#000000\"") == "line 2: \"acent\" is not a colour. Did you mean \"accent\"?")
+        #expect(mistake("[colors]\naccent = \"red\"") == "line 2: \"accent\" must be a color such as \"#d8b4a0\"")
+        #expect(mistake("[colors.dark]\nacent = \"#000000\"") == "line 2: \"acent\" is not a color. Did you mean \"accent\"?")
     }
 
     @Test func mistakesInKeys() {

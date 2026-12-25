@@ -165,8 +165,8 @@ import FileWorker
     private func keyWidth(_ a: Answer) -> CGFloat { sign(a).isEmpty ? 0 : look.lines.line(sign(a), .init(font: .small, role: .text)).width + 8 }
     /// Its key. Return gives the first one, whatever its own key is.
     private func sign(_ a: Answer) -> String {
-        let own = KeyChord(a.key)?.symbols ?? ""
-        return a.title == content.answers.first?.title && a.key != "return" ? own + " " + KeyChord("return")!.symbols : own
+        let own = KeyChord(a.key)?.spelled ?? ""
+        return a.title == content.answers.first?.title && a.key != "return" ? own + " or " + KeyChord("return")!.spelled : own
     }
     private var answers: [CGRect] {
         let box = box
@@ -181,7 +181,7 @@ import FileWorker
         field.place(in: fieldBox.insetBy(dx: 10, dy: 0))
         var zones = zip(content.answers, answers).map { a, rect in Zone(rect: rect, name: a.title, action: { [weak self] in self?.give(a) }) }
         zones += zip(ways, wayRects).enumerated().map { i, pair in Zone(rect: pair.1, name: pair.0.title, isOn: i == way, tip: pair.0.note.isEmpty ? nil : pair.0.note, action: { [weak self] in self?.choose(i) }) }
-        if content.forAll { zones.append(Zone(rect: forAll, name: "The same for all that follow", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
+        if content.forAll { zones.append(Zone(rect: forAll, name: "Apply to All", isOn: isForAll, action: { [weak self] in self?.isForAll.toggle(); self?.rebuild() })) }
         return zones
     }
 
@@ -212,13 +212,13 @@ import FileWorker
         if let last = wayRects.last {
             let middle = last.maxY + 8 + step / 2
             p.text(chosen?.note ?? "", .small, .muted, x: left, middle: middle, width: width - 90)
-            p.text("tab changes", .small, .muted, x: box.maxX - 24, middle: middle, fromRight: true)
+            p.text("Tab to switch", .small, .muted, x: box.maxX - 24, middle: middle, fromRight: true)
         }
         if content.forAll {
             let mark = CGRect(x: forAll.minX + 4, y: forAll.midY - 8, width: 16, height: 16)
             p.fill(mark, isForAll ? .accent : .field, radius: 4)
             if isForAll { p.symbol("checkmark", .on_accent, at: CGPoint(x: mark.midX, y: mark.midY), size: 9, bold: true) }
-            let end = mark.maxX + 10 + p.text("The same for all that follow", .normal, .text, x: mark.maxX + 10, middle: forAll.midY)
+            let end = mark.maxX + 10 + p.text("Apply to All", .normal, .text, x: mark.maxX + 10, middle: forAll.midY)
             p.text("a", .small, .muted, x: end + 8, middle: forAll.midY)
         }
         for (i, (a, rect)) in zip(content.answers, answers).enumerated() {

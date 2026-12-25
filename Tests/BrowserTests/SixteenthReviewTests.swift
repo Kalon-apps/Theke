@@ -24,14 +24,14 @@ import Testing
     @Test func theWindowThatOneClosesSaysWhyItStays() async {
         let (s, first, second) = await twoBusyWindows(), before = first.status.content.left
         #expect(!second.windowShouldClose(second.window))
-        #expect(second.status.content.left.contains("one.jpg") && second.status.content.left.contains("Close again"), "\(second.status.content.left)")
+        #expect(second.status.content.left.contains("one.jpg") && second.status.content.left.contains("Close it again"), "\(second.status.content.left)")
         #expect(first.status.content.left == before, "\(first.status.content.left)")
         Press.send("escape", to: first); await s.settle()
     }
     @Test func quittingTellsAllBusyWindowsOnce() async {
         let (s, first, second) = await twoBusyWindows()
         #expect(!s.app.mayEnd())
-        #expect(first.status.content.left.contains("Close again") && second.status.content.left.contains("Close again"), "\(first.status.content.left) | \(second.status.content.left)")
+        #expect(first.status.content.left.contains("Close it again") && second.status.content.left.contains("Close it again"), "\(first.status.content.left) | \(second.status.content.left)")
         #expect(s.app.mayEnd())
         Press.send("escape", to: first); await s.settle()
     }
@@ -41,7 +41,7 @@ import Testing
         s.app.changes.worker.hand.beforeChange = { _ in _ = gate.wait(timeout: .now() + 5) }
         s.window.start(.copy([s.home.path + "/Documents/plan.txt"], to: s.home.path + "/Empty"))
         #expect(await s.until { s.status.hasPrefix("Copy ") }, "\(s.status)")
-        #expect(!s.window.windowShouldClose(s.window.window) && s.status.contains("Close again"), "\(s.status)")
+        #expect(!s.window.windowShouldClose(s.window.window) && s.status.contains("Close it again"), "\(s.status)")
         #expect(s.window.status.content.progress != nil, "and it still goes on")
         s.window.unsay()
         #expect(s.status.hasPrefix("Copy "), "\(s.status)")
@@ -53,7 +53,7 @@ import Testing
         let s = await Stage.changing(vim: false)
         s.pane.shown.setCursor(s.pane.shown.row(named: "Documents")!)
         s.window.run(.delete_for_good); _ = await s.until { s.window.question != nil }
-        #expect(s.question?.contains { $0.contains("What is in it will be gone, too; it could not be counted.") } == true, "\(s.question ?? [])")
+        #expect(s.question?.contains { $0.contains("The contents will be deleted, too. They could not be counted.") } == true, "\(s.question ?? [])")
         Press.send("escape", to: s.window); await s.settle()
     }
 }

@@ -9,14 +9,14 @@ public struct Kind: Equatable, Sendable {
 
     public static func of(_ listing: Listing, _ i: Int) -> Kind {
         let e = listing.entries[i]
-        if e.flags.contains(.brokenLink) { return Kind(family: .link, name: "Broken link") }
+        if e.flags.contains(.brokenLink) { return Kind(family: .link, name: "Broken Link") }
         if e.flags.contains(.special) { return Kind(family: .other, name: "Special") }
-        if e.opensAsFolder { return Kind(family: .folder, name: e.flags.contains(.link) ? "Link to folder" : "Folder") }
+        if e.opensAsFolder { return Kind(family: .folder, name: e.flags.contains(.link) ? "Link to Folder" : "Folder") }
         let ending = listing.fileExtension(i)
         if let family = families[ending] { return Kind(family: family, name: word(family)) }
         if e.flags.contains(.package) { return Kind(family: .other, name: "Package") }
         if ending.isEmpty {
-            if e.flags.contains(.executable) { return Kind(family: .program, name: "Program") }
+            if e.flags.contains(.executable) { return Kind(family: .program, name: "Executable") }
             return Kind(family: .other, name: "File")
         }
         // "Invoice no. 12 of 2026" has no ending in any useful sense.
@@ -27,17 +27,17 @@ public struct Kind: Equatable, Sendable {
     static func word(_ family: Family) -> String {
         switch family {
         case .folder: return "Folder"
-        case .program: return "Program"
-        case .picture: return "Picture"
-        case .film: return "Film"
-        case .sound: return "Sound"
+        case .program: return "Application"
+        case .picture: return "Image"
+        case .film: return "Movie"
+        case .sound: return "Audio"
         case .pdf: return "PDF"
         case .text: return "Text"
         case .code: return "Code"
-        case .table: return "Table"
-        case .slides: return "Slides"
+        case .table: return "Spreadsheet"
+        case .slides: return "Presentation"
         case .archive: return "Archive"
-        case .disk: return "Disk image"
+        case .disk: return "Disk Image"
         case .font: return "Font"
         case .link: return "Link"
         case .other: return "File"

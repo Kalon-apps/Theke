@@ -31,7 +31,7 @@ import Testing
         #expect(operation != [] && s.window.sidebar.slot?.y == trash.maxY + 5)
         #expect(s.window.sidebar.performDragOperation(drag))
         await s.settle()
-        #expect(pins(s) == ["Work/Alpha"] && s.status == "“Alpha” is pinned" && s.window.sidebar.slot == nil && s.has("Work/Alpha"))
+        #expect(pins(s) == ["Work/Alpha"] && s.status == "“Alpha” pinned to the sidebar" && s.window.sidebar.slot == nil && s.has("Work/Alpha"))
     }
     @Test func theLineSaysWhereItGoesAndTheFileKeepsWhatWasWritten() async {
         let s = await stage("# work\n~/Work/Alpha | First\n\n# old\n~/Documents\n")

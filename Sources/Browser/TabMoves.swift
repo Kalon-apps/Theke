@@ -5,7 +5,7 @@ import BrowserCore
 extension BrowserController {
     func giveOwnWindow(_ i: Int, at point: NSPoint? = nil) {
         guard panes.indices.contains(i) else { return }
-        guard panes.count > 1 else { return say("This window has no other tab") }
+        guard panes.count > 1 else { return say("This window has only one tab") }
         let size = window.frame.size, given = take(i), new = app.openWindow([given.folder], size: size)
         new.panes[0].close()
         new.panes = []
@@ -20,11 +20,11 @@ extension BrowserController {
         guard panes.indices.contains(i) else { return }
         let below = app.windows.filter { $0.window.frame.contains(point) }.min { $0.window.orderedIndex < $1.window.orderedIndex }
         guard let below, below !== self else { if panes.count > 1 { giveOwnWindow(i, at: point) }; return }
-        guard below.panes.count < 32 else { return say("There are 32 tabs in that window already") }
+        guard below.panes.count < 32 else { return say("That window has reached the limit of 32 tabs") }
         // A name that is being typed counts first; it becomes a change of its own.
         renaming?.field.finish()
         // With its last tab the window would close, and what it still does would stop.
-        guard panes.count > 1 || changes.job(of: self) == nil && awaited == 0 else { return say("This window is still busy. Move its last tab when that is done") }
+        guard panes.count > 1 || changes.job(of: self) == nil && awaited == 0 else { return say("This window is still busy. Move its last tab when it has finished") }
         let given = take(i)
         below.receive(given)
         if app.outside.showsWindows { below.window.makeKeyAndOrderFront(nil) }

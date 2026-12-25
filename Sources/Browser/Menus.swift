@@ -92,11 +92,12 @@ extension App: NSMenuDelegate {
         NSApp.helpMenu = help
         return .make("", [program, file, edit, view, go, window, help].map { NSMenu.line($0.title, $0) })
     }
-    fileprivate func sortMenu() -> NSMenuItem { choices("Sort", [.sort_name, .sort_kind, .sort_size, .sort_changed, .sort_created, .sort_added, nil, .reverse_sort]) }
-    fileprivate func groupMenu() -> NSMenuItem { choices("Group", [.group_none, .group_kind, .group_changed, .group_size]) }
-    /// Those in use have a mark.
-    fileprivate func choices(_ title: String, _ commands: [Command?]) -> NSMenuItem {
-        NSMenu.line(title, .make(title, commands.map { $0.map { MenuLine($0, self, isOn: frontWindow?.isOn($0) == true) } }))
+    fileprivate func sortMenu() -> NSMenuItem { choices("Sort By", without: "Sort by ", [.sort_name, .sort_kind, .sort_size, .sort_changed, .sort_created, .sort_added, nil, .reverse_sort]) }
+    fileprivate func groupMenu() -> NSMenuItem { choices("Group By", without: "Group by ", [.group_none, .group_kind, .group_changed, .group_size]) }
+    fileprivate func viewMenu() -> NSMenuItem { choices("View", without: "View ", [.view_list, .view_columns, .view_grid]) }
+    /// Those in use have a mark. What the menu's own title says is not said again in each line.
+    private func choices(_ title: String, without said: String, _ commands: [Command?]) -> NSMenuItem {
+        NSMenu.line(title, .make(title, commands.map { $0.map { MenuLine($0, self, title: $0.title.replacingOccurrences(of: said, with: ""), isOn: frontWindow?.isOn($0) == true) } }))
     }
     func menuNeedsUpdate(_ menu: NSMenu) { for case let line as MenuLine in menu.items { line.state = line.command.flatMap { frontWindow?.isOn($0) } == true ? .on : .off } }
 }
@@ -149,14 +150,14 @@ extension BrowserController {
         let one = rows.count == 1 ? shown.entry(rows[0]) : nil, isFolder = one?.opensAsFolder == true, isPackage = one?.flags.contains(.package) == true
         let areArchives = rows.allSatisfy { shown.kind($0).family == .archive }
         var items = all(.open)
-        if isFolder { items += all(.open_in_tab, .open_in_window) + (pane.beside == nil ? [] : all(.open_on_other_side)) } else { items.append(NSMenu.line("Open with", openWithMenu())) }
-        if isPackage || areArchives && one != nil { items.append(line(.look_inside)) }
+        if isFolder { items += all(.open_in_tab, .open_in_window) + (pane.beside == nil ? [] : all(.open_on_other_side)) } else { items.append(NSMenu.line("Open With", openWithMenu())) }
+        if isPackage || areArchives && one != nil { items.append(line(.look_inside, areArchives ? "Show Archive Contents" : nil)) }
         if one?.flags.contains(.link) == true { items.append(line(.show_original)) }
-        if pane.found != nil, one != nil, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Go to its folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
+        if pane.found != nil, one != nil, let folder = Paths.parent(paths[0]) { items.append(MenuLine("Show in Enclosing Folder") { [weak self] in self?.go(folder, item: Paths.name(paths[0])) }) }
         items += [nil] + app.whyOff + all(.trash, .delete_for_good, nil) + looking + all(one == nil ? .rename_many : .rename, .duplicate, .make_alias) + (one == nil ? all(.folder_with_selection) : [])
         items += all(nil, .compress, .compress_as) + (areArchives ? all(.extract, .extract_to) : [])
-        items += [nil, line(.cut_files, "Cut"), line(.copy_files), line(.paste), line(.copy_path, one == nil ? "Copy the paths" : nil)] + all(nil, .edit_tags, .share)
-        let more = [line(.copy_name, one == nil ? "Copy the names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin" : "Pin")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other) + ownLines(for: paths)
+        items += [nil, line(.cut_files, "Cut"), line(.copy_files), line(.paste), line(.copy_path, one == nil ? "Copy Paths" : nil)] + all(nil, .edit_tags, .share)
+        let more = [line(.copy_name, one == nil ? "Copy Names" : nil)] + all(.show_in_finder) + (isFolder ? [line(.pin_folder, isPinned(paths[0]) ? "Unpin from Sidebar" : "Pin to Sidebar")] : []) + all(nil, .make_link, .copy_to_other, .move_to_other) + ownLines(for: paths)
         return .make("", items + [nil, NSMenu.line("More", .make("", more))])
     }
 
@@ -171,22 +172,22 @@ extension BrowserController {
     func menuForFolder() -> NSMenu {
         func all(_ commands: Command?...) -> [NSMenuItem?] { commands.map { $0.map { MenuLine($0, app, isOn: isOn($0)) } } }
         if pane.archive != nil {
-            return .make("", app.whyOff + all(.extract, .extract_to) + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + all(.toggle_hidden, nil, .select_all))
+            return .make("", app.whyOff + all(.extract, .extract_to) + [nil, app.viewMenu(), app.sortMenu(), app.groupMenu()] + all(.toggle_hidden, nil, .select_all))
         }
         let changes = isInTrash ? all(.empty_trash) : all(.new_folder, .new_file, .paste, .move_here)
-        return .make("", app.whyOff + changes + [nil, app.choices("View", [.view_list, .view_columns, .view_grid]), app.sortMenu(), app.groupMenu()] + (app.hasOwnView(pane.folder) ? all(.forget_view) : []) + all(.toggle_hidden, .folder_sizes, nil) + [
-            MenuLine(.open_terminal, app), MenuLine("Copy the path of this folder") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
-            MenuLine(isPinned(pane.folder) ? "Unpin this folder" : "Pin this folder") { [weak self] in self.map { $0.togglePin($0.pane.folder) } },
-            MenuLine(.show_info, app, title: "Info about this folder") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh)
+        return .make("", app.whyOff + changes + [nil, app.viewMenu(), app.sortMenu(), app.groupMenu()] + (app.hasOwnView(pane.folder) ? all(.forget_view) : []) + all(.toggle_hidden, .folder_sizes, nil) + [
+            MenuLine(.open_terminal, app), MenuLine("Copy Folder Path") { [weak self] in self.map { $0.copy([$0.pane.folder], "path") } },
+            MenuLine(isPinned(pane.folder) ? "Unpin Folder from Sidebar" : "Pin Folder to Sidebar") { [weak self] in self.map { $0.togglePin($0.pane.folder) } },
+            MenuLine(.show_info, app, title: "Get Folder Info") { [weak self] in self.map { $0.showInfo(ofFolder: $0.pane.folder, $0.pane.title) } }] + all(nil, .select_all, .refresh)
             + (app.ownCommands.isEmpty ? [] : [NSMenu.line("More", .make("", ownLines(for: [])))]))
     }
 
     /// The programs that can open the selected files, the usual one first.
     func openWithMenu() -> NSMenu {
-        guard pane.shown.selectedCount > 0 else { return .make("", [MenuLine("Nothing is selected", isEnabled: false) {}]) }
+        guard pane.shown.selectedCount > 0 else { return .make("", [MenuLine("No Items Selected", isEnabled: false) {}]) }
         let (programs, usual) = fittingPrograms(), paths = pane.chosenPaths
         func lines(isMarked: Bool, _ run: @escaping (URL) -> Void) -> [NSMenuItem?] {
-            guard !programs.isEmpty else { return [MenuLine("No program for this", isEnabled: false) {}] }
+            guard !programs.isEmpty else { return [MenuLine("No Apps Available", isEnabled: false) {}] }
             return programs.map { program in
                 let line = MenuLine(Paths.name(program.deletingPathExtension().path), isOn: isMarked && program == usual) { [weak self] in self?.ifStillChosen(paths) { run(program) } }
                 let icon = NSWorkspace.shared.icon(forFile: program.path)
@@ -200,7 +201,7 @@ extension BrowserController {
         items += [nil, MenuLine("Other…") { [weak self] in self?.ifStillChosen(paths) { self?.chooseProgram(always: false) } }]
         if let kind = chosenKind {
             let always = lines(isMarked: true) { [weak self] in self?.openAlways(kind, with: $0) } + [nil, MenuLine("Other…") { [weak self] in self?.ifStillChosen(paths) { self?.chooseProgram(always: true) } }]
-            items.append(NSMenu.line("Always open “.\(kind.ending)” with", .make("", always)))
+            items.append(NSMenu.line("Always Open “.\(kind.ending)” With", .make("", always)))
         }
         return .make("", items)
     }
@@ -208,12 +209,12 @@ extension BrowserController {
     func menu(for row: SidebarView.Row) -> NSMenu? {
         guard row.isFolder else { return nil }
         let path = row.place.path
-        var items: [NSMenuItem?] = [MenuLine("Open") { [weak self] in self?.go(path) }, MenuLine("Open in a new tab") { [weak self] in self?.openTab(path) },
-                                    MenuLine("Open in a new window") { [weak app] in app?.openWindow([path]) }, nil,
+        var items: [NSMenuItem?] = [MenuLine("Open") { [weak self] in self?.go(path) }, MenuLine("Open in New Tab") { [weak self] in self?.openTab(path) },
+                                    MenuLine("Open in New Window") { [weak app] in app?.openWindow([path]) }, nil,
                                     MenuLine(.show_in_finder, app) { [weak app] in app?.outside.reveal([path]) }, MenuLine(.copy_path, app) { [weak self] in self?.copy([path], "path") },
                                     MenuLine(.show_info, app) { [weak self] in self?.showInfo(ofFolder: path, row.place.title) }]
         if path == app.surroundings.home + "/.Trash" { items += [nil, MenuLine(.empty_trash, app)] }
-        if row.section == .pins { items += [nil, MenuLine("Unpin") { [weak self] in self?.togglePin(path) }] }
+        if row.section == .pins { items += [nil, MenuLine("Unpin from Sidebar") { [weak self] in self?.togglePin(path) }] }
         if row.disk?.canEject == true { items += [nil, MenuLine("Eject") { [weak self] in self?.eject(path, row.place.title) }] }
         return .make("", items)
     }

@@ -55,7 +55,7 @@ extension BrowserController {
             guard how == .enter, !text.isEmpty else { return }
             pane.shown.select(NameTest(pattern: text))
             showSelection()
-            if pane.shown.selectedCount == 0 { say("No name fits “\(text)”") }
+            if pane.shown.selectedCount == 0 { say("No items match “\(text)”") }
         }
     }
 
@@ -229,7 +229,7 @@ extension BrowserController {
     func jump(_ written: String) {
         let text = (jumped.flatMap { DispatchTime.now() < $0.until ? $0.text : nil } ?? "") + written
         jumped = (text, .now() + app.outside.typingTime)
-        if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("Nothing here begins with “\(text)”") }
+        if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("No item starts with “\(text)”") }
     }
 
     func closeOverlays() {

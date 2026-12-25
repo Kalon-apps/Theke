@@ -17,7 +17,14 @@ public struct Settings: Equatable, Sendable {
         case kind, size, changed, created, added, items, tags, permissions, owner
         /// These are not in what is read of a folder, so each item is asked for them when it is first seen; and nothing is sorted by them.
         public var isAsked: Bool { [.items, .tags, .permissions, .owner].contains(self) }
-        public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+        public var title: String {
+            switch self {
+            case .changed: "Date Modified"
+            case .created: "Date Created"
+            case .added: "Date Added"
+            default: rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+            }
+        }
     }
 
     /// Puts a column where another one is; that one makes room.
@@ -97,7 +104,7 @@ public struct Settings: Equatable, Sendable {
     public var fileChanges = false
     public var askBeforeTrash = false
     /// For those commands, where they are shown.
-    public static let whyOff = "Changing files is new, and switched off until you want it"
+    public static let whyOff = "Changing files is turned off"
     public func isOff(_ command: Command) -> Bool { command.changesFiles && !fileChanges }
     public enum DiskImages: String, CaseIterable, Sendable { case folded, all, none }
     public var diskImages = DiskImages.folded

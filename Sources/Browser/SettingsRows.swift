@@ -9,7 +9,7 @@ extension SettingsController {
         let why = item.waits(settings), row = item.row
         var line = SettingsList.Line(id: row.key, title: item.title, help: why ?? (row.key == "look.palette" ? paletteHelp : item.help), isDim: why != nil, parts: parts(item))
         if !row.isUsual(settings) {
-            line.reset = Part(kind: .reset, name: "\(item.title), back to the usual value", tip: "Back to the usual value", act: { [weak self] _ in self?.change(row, to: nil) })
+            line.reset = Part(kind: .reset, name: "\(item.title), reset to default", tip: "Reset to Default", act: { [weak self] _ in self?.change(row, to: nil) })
         }
         return line
     }
@@ -40,7 +40,7 @@ extension SettingsController {
     private func number(_ item: SettingsPage.Item, _ range: ClosedRange<Double>) -> [Part] {
         let row = item.row, now = Double(row.write(settings)) ?? range.lowerBound, length = range.upperBound - range.lowerBound
         let field = Part(kind: .field(SettingRow.plain(now), hint: "", width: 64), name: "\(item.title), \(SettingRow.plain(now))", typed: { [weak self] text in
-            guard let new = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)), range.contains(new) else { return "Type \(row.accepts)." }
+            guard let new = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)), range.contains(new) else { return "Enter \(row.accepts)." }
             self?.change(row, to: SettingRow.plain(new))
             return nil
         })
@@ -106,7 +106,7 @@ extension SettingsController {
         let row = item.row, now = settings.startIn, isFolder = now != "home" && now != "last"
         return ["home", "last"].map { value in
             Part(kind: .segment(item.name(of: value), isOn: now == value), name: "\(item.title), \(item.name(of: value))", act: { [weak self] _ in self?.change(row, to: SettingRow.quoted(value)) })
-        } + [Part(kind: .field(isFolder ? now : "", hint: "A folder", width: 150), name: "\(item.title), a folder", typed: { [weak self] text in text.isEmpty ? nil : self?.take(row, SettingRow.quoted(text)) })]
+        } + [Part(kind: .field(isFolder ? now : "", hint: "Folder path", width: 150), name: "\(item.title), folder path", typed: { [weak self] text in text.isEmpty ? nil : self?.take(row, SettingRow.quoted(text)) })]
     }
 
     // MARK: Several of many
@@ -121,9 +121,9 @@ extension SettingsController {
             return Part(kind: .chip(title(value), isOn: isOn), name: "\(item.title), \(title(value)), \(isOn ? "on" : "off")", tip: known.contains(value) ? "" : value, act: { _ in turn() }, remove: isOn ? turn : nil)
         }
         if isFree {
-            parts.append(Part(kind: .field("", hint: "Another folder", width: 150), name: "\(item.title), another folder", typed: { [weak self] text in
+            parts.append(Part(kind: .field("", hint: "Add folder path", width: 150), name: "\(item.title), add folder", typed: { [weak self] text in
                 guard !text.isEmpty else { return nil }
-                guard text.hasPrefix("/") || text.hasPrefix("~") else { return "A folder begins with / or with ~ for Home." }
+                guard text.hasPrefix("/") || text.hasPrefix("~") else { return "A folder path starts with / or with ~ for Home." }
                 return self?.change([.init(section: row.section, name: row.name, value: SettingRow.write(now.filter { $0 != text } + [text]))])
             }))
         }

@@ -103,16 +103,16 @@ import BrowserCore
             Zone(rect: arrow(1), name: "Forward", isEnabled: content.canGoForward, action: does(.forward)),
         ]
         if editing != .path, !pathRect.isEmpty {
-            all.append(Zone(rect: pathRect, name: "Type a path", action: does(.edit_path)))
+            all.append(Zone(rect: pathRect, name: "Go to Folder", action: does(.edit_path)))
             for item in crumbs.items {
                 let path = item.crumb.path
                 all.append(Zone(rect: crumbRect(item.x, item.width), name: item.crumb.title, tip: path,
                                 action: { [weak self] in self?.onCrumb(path) }, other: { [weak self] in self?.onCrumbTab(path) }))
             }
         }
-        if editing != .find, editing != .pattern { all.append(Zone(rect: findRect, name: content.findKind == .filter ? "Filter this folder" : "Search below this folder", action: does(content.findKind == .filter ? .filter : .search))) }
+        if editing != .find, editing != .pattern { all.append(Zone(rect: findRect, name: content.findKind == .filter ? "Filter This Folder" : "Search Subfolders", action: does(content.findKind == .filter ? .filter : .search))) }
         if editing != .pattern, findRect.width > 40 {
-            all.append(Zone(rect: CGRect(x: findRect.minX, y: 12, width: 28, height: 30), name: content.findKind == .filter ? "Search below instead" : "Filter this folder instead",
+            all.append(Zone(rect: CGRect(x: findRect.minX, y: 12, width: 28, height: 30), name: content.findKind == .filter ? "Switch to Search" : "Switch to Filter",
                             action: does(content.findKind == .filter ? .search : .filter)))
         }
         if !content.findText.isEmpty, findRect.width > 40 { all.append(Zone(rect: CGRect(x: findRect.maxX - 26, y: 12, width: 26, height: 30), name: "Clear", action: does(.clear))) }

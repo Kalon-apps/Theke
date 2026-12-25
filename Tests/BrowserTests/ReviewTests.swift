@@ -10,7 +10,7 @@ import Testing
 
     @Test func aFolderThatIsNotThereAtTheStartSaysSo() async {
         let s = await Stage(.ordinary(), at: "nowhere")
-        #expect(s.pane.state == .failed(.missing) && s.window.message.content?.button == "Try again")
+        #expect(s.pane.state == .failed(.missing) && s.window.message.content?.button == "Try Again")
         #expect(!s.status.contains("item"), "how many are in it is not known")
         s.home.file("nowhere/now.txt")
         await s.press("R")
@@ -41,7 +41,7 @@ import Testing
         let s = await Stage(home)
         await s.press("cmd+a")
         s.window.openChosen(with: URL(fileURLWithPath: "/x.app"))
-        #expect(s.outside.notes.isEmpty && s.status.contains("30 is the most"))
+        #expect(s.outside.notes.isEmpty && s.status.contains("The limit is 30"))
     }
     @Test func aTabInColumnsLeavesTheSelectionOfAnotherAlone() async {
         let home = TestFolder.ordinary()
@@ -106,7 +106,7 @@ import Testing
         let home = TestFolder.ordinary()
         home.file("Desktop/note.txt")
         let s = await Stage(home)
-        func inside() -> Bool { s.window.preview.preview?.facts.contains { $0.0 == "Inside" } == true }
+        func inside() -> Bool { s.window.preview.preview?.facts.contains { $0.0 == "Contains" } == true }
         #expect(s.cursor == "Desktop" && s.window.preview.preview?.name == "Desktop" && !inside())
         await s.press("z c")
         #expect(s.window.columns.shownFolders == [home.path])

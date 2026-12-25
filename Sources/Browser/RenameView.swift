@@ -45,7 +45,7 @@ struct RenameItems: Sendable {
         find = .plain(look, "", hint: "Find")
         with = .plain(look, "", hint: "Replace with")
         added = .plain(look, "", hint: "Text to add")
-        base = .plain(look, "", hint: "Name (empty keeps the old one)")
+        base = .plain(look, "", hint: "Name (leave empty to keep the original)")
         start = .plain(look, "1", hint: "Start")
         width = .plain(look, "1", hint: "Digits")
         super.init(look)
@@ -59,8 +59,8 @@ struct RenameItems: Sendable {
 
     // MARK: What is wanted
 
-    static let ways: [(RenameRule.Way, String)] = [(.replace, "Replace text"), (.add, "Add"), (.number, "Number"), (.letters, "Case"), (.date, "Date")]
-    private static let letters: [(RenameRule.Letters, String)] = [(.lower, "lower case"), (.upper, "UPPER CASE"), (.words, "Capital Words")]
+    static let ways: [(RenameRule.Way, String)] = [(.replace, "Replace Text"), (.add, "Add"), (.number, "Number"), (.letters, "Case"), (.date, "Date")]
+    private static let letters: [(RenameRule.Letters, String)] = [(.lower, "lowercase"), (.upper, "UPPERCASE"), (.words, "Title Case")]
     private var fields: [NSTextField] {
         switch rule.way {
         case .replace: return [find, with]
@@ -91,7 +91,7 @@ struct RenameItems: Sendable {
             if !stop.isUp {
                 let there = folder.of(renaming)
                 preview = rule.preview(renaming.items, others: there.others, ignoresCase: there.ignoresCase, goOn: { !stop.isUp }) { new, old in
-                    if new.hasPrefix("."), !old.hasPrefix(".") { return "it would be hidden" }
+                    if new.hasPrefix("."), !old.hasPrefix(".") { return "it would become hidden" }
                     return Names.check(new, was: old)?.reason
                 }
             }
@@ -205,7 +205,7 @@ struct RenameItems: Sendable {
     private func pillWidth(_ title: String, _ sign: String) -> CGFloat {
         look.lines.line(title, .init(font: .normal, role: .text)).width + (sign.isEmpty ? 24 : look.lines.line(sign, .init(font: .small, role: .muted)).width + 30)
     }
-    private func sign(_ chord: String) -> String { KeyChord(chord)!.symbols }
+    private func sign(_ chord: String) -> String { KeyChord(chord)!.spelled }
     private var pills: [Pill] {
         var all: [Pill] = [], x = box.minX + 20
         func add(_ title: String, _ key: String, _ y: CGFloat, _ isOn: Bool, _ action: @escaping (inout RenameRule) -> Void) {
@@ -220,12 +220,12 @@ struct RenameItems: Sendable {
         x = box.minX + 20
         let y = box.minY + 132
         if [.add, .number, .date].contains(rule.way) {
-            add("Before the name", "", y, rule.isBefore) { $0.isBefore = true }
-            add("After", isNarrow ? "" : "cmd+b", y, !rule.isBefore) { $0.isBefore = false }
+            add("Before Name", "", y, rule.isBefore) { $0.isBefore = true }
+            add("After Name", isNarrow ? "" : "cmd+b", y, !rule.isBefore) { $0.isBefore = false }
             x += 14
         }
-        if rule.way == .replace { add("Pattern", "cmd+p", y, rule.isPattern) { $0.isPattern.toggle() } }
-        add(isNarrow ? "Ending too" : "Change the ending too", "cmd+e", y, rule.changesEnding) { $0.changesEnding.toggle() }
+        if rule.way == .replace { add("Regular Expression", "cmd+p", y, rule.isPattern) { $0.isPattern.toggle() } }
+        add(isNarrow ? "Extension" : "Include Extension", "cmd+e", y, rule.changesEnding) { $0.changesEnding.toggle() }
         return all
     }
     private var fieldBoxes: [(NSTextField, CGRect)] {
@@ -260,8 +260,8 @@ struct RenameItems: Sendable {
     /// What says how it stands, at the bottom.
     var summary: (text: String, isWarning: Bool) {
         if let mistake = preview.mistake { return (mistake, true) }
-        if preview.problems > 0 { return (preview.problems == 1 ? "1 name is not possible" : "\(Wording.grouped(preview.problems)) names are not possible", true) }
-        if preview.changes == 0 { return ("Nothing changes yet", false) }
+        if preview.problems > 0 { return (preview.problems == 1 ? "1 name is invalid" : "\(Wording.grouped(preview.problems)) names are invalid", true) }
+        if preview.changes == 0 { return ("No changes yet", false) }
         return ("\(Wording.grouped(preview.changes)) of \(Wording.grouped(preview.rows.count)) will change", false)
     }
 
@@ -284,7 +284,7 @@ struct RenameItems: Sendable {
             if field === start { p.text("from", .normal, .muted, x: rect.minX - 8, middle: rect.midY, fromRight: true) }
             if field === width { p.text("digits", .normal, .muted, x: rect.minX - 8, middle: rect.midY, fromRight: true) }
         }
-        if rule.way == .date { p.text("The day each file was last changed, as 2026-12-24", .normal, .muted, x: box.minX + 20, middle: box.minY + 105, width: box.width - 40) }
+        if rule.way == .date { p.text("The date each file was last modified, such as 2026-12-24", .normal, .muted, x: box.minX + 20, middle: box.minY + 105, width: box.width - 40) }
         p.fill(CGRect(x: box.minX + 1, y: listTop - 6, width: box.width - 2, height: 1), .line)
         paintList(p)
         p.fill(CGRect(x: box.minX + 1, y: box.maxY - 58, width: box.width - 2, height: 1), .line)
@@ -356,6 +356,6 @@ struct RenameItems: Sendable {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .group }
     override func accessibilityLabel() -> String? {
-        "Rename many. " + summary.text + ". " + preview.rows.prefix(30).filter(\.isChanged).map { "\($0.old) becomes \($0.new)" + ($0.problem.map { ", " + $0 } ?? "") }.joined(separator: ". ")
+        "Rename Multiple Items. " + summary.text + ". " + preview.rows.prefix(30).filter(\.isChanged).map { "\($0.old) becomes \($0.new)" + ($0.problem.map { ", " + $0 } ?? "") }.joined(separator: ". ")
     }
 }

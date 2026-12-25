@@ -45,7 +45,7 @@ import Testing
     }
     @Test func theMenuTurnsColumnsOnAndOff() async {
         let s = await Stage(.ordinary(), at: "Documents", size: NSSize(width: 1300, height: 600), vim: false), menu = s.window.header.columnMenu()
-        #expect(menu.items.map(\.title) == ["Kind", "Size", "Changed", "Created", "Added", "Items", "Tags", "Permissions", "Owner"])
+        #expect(menu.items.map(\.title) == ["Kind", "Size", "Date Modified", "Date Created", "Date Added", "Items", "Tags", "Permissions", "Owner"])
         let before = s.app.settings.columns
         func press(_ title: String) { let line = s.window.header.columnMenu().items.first { $0.title == title }!; _ = line.target?.perform(line.action) }
         press("Items"); #expect(s.app.settings.columns == before + [.items])

@@ -56,7 +56,7 @@ extension Worker {
                     try turnBack(number, unlessNewerThan: date)
                     (found.rests, found.beside, found.changed) = (rests, beside, changed)
                     course = Course(goOn: goOn) { c in
-                        tell(Progress(title: "Looking whether all copies are whole", name: c.name, part: c.total > 0 ? min(1, Double(c.done) / Double(c.total)) : nil, done: c.done, total: c.total))
+                        tell(Progress(title: "Checking recent copies", name: c.name, part: c.total > 0 ? min(1, Double(c.done) / Double(c.total)) : nil, done: c.done, total: c.total))
                     }
                     try takeAwayDamaged(number, &found)
                     guard cleanWorkFolders() else { return nil }

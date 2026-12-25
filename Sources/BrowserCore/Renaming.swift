@@ -44,7 +44,7 @@ public struct RenameRule: Equatable, Sendable {
         var preview = Preview(), pattern: NSRegularExpression?
         if way == .replace, isPattern, !find.isEmpty {
             pattern = try? NSRegularExpression(pattern: find)
-            if pattern == nil { preview.mistake = "This pattern is not complete" }
+            if pattern == nil { preview.mistake = "The regular expression is incomplete" }
         }
         // Some patterns would try for hours.
         let end = DispatchTime.now() + 2
@@ -54,8 +54,8 @@ public struct RenameRule: Equatable, Sendable {
             let part = whole ? item.name : String(item.name.dropLast(item.ending.count))
             var isLate = false
             let new = preview.mistake == nil ? changed(part, item, i, pattern, isInTime, &isLate) : nil
-            if isLate { preview.mistake = "This pattern takes too long" }
-            guard let new else { return Row(old: item.name, new: item.name, problem: way == .date && item.changed == 0 ? "its date is not known" : nil) }
+            if isLate { preview.mistake = "The regular expression takes too long" }
+            guard let new else { return Row(old: item.name, new: item.name, problem: way == .date && item.changed == 0 ? "its date is unknown" : nil) }
             return Row(old: item.name, new: whole ? new : new + item.ending)
         }
         func key(_ name: String) -> String { ignoresCase ? name.precomposedStringWithCanonicalMapping.lowercased() : name.precomposedStringWithCanonicalMapping }
@@ -64,7 +64,7 @@ public struct RenameRule: Equatable, Sendable {
         for (i, row) in preview.rows.enumerated() {
             if row.isChanged {
                 preview.changes += 1
-                preview.rows[i].problem = check(row.new, row.old) ?? (wanted[keys[i]]! > 1 ? "another would get the same name" : taken.contains(keys[i]) ? "the name is taken" : nil)
+                preview.rows[i].problem = check(row.new, row.old) ?? (wanted[keys[i]]! > 1 ? "another item would get the same name" : taken.contains(keys[i]) ? "the name is taken" : nil)
             }
             if preview.rows[i].problem != nil { preview.problems += 1 }
         }

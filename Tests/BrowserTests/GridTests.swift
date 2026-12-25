@@ -270,8 +270,8 @@ extension TestFolder {
     @Test func chosenByCommandKeptAndOffInColumns() async {
         let s = await Stage(mixed(), at: "many")
         await s.press(", K")
-        #expect(s.app.settings.group == .kind && s.pane.shown.headings.map(\.title) == ["Folders", "Archives", "PDFs", "Pictures", "Texts"])
-        #expect(s.rows == ["Holiday", "Projects", "g.zip", "f.pdf", "b.jpg", "d.jpg", "e.jpg", "a.txt", "c.txt"])
+        #expect(s.app.settings.group == .kind && s.pane.shown.headings.map(\.title) == ["Folders", "Archives", "Images", "PDFs", "Texts"])
+        #expect(s.rows == ["Holiday", "Projects", "g.zip", "b.jpg", "d.jpg", "e.jpg", "f.pdf", "a.txt", "c.txt"])
         await s.press("z c")
         #expect(s.pane.shown.headings.isEmpty && s.rows.first == "Holiday" && s.rows.last == "g.zip")
         await s.press("z l")
@@ -284,22 +284,22 @@ extension TestFolder {
         home.file("many/Holiday/x.jpg")
         let s = await Stage(home, config: "[list]\ngroup = \"kind\"", at: "many")
         await s.press("return")
-        #expect(s.folder == "/many/Holiday" && s.pane.shown.headings.map(\.title) == ["Pictures"])
+        #expect(s.folder == "/many/Holiday" && s.pane.shown.headings.map(\.title) == ["Images"])
         await s.press("h F jpg")
-        #expect(s.pane.found?.headings.map(\.title) == ["Pictures"])
+        #expect(s.pane.found?.headings.map(\.title) == ["Images"])
     }
     @Test func keysGoOverHeadings() async {
         let s = await Stage(mixed(), config: "[list]\ngroup = \"kind\"", at: "many")
         let list = s.window.list
         #expect(list.rect(2).minY - list.rect(1).maxY > 20 && list.row(at: CGPoint(x: 100, y: list.rect(2).minY - 5)) == nil)
         await s.press("j j j")
-        #expect(s.cursor == "f.pdf")
+        #expect(s.cursor == "b.jpg")
         await s.press("z g")
         let grid = s.window.grid!
         #expect(grid.rect(2).minX == grid.rect(0).minX && grid.rect(2).minY > grid.rect(0).maxY, "each group begins a line")
         await s.press("g g j")
         #expect(s.cursor == "g.zip")
-        await s.press("j j l")
+        await s.press("j l")
         #expect(s.cursor == "d.jpg")
     }
     @Test func picturesOfTheGroups() async {

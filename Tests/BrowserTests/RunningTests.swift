@@ -63,7 +63,7 @@ import Testing
         folder.file("$(touch made); 'x' .txt", "")
         #expect(await end("/bin/ls", [folder.path + "/$(touch made); 'x' .txt"], in: folder.path) == nil)
         #expect(!FileManager.default.fileExists(atPath: folder.path + "/made"), "no shell reads the names")
-        #expect(await end("/usr/bin/false", [], in: folder.path) == "it ended with error 1")
+        #expect(await end("/usr/bin/false", [], in: folder.path) == "it failed with error 1")
         #expect(await end("/bin/ls", ["not-there"], in: folder.path) == "ls: not-there: No such file or directory")
         #expect(await end(folder.path + "/nothing", [], in: folder.path) == folder.path + "/nothing can't be started")
     }

@@ -42,7 +42,7 @@ extension BrowserController {
     }
     func togglePin(_ folder: String) {
         let was = app.pins.places(home: app.surroundings.home).contains { $0.path == folder }
-        if app.togglePin(folder) { say(was ? "“\(Paths.name(folder))” is no longer pinned" : "“\(Paths.name(folder))” is pinned") } else { say("The file with the pins can't be written") }
+        if app.togglePin(folder) { say(was ? "“\(Paths.name(folder))” unpinned from the sidebar" : "“\(Paths.name(folder))” pinned to the sidebar") } else { say("The pinned folders can't be saved") }
     }
 
     // MARK: Mouse in the rows

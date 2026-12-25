@@ -26,7 +26,7 @@ import Testing
         #expect(s.selected.isEmpty)
         for keys in ["cmd+backspace", "cmd+alt+backspace", "cmd+x", "cmd+d", "cmd+r"] {
             await s.press(keys)
-            #expect(s.rows == ["a", "b", "c"] && s.window.question == nil && s.window.renaming == nil && s.status == "Nothing is selected", "\(keys): \(s.status)")
+            #expect(s.rows == ["a", "b", "c"] && s.window.question == nil && s.window.renaming == nil && s.status == "No items selected", "\(keys): \(s.status)")
         }
         // Return shows first what it would open.
         await s.press("return")

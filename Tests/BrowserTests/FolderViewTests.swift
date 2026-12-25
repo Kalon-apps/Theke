@@ -27,7 +27,7 @@ import Testing
         await go(s, "Documents")
         #expect(s.pane.view == .grid && s.pane.shown.sort.key == .size)
         await run(s, .forget_view)
-        #expect(s.status.hasPrefix("Folders keep no view"), "\(s.status)")
+        #expect(s.status.hasPrefix("Views are not remembered"), "\(s.status)")
     }
     @Test func itIsThereAfterTheNextStartAndCanBeForgotten() async {
         let home = TestFolder.ordinary()
@@ -38,10 +38,10 @@ import Testing
         #expect(again.pane.view == .grid)
         #expect(again.window.menuForFolder().items.contains { ($0 as? MenuLine)?.command == .forget_view })
         await run(again, .forget_view)
-        #expect(again.pane.view == .list && again.status == "“Downloads” is shown like other folders again")
+        #expect(again.pane.view == .list && again.status == "“Downloads” uses the default view again")
         #expect(!again.window.menuForFolder().items.contains { ($0 as? MenuLine)?.command == .forget_view })
         await run(again, .forget_view)
-        #expect(again.status == "“Downloads” has no view of its own")
+        #expect(again.status == "“Downloads” has no custom view")
     }
     /// Walking through columns must not throw one out of them.
     @Test func columnsStayWhileOneWalksInThem() async {

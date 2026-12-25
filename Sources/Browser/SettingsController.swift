@@ -61,11 +61,11 @@ import BrowserCore
         window.appearance = look.appearance
         window.backgroundColor = look.palette[.panel].nsColor
         let isSearching = !query.isEmpty
-        head.show(look, isSearching ? "Search" : pages[page].title, isSearching ? "What fits, from all pages." : pages[page].about)
+        head.show(look, isSearching ? "Search" : pages[page].title, isSearching ? "Results from all pages." : pages[page].about)
         side.look = look
         side.pages = pages.enumerated().map { i, page in .init(title: page.title, symbol: page.symbol, isOn: i == self.page && !isSearching, action: { [weak self] in self?.open(i) }) }
         side.below = [.init(title: "Undo", symbol: "arrow.uturn.backward", isOn: false, isEnabled: !undos.isEmpty, action: { [weak self] in self?.undo() }),
-                      .init(title: "Settings file", symbol: "doc.text", isOn: false, action: { [weak self] in self?.app.openSettingsFile() })]
+                      .init(title: "Settings File", symbol: "doc.text", isOn: false, action: { [weak self] in self?.app.openSettingsFile() })]
         if list.look !== look { list.look = look }
         list.cards = trouble + (isSearching ? found : cards(of: page))
         layout()
@@ -101,7 +101,7 @@ import BrowserCore
             refusal = nil
         } catch { refusal = app.isConfigWrong ? nil : error.why }
         show()
-        return refusal ?? (app.isConfigWrong ? "There is a mistake in the file." : nil)
+        return refusal ?? (app.isConfigWrong ? "The settings file has a mistake." : nil)
     }
     func change(_ row: SettingRow, to value: String?) { change([.init(section: row.section, name: row.name, value: value)]) }
 
@@ -116,16 +116,16 @@ import BrowserCore
 
     /// Said above everything else.
     private var trouble: [SettingsList.Card] {
-        guard let why = app.isConfigWrong ? app.warning.map({ "There is a mistake in \($0). Until it is mended nothing can be changed here." }) : refusal else { return [] }
+        guard let why = app.isConfigWrong ? app.warning.map({ "Mistake in \($0). Settings can be changed here once it is fixed." }) : refusal else { return [] }
         return [.init(lines: [.init(id: "trouble", title: "", help: why, isWarning: true, parts: [
-            .init(kind: .button("Open the file"), name: "Open the settings file", act: { [weak self] _ in self?.app.openSettingsFile() }),
+            .init(kind: .button("Open Settings File"), name: "Open Settings File", act: { [weak self] _ in self?.app.openSettingsFile() }),
         ])])]
     }
 
     // MARK: Pages
 
     func cards(of page: Int) -> [SettingsList.Card] {
-        pages[page].groups.map { card($0, pages[page]) } + (pages[page].id == "keyboard" ? commands(NameTest(words: ""), isFound: false) : pages[page].id == "colours" ? [singleColours] : [])
+        pages[page].groups.map { card($0, pages[page]) } + (pages[page].id == "keyboard" ? commands(NameTest(words: ""), isFound: false) : pages[page].id == "colors" ? [singleColours] : [])
     }
 
     private func isKept(_ item: SettingsPage.Item) -> Bool { !item.isRare || !item.row.isUsual(settings) || kept.contains(item.row.key) }
@@ -134,7 +134,7 @@ import BrowserCore
         // A button for a single one would take as much room as the setting itself.
         var lines = (isOpen || count == 1 ? group.items : first).map(line)
         if count > 1 {
-            lines.append(more(id, isOpen ? "Fewer" : "\(count) more"))
+            lines.append(more(id, isOpen ? "Show Less" : "Show \(count) More"))
         }
         return .init(title: group.title, lines: lines)
     }
@@ -152,7 +152,7 @@ import BrowserCore
         var cards: [SettingsList.Card] = []
         for (i, page) in pages.enumerated() {
             for group in page.groups {
-                let items = group.items.filter { test.accepts([page.title, group.title, $0.title, $0.help, $0.words, $0.row.name].joined(separator: " ")) }
+                let items = group.items.filter { test.accepts([page.title, page.former, group.title, group.former, $0.title, $0.former, $0.help, $0.words, $0.row.name].joined(separator: " ")) }
                 if !items.isEmpty { cards.append(.init(title: page.title + (group.title.isEmpty ? "" : "  ·  " + group.title), open: { [weak self] in self?.open(i, group) }, lines: items.map(line))) }
             }
         }
@@ -160,7 +160,7 @@ import BrowserCore
         // On the page with the keys one looks for a command first.
         let commands = commands(test, isFound: true)
         cards = pages[page].id == "keyboard" ? commands + cards : cards + commands
-        return cards.isEmpty ? [.init(lines: [.init(id: "nothing", title: "No setting and no command is called that")])] : cards
+        return cards.isEmpty ? [.init(lines: [.init(id: "nothing", title: "No matching settings or commands")])] : cards
     }
     private func open(_ page: Int, _ group: SettingsPage.Group) {
         open(page)

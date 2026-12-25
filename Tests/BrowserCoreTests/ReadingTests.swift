@@ -118,15 +118,15 @@ import Testing
         return Kind.of(l, 0).name
     }
     @Test func kindsHaveShortNames() {
-        #expect(kind("a.JPG") == "Picture")
+        #expect(kind("a.JPG") == "Image")
         #expect(kind("notes.md") == "Text")
         #expect(kind("main.ts") == "Code")
         #expect(kind("b", .folder) == "Folder")
-        #expect(kind("b", [.link, .linkToFolder]) == "Link to folder")
-        #expect(kind("b", [.link, .brokenLink]) == "Broken link")
-        #expect(kind("Safari.app", [.folder, .package]) == "Program")
+        #expect(kind("b", [.link, .linkToFolder]) == "Link to Folder")
+        #expect(kind("b", [.link, .brokenLink]) == "Broken Link")
+        #expect(kind("Safari.app", [.folder, .package]) == "Application")
         #expect(kind("x.framework", .folder) == "Folder")
-        #expect(kind("tool", .executable) == "Program")
+        #expect(kind("tool", .executable) == "Executable")
         #expect(kind("save.xyz") == "XYZ file")
         #expect(kind(".profile") == "File")
         #expect(kind("ends with.") == "File")

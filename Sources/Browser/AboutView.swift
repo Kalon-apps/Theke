@@ -13,15 +13,15 @@ import BrowserCore
     }
     required init?(coder: NSCoder) { nil }
 
-    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "for trying out"
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
     private let lines: [(text: String, font: TextFont, role: Palette.Role, step: CGFloat)] = [
         (Product.name, .strong, .text, 22),
         ("Θήκη, Greek for a case, box or chest to put things in", .normal, .text, 30),
         ("A small, quick file manager for macOS", .normal, .muted, 20),
         ("Version \(version)", .normal, .muted, 30),
-        ("MIT licence. After the ideas of Luciole; parts from Thyra", .small, .muted, 0),
+        ("MIT License. Inspired by Luciole; includes parts of Thyra", .small, .muted, 0),
     ]
-    private let links = [("Project on GitHub", Product.home), ("Licence", "LICENSE"), ("Credits", "NOTICE")]
+    private let links = [("GitHub Project", Product.home), ("License", "LICENSE"), ("Credits", "NOTICE")]
 
     private var textHeight: CGFloat { 46 + lines.reduce(0) { $0 + $1.step } + 74 }
     /// It takes the room that the text leaves; in the smallest window that is none.

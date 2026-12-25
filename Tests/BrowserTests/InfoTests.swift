@@ -13,19 +13,19 @@ import Testing
     @Test(arguments: [true, false]) func aFile(dark: Bool) async {
         let s = await Stage.changing(at: "Downloads", dark: dark, vim: false)
         await s.press("cmd+i")
-        #expect(text(s).contains("Size 1 byte") && text(s).contains("Where ~/Downloads") && text(s).contains("Changed 1 Jan 1970"))
+        #expect(text(s).contains("Size 1 byte") && text(s).contains("Location ~/Downloads") && text(s).contains("Modified 1 Jan 1970"))
         await press(s, "Locked, no")
         var t = stat(); lstat(s.home.path + "/Downloads/one.jpg", &t)
-        #expect(t.st_flags & UInt32(UF_IMMUTABLE) != 0 && names(s).contains("Locked, yes") && s.window.info?.zones.first { $0.name == "You may read, yes" }?.isEnabled == false)
+        #expect(t.st_flags & UInt32(UF_IMMUTABLE) != 0 && names(s).contains("Locked, yes") && s.window.info?.zones.first { $0.name == "You, read, yes" }?.isEnabled == false)
         await press(s, "Locked, yes")
-        await press(s, "Everyone may read, yes")
-        #expect(mode(s, "Downloads/one.jpg") == 0o640 && names(s).contains("Everyone may read, no"))
-        await press(s, "You may run, no")
+        await press(s, "Everyone, read, yes")
+        #expect(mode(s, "Downloads/one.jpg") == 0o640 && names(s).contains("Everyone, read, no"))
+        await press(s, "You, run, no")
         #expect(mode(s, "Downloads/one.jpg") == 0o740)
         s.picture("info-file-" + (dark ? "dark" : "light"))
         // Undo works while it is open and shows at once.
         await s.press("cmd+z cmd+z")
-        #expect(mode(s, "Downloads/one.jpg") == 0o644 && names(s).contains("Everyone may read, yes"))
+        #expect(mode(s, "Downloads/one.jpg") == 0o644 && names(s).contains("Everyone, read, yes"))
         await s.press("cmd+i")
         #expect(s.window.info == nil && s.selected == ["one.jpg"])
     }
@@ -33,31 +33,31 @@ import Testing
         let s = await Stage.changing(at: "Downloads", vim: false), one = "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
         await s.press("cmd+i")
         #expect(!text(s).contains(one), "only when somebody wants it")
-        await press(s, "Work out the SHA-256 checksum")
+        await press(s, "Calculate the SHA-256 checksum")
         #expect(text(s).contains(one))
         await press(s, "Copy the checksum")
         #expect(s.outside.notes == ["copy \(one)"])
         await press(s, "Compare with the clipboard")
-        #expect(text(s).contains("There is no SHA-256 on the clipboard"))
+        #expect(text(s).contains("The clipboard has no SHA-256 checksum"))
         s.outside.clipboardText = "sha256: " + one.uppercased()
         await press(s, "Compare with the clipboard")
-        #expect(text(s).contains("The same as on the clipboard"))
+        #expect(text(s).contains("Matches the clipboard"))
         s.picture("info-checksum-dark")
         s.outside.clipboardText = String(repeating: "0", count: 64)
         await press(s, "Compare with the clipboard")
-        #expect(text(s).contains("Not the same as on the clipboard"))
+        #expect(text(s).contains("Does not match the clipboard"))
     }
     @Test(arguments: [true, false]) func severalItems(dark: Bool) async {
         let s = await Stage.changing(at: "Documents", dark: dark, vim: false)
         chmod(s.home.path + "/Documents/plan.txt", 0o600)
         await s.press("cmd+a cmd+i")
-        #expect(names(s).contains("Measure the size") && names(s).contains("Everyone may read, some"))
-        await press(s, "Measure the size")
+        #expect(names(s).contains("Calculate the size") && names(s).contains("Everyone, read, some"))
+        await press(s, "Calculate the size")
         #expect(text(s).contains("Size 14 bytes. "), "\(text(s))")
         s.picture("info-several-" + (dark ? "dark" : "light"))
-        await press(s, "Everyone may read, some")
+        await press(s, "Everyone, read, some")
         #expect(mode(s, "Documents/plan.txt") == 0o604 && mode(s, "Documents/Notes") == 0o755)
-        await press(s, "Everyone may read, yes")
+        await press(s, "Everyone, read, yes")
         #expect(mode(s, "Documents/plan.txt") == 0o600 && mode(s, "Documents/Notes") == 0o751)
     }
     @Test func everythingWithTheKeysAlone() async {
@@ -65,7 +65,7 @@ import Testing
         await s.press("cmd+i tab tab")
         #expect(s.window.info?.focus.map { names(s)[$0] } == "Locked, no")
         await s.press("down left down space")
-        #expect(mode(s, "Downloads/one.jpg") == 0o664 && s.window.info?.focus.map { names(s)[$0].hasSuffix("may write, yes") } == true)
+        #expect(mode(s, "Downloads/one.jpg") == 0o664 && s.window.info?.focus.map { names(s)[$0].hasSuffix("write, yes") } == true)
         await s.press("up up up return")
         #expect(s.window.palette != nil && s.window.info == nil, "the list of tags")
         await s.press("return escape")
@@ -77,11 +77,11 @@ import Testing
         let t = TestFolder.ordinary(); t.link("Empty/way", to: "../Downloads")
         let s = await Stage.changing(t, at: "Empty", vim: false)
         await s.press("cmd+i")
-        #expect(text(s).contains("Leads to ../Downloads") && !names(s).contains { $0.contains(" may ") }, "a link has no permissions of its own")
+        #expect(text(s).contains("Original ../Downloads") && !names(s).contains { $0.contains(", read, ") }, "a link has no permissions of its own")
         await s.press("escape")
         s.window.showInfo(ofFolder: s.pane.folder, s.pane.title); await s.settle()
-        #expect(s.window.info?.subject.title == "Empty" && text(s).contains("Where ~"))
-        await press(s, "Measure the size")
+        #expect(s.window.info?.subject.title == "Empty" && text(s).contains("Location ~"))
+        await press(s, "Calculate the size")
         #expect(text(s).contains("Size 0 bytes, 1 item."))
     }
     /// In the smallest window everything can be scrolled to and reached with the keys.
@@ -92,13 +92,13 @@ import Testing
         let count = s.window.info!.zones.count
         #expect(s.window.info!.zones.last!.rect == .zero, "what can't be seen can't be pressed")
         for _ in 0..<count { await s.press("tab") }
-        #expect(names(s)[s.window.info!.focus!] == "Work out the SHA-256 checksum" && s.window.info!.zones.last!.rect != .zero)
+        #expect(names(s)[s.window.info!.focus!] == "Calculate the SHA-256 checksum" && s.window.info!.zones.last!.rect != .zero)
         s.picture("info-small")
     }
     @Test func whileFilesMayNotBeChangedItOnlyShows() async {
         let s = await Stage(.ordinary(), config: "[general]\nfile_changes = false\n", at: "Downloads", vim: false)
         await s.press("cmd+i")
-        await press(s, "Everyone may read, yes")
+        await press(s, "Everyone, read, yes")
         #expect(mode(s, "Downloads/one.jpg") == 0o644 && (s.status.contains(Settings.whyOff) || s.window.question != nil))
     }
 }

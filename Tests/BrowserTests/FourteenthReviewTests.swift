@@ -31,7 +31,7 @@ import Testing
             #expect(!s.selected.contains("Old") && chosen(s) == ["Old/draft 1.txt", "Old/draft 2.txt", "draft 3.txt"], "\(sweep): \(s.selected) \(chosen(s))")
         }
         await s.press("cmd+a alt+cmd+backspace")
-        #expect(s.question?.first == "Delete 3 items for good?")
+        #expect(s.question?.first == "Delete 3 items permanently?")
         await s.press("y"); _ = await s.until { !s.has("Work/Old/draft 1.txt") }
         #expect(s.has("Work/Old/contract.pdf") && !s.has("Work/draft 3.txt"))
     }
@@ -73,7 +73,7 @@ import Testing
         await s.press("home")
         #expect(s.selected == ["Old"] && chosen(s) == ["Old"])
         await s.press("alt+cmd+backspace")
-        #expect(s.question == ["Delete “Old” for good?", "With what is in it, 4 items will be gone.", "This can't be undone."], "\(s.question ?? [])")
+        #expect(s.question == ["Delete “Old” permanently?", "Including the contents, 4 items will be deleted.", "This can't be undone."], "\(s.question ?? [])")
         s.picture("good-folder-dark")
         await s.press("escape")
         #expect(s.has("Work/Old/contract.pdf"))
@@ -84,7 +84,7 @@ import Testing
         s.pane.find(.filter, "draft"); await s.settle()
         s.pane.shown.setCursor(0)
         await s.press(key)
-        #expect(s.status == "“Old” also holds items that the filter hides. Esc shows them" && s.question == nil && s.has("Work/Old/contract.pdf"), "\(s.status)")
+        #expect(s.status == "“Old” also contains items hidden by the filter. Press Esc to show them" && s.question == nil && s.has("Work/Old/contract.pdf"), "\(s.status)")
         let list = s.window.list, event = NSEvent.mouseEvent(with: .leftMouseDragged, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         s.window.rows(list, drag: 0, event)
         #expect(!s.outside.notes.contains { $0.hasPrefix("drag") }, "\(s.outside.notes)")
@@ -115,7 +115,7 @@ import Testing
         s.pane.shown.toggle(s.rows.firstIndex(of: "draft a.txt")!)
         #expect(chosen(s) == ["draft c.txt", "draft/draft b.txt"], "\(chosen(s))")
         await s.press("cmd+a alt+cmd+backspace")
-        #expect(s.question?.dropFirst().first == "With what is in the folders, 5 items will be gone.", "\(s.question ?? [])")
+        #expect(s.question?.dropFirst().first == "Including the contents, 5 items will be deleted.", "\(s.question ?? [])")
     }
     @Test func theFirstFindGetsTheCursor() async {
         let s = await work()

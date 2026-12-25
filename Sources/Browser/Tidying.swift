@@ -20,7 +20,7 @@ extension BrowserController {
         case .go_trash: go(Trash.inHome(app.surroundings.home))
         case .put_back:
             guard let paths = chosen() else { return }
-            guard paths.allSatisfy({ Paths.parent($0).map { Trash.holds($0, home: app.surroundings.home) } == true }) else { return say("Only what lies in the Trash itself can be put back") }
+            guard paths.allSatisfy({ Paths.parent($0).map { Trash.holds($0, home: app.surroundings.home) } == true }) else { return say("Only items at the top level of the Trash can be put back") }
             putBack(paths)
         case .empty_trash: if mayChange() { emptyTrash() }
         default: break
@@ -58,21 +58,21 @@ extension BrowserController {
     }
     private func putBack(_ paths: [String], to origins: [String: String], gone: Set<String>) {
         let unknown = paths.filter { origins[$0] == nil }, known = paths.filter { origins[$0] != nil }
-        let those = unknown.isEmpty ? "" : "Only the Finder knows where \(what(unknown)) was"
+        let those = unknown.isEmpty ? "" : "Only Finder knows the original location of \(what(unknown))"
         guard !known.isEmpty else {
-            return tell("Where it was isn't known", those + ". Choose “Put Back” there, or cut it here and paste it where you want it.")
+            return tell("The original location is unknown", those + ". Choose “Put Back” in Finder, or cut it here and paste it where you want it.")
         }
         func go() { start(.putBack(known.map { PutBack($0, to: origins[$0]!, makesFolder: !gone.isEmpty) }), note: unknown.isEmpty ? nil : those) }
         guard !gone.isEmpty else { return go() }
         let lost = known.filter { Paths.parent(origins[$0]!).map(gone.contains) == true }
-        ask(.init(title: gone.count == 1 ? "The folder “\(Paths.name(gone.first!))” is gone" : "\(Wording.grouped(gone.count)) folders are gone",
+        ask(.init(title: gone.count == 1 ? "The folder “\(Paths.name(gone.first!))” no longer exists" : "\(Wording.grouped(gone.count)) folders no longer exist",
                   lines: [("", "\(what(lost.map { origins[$0]! })) \(lost.count == 1 ? "was in it" : "were in \(gone.count == 1 ? "it" : "them")").")], answers: [
-            .init(title: "Make \(gone.count == 1 ? "it" : "them") again", key: "return") { _ in go() },
-            .init(title: "Move elsewhere…", key: "m") { [weak self] _ in
+            .init(title: "Recreate \(gone.count == 1 ? "Folder" : "Folders")", key: "return") { _ in go() },
+            .init(title: "Move To…", key: "m") { [weak self] _ in
                 guard let self else { return }
                 app.outside.copyFiles(paths)
                 changes.setCut(paths)
-                say("Open the folder \(paths.count == 1 ? "it" : "they") should go to and paste")
+                say("Open the destination folder and paste")
             },
             .init(title: "Cancel", key: "escape") { _ in },
         ]))
@@ -85,12 +85,12 @@ extension BrowserController {
     private func askToEmpty(_ all: Trash.Contents) {
         if all.paths.isEmpty {
             if all.closed.isEmpty { return say("The Trash is empty") }
-            return tell("macOS keeps the Trash closed", "Allow “Full Disk Access” for \(Product.name) in System Settings, under Privacy & Security, and start it again.")
+            return tell("Full Disk Access is needed to show the Trash", "Turn it on for \(Product.name) in System Settings, under Privacy & Security, then reopen the app.")
         }
         let paths = all.paths, disks = Set(paths.compactMap(Paths.parent)).count
-        ask(.init(title: "Empty the Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")"), ("", "This can't be undone.")], answers: [
+        ask(.init(title: "Empty Trash?", lines: [("", "\(Wording.count(paths.count, "item")), \(look.settings.wording.size(all.size))\(disks > 1 ? ", on \(disks) disks" : "")"), ("", "This can't be undone.")], answers: [
             .init(title: "Cancel", key: "escape") { _ in },
-            .init(title: "Empty", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths)) },
+            .init(title: "Empty Trash", key: "y") { [weak self] _ in self?.start(.emptyTrash(paths)) },
         ]))
     }
 
@@ -98,7 +98,7 @@ extension BrowserController {
         guard chosen(isWhole: false) != nil else { return }
         let shown = pane.shown, rows = shown.selectedRows, paths = rows.map(pane.path)
         let folders = Set(paths.compactMap(Paths.parent))
-        guard folders.count == 1, let folder = folders.first else { return say("These are in different folders") }
+        guard folders.count == 1, let folder = folders.first else { return say("The selected items are in different folders") }
         let items = zip(rows, paths).map { row, path in
             let name = Paths.name(path), entry = shown.entry(row)
             return RenameRule.Item(name: name, ending: Names.split(name, isFolder: entry.opensAsFolder).ending, changed: entry.modified)
@@ -128,10 +128,10 @@ extension BrowserController {
                 let name = Paths.name(path)
                 switch alias {
                 case .folder(let target), .file(let target): go(Paths.parent(target) ?? "/", item: Paths.name(target))
-                case .lost: say("There is nothing where “\(name)” leads")
+                case .lost: say("The original of “\(name)” can't be found")
                 case .none:
-                    guard let goal else { return say("“\(name)” is no link and no alias") }
-                    guard isThere else { return say("There is nothing where “\(name)” leads") }
+                    guard let goal else { return say("“\(name)” is not a link or an alias") }
+                    guard isThere else { return say("The original of “\(name)” can't be found") }
                     go(Paths.parent(goal) ?? "/", item: Paths.name(goal))
                 }
             }
@@ -149,7 +149,7 @@ extension BrowserController {
                     guard let self else { return }
                     switch alias {
                     case .none: asItIs()
-                    case .lost: say("There is nothing where “\(Paths.name(path))” leads")
+                    case .lost: say("The original of “\(Paths.name(path))” can't be found")
                     case .folder(let target): go(target)
                     case .file(let target): app.outside.open(URL(fileURLWithPath: target, isDirectory: false), with: nil) { _, _ in }
                     }

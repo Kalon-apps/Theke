@@ -311,7 +311,7 @@ import Foundation
                 self.owner?.pane(self, changed: .rows)
                 if new.listing.count == 0 { self.owner?.pane(self, says: "“\(title)” is empty") }
                 else if !model.showHidden, new.listing.entries.allSatisfy({ $0.flags.contains(.hidden) }) { self.owner?.pane(self, says: "“\(title)” has only hidden items") }
-            case .failure(.noPermission): self.owner?.pane(self, says: "“\(title)” can't be opened: your user account or macOS doesn't allow it")
+            case .failure(.noPermission): self.owner?.pane(self, says: "“\(title)” can't be opened: you don't have permission")
             case .failure: self.owner?.pane(self, says: "“\(title)” can't be read")
             }
         }

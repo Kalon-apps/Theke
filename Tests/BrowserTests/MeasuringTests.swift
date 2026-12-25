@@ -21,10 +21,10 @@ import Testing
         s.window.run(.sort_size)
         #expect(sizes(s) == ["large –", "little –", "middle –", "plain.txt 7 bytes"])
         s.window.run(.folder_sizes)
-        #expect(s.status.hasPrefix("Measuring the folders"))
+        #expect(s.status.hasPrefix("Calculating folder sizes"))
         await s.settle()
         #expect(sizes(s) == ["large 3 MB", "middle 40 KB", "little 10 bytes", "plain.txt 7 bytes"], "\(sizes(s))")
-        #expect(s.status == "Measured 3 folders, 3 MB" && s.selected == ["large"])
+        #expect(s.status == "Calculated 3 folders, 3 MB" && s.selected == ["large"])
         s.picture("sizes-" + (dark ? "dark" : "light"))
         // Asked to read again, it forgets them.
         s.window.run(.refresh); await s.settle()
@@ -51,11 +51,11 @@ import Testing
     @Test func placesNobodyHasGoneToAreLeftOut() async {
         let s = await Stage(folders(), vim: false)
         s.window.run(.folder_sizes); await s.settle()
-        #expect(sizes(s).contains("Documents –") && sizes(s).contains("Empty 3 MB") && s.status.contains("could not be looked into"), "\(sizes(s)) \(s.status)")
+        #expect(sizes(s).contains("Documents –") && sizes(s).contains("Empty 3 MB") && s.status.contains("could not be opened"), "\(sizes(s)) \(s.status)")
     }
     @Test func aListWithoutFolders() async {
         let s = await Stage(.ordinary(), at: "Downloads")
         await s.press("z s")
-        #expect(s.status == "There are no folders here to measure")
+        #expect(s.status == "There are no folders here")
     }
 }

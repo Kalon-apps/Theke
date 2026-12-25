@@ -18,7 +18,7 @@ import Testing
         let s = await wandered()
         await s.press("cmd+ctrl+r")
         #expect(titles(s).prefix(2) == ["Documents", "Home"], "the folder one is in is not offered")
-        #expect(titles(s).last == "Forget all recent places")
+        #expect(titles(s).last == "Clear Recent Folders")
         await s.press("return")
         #expect(s.window.palette == nil && s.folder == "/Documents")
         await s.press("cmd+ctrl+r cmd+ctrl+r")
@@ -38,16 +38,16 @@ import Testing
         s.window.go(s.home.path + "/Documents"); await s.settle()
         s.app.show([Disk(name: "Backup", path: s.home.path + "/Empty/disk", free: 1, total: 2, canEject: true)])
         await s.press("cmd+ctrl+r")
-        #expect(titles(s) == ["Home", "Nothing here", "Backup", "Forget all recent places"], "each place once")
+        #expect(titles(s) == ["Home", "Nothing here", "Backup", "Clear Recent Folders"], "each place once")
     }
     @Test func theyAreKeptAndCanBeForgotten() async {
         let s = await wandered()
         #expect(s.app.recent == ["Downloads", "Documents", ""].map { $0.isEmpty ? s.home.path : s.home.path + "/" + $0 })
         #expect(await s.until { OwnFiles(s.app.surroundings).read(.state).map { Remembered.load($0).recent == s.app.recent } == true }, "in the state file")
         await s.press("cmd+ctrl+r"); await s.press("forget"); await s.press("return")
-        #expect(s.app.recent.isEmpty && s.folder == "/Downloads" && s.status.contains("empty now"))
+        #expect(s.app.recent.isEmpty && s.folder == "/Downloads" && s.status.contains("cleared"))
         await s.press("cmd+ctrl+r")
-        #expect(!titles(s).contains("Documents") && !titles(s).contains("Forget all recent places"))
+        #expect(!titles(s).contains("Documents") && !titles(s).contains("Clear Recent Folders"))
     }
     @Test func offKeepsNothingAndForgets() async {
         let s = await wandered()

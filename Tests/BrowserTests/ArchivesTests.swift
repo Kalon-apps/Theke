@@ -38,7 +38,7 @@ import Testing
         let s = await Stage.changing(at: "Documents", vim: false)
         s.window.go(s.home.path + "/Documents", item: "plan.txt"); await s.settle()
         await s.press("cmd+alt+x")
-        #expect(s.status == "Not done. “plan.txt”: it is no archive, or of a kind that is not known here", "\(s.status) \(s.question ?? [])")
+        #expect(s.status == "Failed. “plan.txt”: it is not an archive, or its format is not supported", "\(s.status) \(s.question ?? [])")
     }
     @Test func nothingHappensWhileChangingIsOff() async {
         let s = await Stage(.ordinary(), at: "Documents", vim: false)
@@ -56,11 +56,11 @@ import Testing
         #expect(runTool("/usr/bin/bsdtar", ["-tf", "Notes.tar.gz"], in: s.home.path + "/Documents").contains("Notes/a.md"))
         s.window.go(s.home.path + "/Documents", item: "Notes"); await s.settle()
         await s.press("c Z tab return")
-        #expect(s.window.question?.complaint == "There is already “Notes.tar.gz” here")
+        #expect(s.window.question?.complaint == "An item named “Notes.tar.gz” already exists")
         // An ending that is typed is the kind, whatever is marked.
         s.window.question?.subviews.compactMap { $0 as? NSTextField }.first?.stringValue = ""
         await s.press("return")
-        #expect(s.window.question?.complaint == "It needs a name")
+        #expect(s.window.question?.complaint == "Enter a name")
         await s.press("small.tar.xz return")
         #expect(s.selected == ["small.tar.xz"], "\(s.rows) \(s.status)")
         #expect(FileManager.default.contents(atPath: s.home.path + "/Documents/small.tar.xz")?.starts(with: [0xfd, 0x37, 0x7a, 0x58, 0x5a]) == true)
@@ -91,7 +91,7 @@ import Testing
         #expect(s.window.palette?.found.isEmpty == true)
         await s.press("return escape")
         s.window.extract([s.home.path + "/Documents/Notes.zip"], to: s.home.path + "/nowhere"); await s.settle()
-        #expect(s.status == "Not done. “nowhere”: it is no longer where it was", "\(s.status) \(s.question ?? [])")
+        #expect(s.status == "Failed. “nowhere”: it no longer exists", "\(s.status) \(s.question ?? [])")
     }
 
     /// Asked again while it is wrong. What was typed is not to be seen, and nothing is left when nobody knows it.
@@ -102,13 +102,13 @@ import Testing
         s.window.go(s.home.path + "/Documents", item: "locked.zip"); await s.settle()
         s.pane.refresh(selecting: ["locked.zip"]); await s.settle()
         await s.press("cmd+alt+x")
-        #expect(s.question == ["“locked.zip” needs a password"], "\(s.question ?? []) \(s.status)")
+        #expect(s.question == ["“locked.zip” is password-protected"], "\(s.question ?? []) \(s.status)")
         let field = try #require(s.window.question?.subviews.compactMap { $0 as? NSTextField }.first)
         #expect(field is NSSecureTextField)
         await s.press("return")
-        #expect(s.window.question?.complaint == "Type the password, or Esc to leave it")
+        #expect(s.window.question?.complaint == "Enter the password, or press Esc to cancel")
         await s.press("x return")
-        #expect(s.question == ["“locked.zip” needs a password", "That password was not right."], "\(s.question ?? []) \(s.status)")
+        #expect(s.question == ["“locked.zip” is password-protected", "The password is incorrect."], "\(s.question ?? []) \(s.status)")
         await s.press("escape")
         #expect(s.question == nil && !s.has("Documents/plan.txt"))
         await s.press("cmd+alt+x g e h e i m return")
@@ -121,7 +121,7 @@ import Testing
         s.pane.refresh(selecting: ["a.zip", "b.zip"]); await s.settle()
         #expect(s.selected == ["a.zip", "b.zip"], "\(s.rows)")
         await s.press("cmd+alt+x")
-        #expect(s.has("Documents/plan 2.txt") && s.question == ["“a.zip” needs a password"], "\(s.question ?? []) \(s.status)")
+        #expect(s.has("Documents/plan 2.txt") && s.question == ["“a.zip” is password-protected"], "\(s.question ?? []) \(s.status)")
     }
 }
 

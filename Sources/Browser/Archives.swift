@@ -44,8 +44,8 @@ extension BrowserController {
         ask(.init(title: "Compress \(what(paths))", answers: [
             .init(title: "Compress", key: "return", check: { [weak self] view in
                 let name = goal(view).name
-                if let trouble = Names.check(name, was: Paths.name(paths[0])) { view.complaint = name.isEmpty ? "It needs a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
-                else if folder == self?.pane.folder, self?.pane.model.row(named: name) != nil { view.complaint = "There is already “\(name)” here" }
+                if let trouble = Names.check(name, was: Paths.name(paths[0])) { view.complaint = name.isEmpty ? "Enter a name" : trouble.reason.prefix(1).uppercased() + trouble.reason.dropFirst() }
+                else if folder == self?.pane.folder, self?.pane.model.row(named: name) != nil { view.complaint = "An item named “\(name)” already exists" }
                 return view.complaint == nil
             }) { [weak self] view in if let view { self?.start(.compress(paths, to: Paths.join(folder, goal(view).name), goal(view).kind)) } },
             .init(title: "Cancel", key: "escape") { _ in },
@@ -61,7 +61,7 @@ extension BrowserController {
         var seen: Set = [here, home + "/.Trash"]
         let open = app.windows.flatMap(\.panes).filter { $0.archive == nil }.map(\.folder).filter { seen.insert($0).inserted }.map { choice($0, Paths.name($0)) }
         let known = open + sidebar.rows.filter { $0.isFolder && seen.insert($0.place.path).inserted }.map { choice($0.place.path, $0.place.title, $0.place.symbol) }
-        let list = ChoiceView(look, hint: title, nothing: "No folder is called that. A whole path works too, such as ~/Desktop", known)
+        let list = ChoiceView(look, hint: title, nothing: "No matching folder. You can also type a full path, such as ~/Desktop", known)
         var asked = ""
         list.offers = { [weak self, weak list] text in
             guard let self, text != asked, text.hasPrefix("/") || text.hasPrefix("~") else { return [] }
@@ -102,9 +102,9 @@ extension BrowserController {
         }
     }
     private func askPassword(_ path: String, _ isWrong: Bool, isAsked: Bool, _ then: @escaping (String) -> Void) {
-        ask(.init(title: "“\(Paths.name(path))” needs a password", lines: isWrong ? [("", "That password was not right.")] : [], answers: [
+        ask(.init(title: "“\(Paths.name(path))” is password-protected", lines: isWrong ? [("", "The password is incorrect.")] : [], answers: [
             .init(title: "Extract", key: "return", check: { view in
-                if view.typed.isEmpty { view.complaint = "Type the password, or Esc to leave it" }
+                if view.typed.isEmpty { view.complaint = "Enter the password, or press Esc to cancel" }
                 return !view.typed.isEmpty
             }) { view in if let view { then(view.typed) } },
             .init(title: "Cancel", key: "escape") { _ in },
@@ -116,10 +116,10 @@ private extension ArchiveKind {
     /// What it is good for, in the question.
     var note: String {
         switch self {
-        case .zip: "Opens everywhere, also on Windows"
-        case .tarGz: "Usual on Linux and servers"
-        case .tarXz: "The smallest, but takes the longest"
-        case .tar: "Everything in one file, not made smaller"
+        case .zip: "Works everywhere, including Windows"
+        case .tarGz: "Common on Linux and servers"
+        case .tarXz: "Smallest size, slowest to create"
+        case .tar: "One file, without compression"
         }
     }
 }

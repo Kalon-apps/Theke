@@ -51,7 +51,7 @@ import Testing
         #expect(r.press(seq("escape"), map) == .dropped)
         #expect(r.press(seq("escape"), map) == .command(.clear))
         #expect(r.press(seq("%"), map) == .unknown)
-        #expect(map.continuations(of: seq("g")).contains { $0.keys == "h" && $0.command == .go_home })
+        #expect(map.continuations(of: seq("g")).contains { $0.keys == "H" && $0.command == .go_home })
     }
     @Test func ownKeysWin() {
         let own = KeyMap(own: [.down: [seq("n")], .refresh: [seq("g")], .quit: []], vim: true)

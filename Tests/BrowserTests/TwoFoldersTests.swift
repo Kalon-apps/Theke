@@ -97,7 +97,7 @@ import Testing
     @Test func nothingGoesOverWithoutASecondSide() async {
         let s = await Stage.changing(at: "Downloads", size: size, vim: false)
         await s.press("f6")
-        #expect(s.status.contains("no other side"))
+        #expect(s.status.contains("Split View is off"))
         await s.press("f3 f6")
         #expect(s.status.contains("same folder"))
     }

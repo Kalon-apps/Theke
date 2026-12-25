@@ -10,7 +10,7 @@ import Testing
         preview(rule, names, others: others, ignoresCase: ignoresCase).rows.map(\.new)
     }
     private func preview(_ rule: RenameRule, _ names: [String], others: [String] = [], ignoresCase: Bool = true) -> RenameRule.Preview {
-        rule.preview(names.map { item($0) }, others: others, ignoresCase: ignoresCase) { new, _ in new.isEmpty ? "it needs a name" : new.contains("/") ? "this can't be a name" : nil }
+        rule.preview(names.map { item($0) }, others: others, ignoresCase: ignoresCase) { new, _ in new.isEmpty ? "it needs a name" : new.contains("/") ? "this name is not allowed" : nil }
     }
     private func rule(_ change: (inout RenameRule) -> Void) -> RenameRule { var r = RenameRule(); change(&r); return r }
 
@@ -25,7 +25,7 @@ import Testing
         let r = rule { $0.isPattern = true; $0.find = "IMG_(\\d+)"; $0.with = "photo $1" }
         #expect(names(r, ["IMG_001.jpg", "other.jpg"]) == ["photo 001.jpg", "other.jpg"])
         let broken = preview(rule { $0.isPattern = true; $0.find = "(" }, ["a"])
-        #expect(broken.mistake == "This pattern is not complete" && !broken.isReady && broken.rows.map(\.new) == ["a"])
+        #expect(broken.mistake == "The regular expression is incomplete" && !broken.isReady && broken.rows.map(\.new) == ["a"])
         #expect(names(rule { $0.find = "("; $0.with = "" }, ["a(.txt"]) == ["a.txt"], "without the switch a bracket is a bracket")
     }
     @Test func addingBeforeAndAfter() {
@@ -45,13 +45,13 @@ import Testing
         var r = rule { $0.way = .date; $0.isBefore = true }
         // Noon, so that every time zone gives the same day.
         let p = r.preview([item("a.txt", changed: 1_700_049_600), item("b")], others: [], ignoresCase: true) { _, _ in nil }
-        #expect(p.rows.map(\.new) == ["2023-11-15 a.txt", "b"] && p.rows[1].problem == "its date is not known" && !p.isReady)
+        #expect(p.rows.map(\.new) == ["2023-11-15 a.txt", "b"] && p.rows[1].problem == "its date is unknown" && !p.isReady)
         r.isBefore = false
         #expect(r.preview([item("a.txt", changed: 1_700_049_600)], others: [], ignoresCase: true) { _, _ in nil }.rows[0].new == "a 2023-11-15.txt")
     }
     @Test func clashesAreSeenBefore() {
         let r = rule { $0.find = "a"; $0.with = "b" }
-        #expect(preview(r, ["a.txt", "b.txt"]).rows.map(\.problem) == ["another would get the same name", nil])
+        #expect(preview(r, ["a.txt", "b.txt"]).rows.map(\.problem) == ["another item would get the same name", nil])
         #expect(preview(r, ["a1", "c"], others: ["B1"]).rows.map(\.problem) == ["the name is taken", nil])
         #expect(preview(r, ["a1"], others: ["B1"], ignoresCase: false).problems == 0)
         #expect(preview(rule { $0.find = "a"; $0.with = "" }, ["a"]).rows[0].problem == "it needs a name")

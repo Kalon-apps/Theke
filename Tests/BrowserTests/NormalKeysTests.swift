@@ -104,8 +104,8 @@ import TestFolders
             #expect(line.keyEquivalent == "r" && line.keyEquivalentModifierMask == .command)
         }
         func keys(_ s: Stage, _ title: String) -> [String] { KeysView.groups(s.app.keyMap).flatMap(\.rows).first { $0.title == title }?.keys ?? [] }
-        #expect(keys(normal, "Down") == ["↓"] && keys(vim, "Down") == ["j", "↓"])
-        #expect(keys(normal, "Tab 1 to 8") == ["⌘1 … ⌘8"] && keys(normal, "Sort by size").isEmpty)
+        #expect(keys(normal, "Move Down") == ["Down Arrow"] && keys(vim, "Move Down") == ["J", "Down Arrow"])
+        #expect(keys(normal, "Go to Tab 1 to 8") == ["Cmd + 1 to 8"] && keys(normal, "Sort by Size").isEmpty)
     }
 }
 
@@ -116,21 +116,21 @@ import TestFolders
         await s.press("cmd+shift+p")
         let palette = s.window.palette!
         #expect(Set(palette.shown) == Set(Command.all.filter { $0 != .command_palette && !$0.isOnlyAKey }))
-        #expect(palette.found.first { $0.id == "rename" }?.detail == (vim ? "r   ⌘R" : "⌘R   F2"))
+        #expect(palette.found.first { $0.id == "rename" }?.detail == (vim ? "R" : "Cmd + R"))
         await s.press("escape")
         #expect(s.window.palette == nil && s.folder == "/Downloads")
     }
     @Test func typingFindsAndReturnRuns() async {
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         await s.press("cmd+shift+p"); await s.press("size")
-        #expect(s.window.palette?.shown == [.sort_size, .group_size, .folder_sizes], "what is found by its title comes first")
+        #expect(s.window.palette?.shown == [.sort_size, .group_size, .folder_sizes, .usual_zoom], "what is found by its title comes first")
         await s.press("return")
         #expect(s.window.palette == nil && s.pane.shown.sort.key == .size && s.pane.finding == nil)
         await s.press("cmd+shift+p"); await s.press("ta b")
         #expect(s.window.palette?.shown.first == .new_tab && s.window.palette?.shown.last == .last_tab, "what is only a key comes last")
         await s.press("escape")
         await s.press("cmd+shift+p"); await s.press("ta b"); await s.press("space"); await s.press("new")
-        #expect(Set(s.window.palette!.shown) == [.new_tab, .open_in_tab])
+        #expect(Set(s.window.palette!.shown) == [.new_tab, .open_in_tab, .tab_to_window])
         await s.press("down up return")
         #expect(s.window.panes.count == 2)
         await s.press("cmd+shift+p"); await s.press("redo")
@@ -165,7 +165,7 @@ import TestFolders
         await s.press("cmd+shift+p"); await s.press("rename")
         #expect(s.window.palette?.shown == [.rename, .rename_many] && s.app.settings.isOff(.rename) && !s.app.settings.isOff(.copy_files))
         await s.press("return")
-        #expect(s.status.contains("under Behaviour") && s.window.renaming == nil)
+        #expect(s.status.contains("under General") && s.window.renaming == nil)
     }
     @Test func pictures() async {
         for (name, size, dark) in [("palette-wide-dark", NSSize(width: 1000, height: 640), true), ("palette-wide-light", NSSize(width: 1000, height: 640), false), ("palette-narrow", NSSize(width: 740, height: 940), true), ("palette-small", NSSize(width: 460, height: 320), false)] {

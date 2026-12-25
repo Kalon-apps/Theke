@@ -94,8 +94,8 @@ import FileWorker
             let id = ObjectIdentifier(one)
             warned.insert(id)
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.warned.remove(id) }
-            if let job = changes.job(of: one) { one.say("“\(job.title)” is not done yet. Close again to stop it") } else {
-                one.say("Another program still hands something over. Close again to go without it")
+            if let job = changes.job(of: one) { one.say("“\(job.title)” is still running. Close it again to stop") } else {
+                one.say("Another app is still sending files. Close it again to cancel")
             }
         }
         return busy.isEmpty
@@ -180,7 +180,7 @@ import FileWorker
     private func readFiles() {
         warning = nil
         isConfigWrong = false
-        do { file = try Settings.parse(text(surroundings.configFile) ?? ""); isFileKnown = true } catch { warning = "config.toml, \(error)"; isConfigWrong = true }
+        do { file = try Settings.parse(text(surroundings.configFile) ?? ""); isFileKnown = true } catch { warning = "config.toml: \(error)"; isConfigWrong = true }
         do { colorsFile = try ColorChoice.parse(text(surroundings.colorsFile) ?? "") } catch {
             warning = warning ?? "colors.toml, \(error)"
         }
@@ -201,7 +201,7 @@ import FileWorker
         case "auto": palette = kalon?.palette ?? .own
         case Product.command: palette = .own
         case let name:
-            if let found = findPalette(name) { palette = found } else { palette = .own; warning = warning ?? "config.toml, there is no palette “\(name)”" }
+            if let found = findPalette(name) { palette = found } else { palette = .own; warning = warning ?? "config.toml: there is no color theme “\(name)”" }
         }
     }
     func readKalon() -> Kalon? { do { return try Kalon.read(home: surroundings.home) } catch { return kalon } }
@@ -277,7 +277,7 @@ import FileWorker
     func set(_ edits: [Edit]) throws(Refusal) -> [Edit] {
         defer { filesChanged() }
         let isThere = FileManager.default.fileExists(atPath: surroundings.configFile)
-        guard let old = isThere ? own.read(.config).flatMap({ String(data: $0, encoding: .utf8) }) : Guides.startingFile() else { throw Refusal(why: "config.toml can't be read, so nothing was changed.") }
+        guard let old = isThere ? own.read(.config).flatMap({ String(data: $0, encoding: .utf8) }) : Guides.startingFile() else { throw Refusal(why: "config.toml can't be read. Nothing was changed.") }
         do {
             var new = old
             for edit in edits { new = try ConfigEdit.set(new, edit.section, edit.name, to: edit.value) }
@@ -289,10 +289,10 @@ import FileWorker
             remembered.keep(shown, over: now)
             saveSoon()
         } catch let mistakes as Mistakes {
-            throw Refusal(why: "config.toml, \(mistakes). Nothing was changed.")
+            throw Refusal(why: "config.toml: \(mistakes). Nothing was changed.")
         } catch let error as ConfigEdit.NotPossible {
-            throw Refusal(why: "Line \(error.line) of config.toml can only be changed in the file itself.")
-        } catch { throw Refusal(why: "config.toml can't be written, so nothing was changed.") }
+            throw Refusal(why: "Line \(error.line) of config.toml can only be edited in the file itself.")
+        } catch { throw Refusal(why: "config.toml can't be saved. Nothing was changed.") }
         if !isThere { watchFiles() }
         return edits.reversed().map { Edit(section: $0.section, name: $0.name, value: isThere ? ConfigEdit.value(old, $0.section, $0.name) : nil) }
     }
@@ -349,12 +349,12 @@ import FileWorker
     func hasOwnView(_ folder: String) -> Bool { settings.rememberPerFolder && remembered.view(of: folder) != nil }
 
     func openSettingsFile() {
-        do { try own.createConfigIfMissing() } catch { frontWindow?.say("The settings file can't be made"); return }
+        do { try own.createConfigIfMissing() } catch { frontWindow?.say("The settings file can't be created"); return }
         watchFiles()
         let url = URL(fileURLWithPath: surroundings.configFile)
         // Few programs say that they open .toml, so a text editor stands in.
         let program = NSWorkspace.shared.urlForApplication(toOpen: url) ?? NSWorkspace.shared.urlForApplication(toOpen: .plainText)
-        guard let program else { frontWindow?.say("No program could open config.toml"); return }
+        guard let program else { frontWindow?.say("No app could open config.toml"); return }
         outside.open(url, with: program) { _, _ in }
     }
 

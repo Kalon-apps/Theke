@@ -41,7 +41,7 @@ private typealias Tag = BrowserCore.Tag
         s.window.run(.edit_tags); await s.settle()
         await s.press("return escape cmd+a")
         s.window.run(.edit_tags); await s.settle()
-        #expect(line(s, "Red")?.isOn == false && line(s, "Red")?.detail == "on some of them")
+        #expect(line(s, "Red")?.isOn == false && line(s, "Red")?.detail == "some items")
         await s.press("g r e e n return")
         s.picture("tags-" + (dark ? "dark" : "light"))
         #expect(["one.jpg", "three.jpg", "two.zip"].map { tags(s, $0) } == [["Red", "Green"], ["Green"], ["Green"]])

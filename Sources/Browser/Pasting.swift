@@ -35,7 +35,7 @@ enum Clip: Equatable, Sendable {
 extension BrowserController {
     /// Paste without files on the clipboard.
     func pasteContent() {
-        guard let content = app.outside.pastedContent() else { return say("There is nothing to paste") }
+        guard let content = app.outside.pastedContent() else { return say("Nothing to paste") }
         write(content, in: pane.folder)
     }
     func write(_ content: Clip, in folder: String) {
@@ -66,7 +66,7 @@ extension BrowserController {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     Work.end()
-                    if !all.isEmpty { asked?.ways = [.init(title: "Empty file", name: "")] + all.map { .init(title: $0.name, name: $0.name, value: $0.path) } }
+                    if !all.isEmpty { asked?.ways = [.init(title: "Empty File", name: "")] + all.map { .init(title: $0.name, name: $0.name, value: $0.path) } }
                 }
             }
         }

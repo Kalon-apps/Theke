@@ -29,7 +29,7 @@ import Testing
         #expect(s.selected == [] && s.cursor == "thesis.txt")
         s.picture("nothing chosen")
         await s.press("cmd+backspace")
-        #expect(s.has("D/thesis.txt") && s.status == "Nothing is selected", "\(s.status)")
+        #expect(s.has("D/thesis.txt") && s.status == "No items selected", "\(s.status)")
         await s.press("cmd+r")
         #expect(s.window.renaming == nil)
         await again(s)
@@ -109,7 +109,7 @@ import Testing
         await s.press("cmd+r")
         s.window.renaming!.field.text.stringValue = "b"
         await s.press("return")
-        #expect(s.window.renaming?.field.text.stringValue == "b" && s.status.contains("already “b”"), "\(s.status)")
+        #expect(s.window.renaming?.field.text.stringValue == "b" && s.status.contains("An item named “b” already exists"), "\(s.status)")
         s.picture("taken name")
         s.window.renaming!.field.text.stringValue = "c"
         await s.press("return")

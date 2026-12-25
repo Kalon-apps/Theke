@@ -8,7 +8,7 @@ public struct Tag: Hashable, Sendable {
         case none, gray, green, purple, blue, yellow, red, orange
         /// As the Finder lists them.
         public static let inOrder: [Color] = [.red, .orange, .yellow, .green, .blue, .purple, .gray]
-        public var name: String { self == .none ? "No colour" : String(describing: self).prefix(1).uppercased() + String(describing: self).dropFirst() }
+        public var name: String { self == .none ? "No Color" : String(describing: self).prefix(1).uppercased() + String(describing: self).dropFirst() }
     }
     public let name: String
     public let color: Color

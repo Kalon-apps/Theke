@@ -74,8 +74,8 @@ public struct KeyChord: Hashable, Sendable {
 
     /// Who has this key already, if a program never gets it or should leave it alone.
     public var takenBy: String? {
-        if modifiers.contains(.option), modifiers.isDisjoint(with: [.command, .control]) { return "Option with a key belongs to window managers, and writes special signs" }
-        return KeyChord.ofMacOS.contains(self) ? "\(symbols) belongs to macOS" : nil
+        if modifiers.contains(.option), modifiers.isDisjoint(with: [.command, .control]) { return "Option with a key alone is used by window managers and types special characters" }
+        return KeyChord.ofMacOS.contains(self) ? "\(spelled) is used by macOS" : nil
     }
     private static let ofMacOS = Set([
         "cmd+tab", "cmd+shift+tab", "cmd+space", "cmd+alt+space", "cmd+ctrl+space", "cmd+`", "cmd+h", "cmd+alt+h", "cmd+m", "cmd+shift+3", "cmd+shift+4", "cmd+shift+5", "cmd+shift+6",
@@ -88,7 +88,7 @@ public struct KeyChord: Hashable, Sendable {
         return first.modifiers.isDisjoint(with: [.command, .control, .option]) || possible.count == 1 ? first : possible[1]
     }
 
-    /// As shown in menus: "⇧⌘T", "G", "?".
+    /// As macOS shows them in menus: "⇧⌘T", "G", "?".
     public var symbols: String {
         let isLetter = key.count == 1 && key.lowercased() != key.uppercased()
         if isLetter, modifiers.isSubset(of: .shift) { return modifiers.contains(.shift) ? key.uppercased() : key }
@@ -99,6 +99,18 @@ public struct KeyChord: Hashable, Sendable {
         if modifiers.contains(.command) { text += "⌘" }
         return text + (KeyChord.names[key] ?? key.uppercased())
     }
+
+    /// Written out: "Shift + Cmd + T", "Page Down", "G".
+    public var spelled: String {
+        let names: [(Modifiers, String)] = [(.control, "Ctrl"), (.option, "Option"), (.shift, "Shift"), (.command, "Cmd")]
+        return (names.filter { modifiers.contains($0.0) }.map(\.1) + [KeyChord.words[key] ?? key.uppercased()]).joined(separator: " + ")
+    }
+    private static let words = [
+        "return": "Return", "escape": "Esc", "tab": "Tab", "space": "Space", "backspace": "Backspace", "forwarddelete": "Forward Delete",
+        "left": "Left Arrow", "right": "Right Arrow", "up": "Up Arrow", "down": "Down Arrow", "home": "Home", "end": "End", "pageup": "Page Up", "pagedown": "Page Down",
+        // Too small to be read, or taken for a sign between two keys.
+        "+": "Plus", "-": "Minus", "=": "Equals", ",": "Comma", ".": "Period", "/": "Slash", "`": "Backtick",
+    ]
 }
 
 /// One key or several after each other, written with spaces: "g g".
@@ -111,6 +123,8 @@ extension KeySequence {
         self = chords.compactMap { $0 }
     }
     public var symbols: String { map(\.symbols).joined(separator: " ") }
+    /// "G then H" for two that are pressed one after the other.
+    public var spelled: String { map(\.spelled).joined(separator: " then ") }
     public var written: String { map(\.written).joined(separator: " ") }
     /// One would never get to the other.
     public func collides(with other: KeySequence) -> Bool { starts(with: other) || other.starts(with: self) }
@@ -156,7 +170,7 @@ public struct KeyMap: Sendable {
     public func continuations(of keys: KeySequence) -> [(keys: String, command: Command)] {
         Command.all.flatMap { command in
             self.keys(for: command).filter { $0.count > keys.count && $0.starts(with: keys) }
-                .map { (Array($0[keys.count...]).symbols, command) }
+                .map { (Array($0[keys.count...]).spelled, command) }
         }
     }
 }

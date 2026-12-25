@@ -8,7 +8,7 @@ extension BrowserController {
     func extra(_ command: Command) {
         switch command {
         case .share:
-            guard let view = active, !pane.chosenPaths.isEmpty else { return say("Nothing is selected") }
+            guard let view = active, !pane.chosenPaths.isEmpty else { return say("No items selected") }
             guard !holdsHidden() else { return }
             app.outside.share(pane.chosenPaths, at: pane.shown.cursor.map(view.rect) ?? view.visibleRect, in: view)
         case .show_info: showInfo()
@@ -19,14 +19,14 @@ extension BrowserController {
         case .eject:
             let chosen = isInSidebar ? sidebar.cursor.flatMap { sidebar.rows[$0].disk } : nil
             guard let disk = chosen ?? Disk.holding(pane.folder, in: app.disks) else { return }
-            guard disk.canEject else { return say("“\(disk.name)” belongs to this Mac and can't be taken out") }
+            guard disk.canEject else { return say("“\(disk.name)” can't be ejected") }
             eject(disk.path, disk.name)
         default: break
         }
     }
 
     /// For what was chosen a moment ago: does nothing if the folder has changed since.
-    func ifStillChosen(_ paths: [String], _ work: () -> Void) { if pane.chosenPaths == paths { work() } else { say("This folder has just changed, so nothing was done") } }
+    func ifStillChosen(_ paths: [String], _ work: () -> Void) { if pane.chosenPaths == paths { work() } else { say("This folder has just changed. Nothing was done") } }
 
     // MARK: Info
 
@@ -47,7 +47,7 @@ extension BrowserController {
         let view = InfoView(look, subject, mayLook: app.placesToLook)
         view.change = { [weak self] in if let self, mayChange() { start(.attributes(subject.paths, $0)) } }
         view.editTags = { [weak self] in self?.editTags(of: subject.paths) { self?.show(subject) } }
-        view.copy = { [weak self] in self?.app.outside.copy($0); self?.say("Copied the checksum") }
+        view.copy = { [weak self] in self?.app.outside.copy($0); self?.say("Checksum copied") }
         view.clipboard = { [weak self] in self?.app.outside.clipboardText }
         show(view)
     }
@@ -73,7 +73,7 @@ extension BrowserController {
     func openAlways(_ kind: (ending: String, type: UTType), with program: URL) {
         let name = Paths.name(program.deletingPathExtension().path)
         app.outside.setUsual(program, for: kind.type) { [weak self] isDone in
-            self?.say(isDone ? "“.\(kind.ending)” files open with \(name) from now on" : "macOS did not let \(name) become the usual program for “.\(kind.ending)” files")
+            self?.say(isDone ? "“.\(kind.ending)” files now open with \(name)" : "\(name) can't be set as the default app for “.\(kind.ending)” files")
         }
     }
     /// All programs of this Mac in a list.
@@ -88,9 +88,9 @@ extension BrowserController {
                 Work.end()
                 // By now something else may have been begun.
                 guard let self, acts == self.acts else { return }
-                show(ChoiceView(look, hint: always ? "Always open “.\(kind?.ending ?? "")” with…" : "Open with…", nothing: "No program is called that", all.map { path in
+                show(ChoiceView(look, hint: always ? "Always open “.\(kind?.ending ?? "")” with…" : "Open with…", nothing: "No matching app", all.map { path in
                     let name = String(Paths.name(path).dropLast(4))
-                    return Choice(id: path, title: name, detail: fitting.contains(path) ? "made for this" : "", rank: fitting.contains(path) ? 0 : 1, sign: .program(path)) { [weak self] in
+                    return Choice(id: path, title: name, detail: fitting.contains(path) ? "recommended" : "", rank: fitting.contains(path) ? 0 : 1, sign: .program(path)) { [weak self] in
                         self?.closeOverlays()
                         self?.ifStillChosen(paths) { if always, let kind { self?.openAlways(kind, with: URL(fileURLWithPath: path)) } else { self?.openChosen(with: URL(fileURLWithPath: path)) } }
                     }
@@ -107,8 +107,8 @@ extension BrowserController {
             Choice(id: address, title: title, sign: .symbol("network")) { [weak self] in self?.closeOverlays(); self?.connect(to: address) }
         }
         var all = app.servers.map { line($0, $0) }
-        if !all.isEmpty { all.append(Choice(id: "", title: "Forget these addresses", rank: 1, sign: .symbol("xmark.circle")) { [weak self] in self?.closeOverlays(); self?.app.servers = [] }) }
-        let list = ChoiceView(look, hint: "Address of a server, such as nas.local or smb://nas.local/films", nothing: "Type the address of a server", all)
+        if !all.isEmpty { all.append(Choice(id: "", title: "Clear Recent Servers", words: ["Forget"], rank: 1, sign: .symbol("xmark.circle")) { [weak self] in self?.closeOverlays(); self?.app.servers = [] }) }
+        let list = ChoiceView(look, hint: "Server address, such as nas.local or smb://nas.local/movies", nothing: "Enter a server address", all)
         let known = Set(app.servers)
         list.offers = { text in Server.address(text).map { known.contains(Server.withoutPassword($0)) ? [] : [line($0.absoluteString, "Connect to \(Server.withoutPassword($0))")] } ?? [] }
         return list
@@ -123,16 +123,16 @@ extension BrowserController {
             guard error != nil else { return }
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.say("macOS can't connect to \(shown)") } }
         }
-        say("macOS connects to \(shown). Then it stands with the disks at the left")
+        say("Connecting to \(shown). It will appear under Disks in the sidebar")
     }
 
     func eject(_ path: String, _ name: String) {
         say("Ejecting “\(name)”…")
         app.outside.eject(path) { [weak self] isOut in
             guard let self else { return }
-            guard isOut else { return say("“\(name)” is still in use and was not ejected") }
+            guard isOut else { return say("“\(name)” is in use and can't be ejected") }
             for pane in app.windows.flatMap(\.panes).flatMap(\.sides) where Paths.isInside(pane.folder, path) { pane.go(app.surroundings.home) }
-            say("“\(name)” can be taken out")
+            say("“\(name)” was ejected and can be removed")
         }
     }
 }

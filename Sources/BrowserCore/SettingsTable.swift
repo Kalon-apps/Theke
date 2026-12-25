@@ -23,90 +23,90 @@ public struct SettingRow: Sendable {
 
     public static let sections = ["general", "look", "list", "grid", "columns", "sidebar", "preview", "search"]
     public static let sectionHelp = [
-        "general": "How the program behaves", "look": "How it looks", "list": "The list of files", "grid": "The grid of pictures", "columns": "Folders side by side",
-        "sidebar": "Places at the left", "preview": "The preview beside the files", "search": "Finding names below a folder",
+        "general": "General behavior", "look": "Appearance", "list": "List view", "grid": "Grid view", "columns": "Column view",
+        "sidebar": "Sidebar", "preview": "Preview", "search": "Search",
     ]
 
     public static let all: [SettingRow] = [
-        text("general", "start_in", \.startIn, accepts: "\"home\", \"last\" or a folder", "where a new window begins; \"last\" opens the tabs of the last window again") {
+        text("general", "start_in", \.startIn, accepts: "\"home\", \"last\" or a folder", "what new windows open; \"last\" restores the tabs of the last window") {
             $0 == "home" || $0 == "last" || $0.hasPrefix("/") || $0 == "~" || $0.hasPrefix("~/")
         },
-        choice("general", "keys", \.keyStyle, "normal: letters type a name, everything else is done with arrows and Cmd; vim: letters are keys as well, as in Vim"),
-        choice("general", "typing", \.typing, "with normal keys, what typing a name does: filter this folder, search below it, or jump to the first name that begins so"),
-        flag("general", "single_click", \.singleClick, "open with one click instead of two"),
-        choice("general", "double_click", \.doubleClick, "where a double click opens a folder: here or in a new tab"),
-        choice("general", "return_key", \.returnKey, "what Return does with a file: open it, or change its name as in the Finder; that needs file_changes"),
-        flag("general", "file_changes", \.fileChanges, "let the program change files: copy, move, rename, Trash, undo; when off it can only show them"),
-        flag("general", "ask_before_trash", \.askBeforeTrash, "ask before something goes to the Trash"),
-        flag("general", "recent_places", \.recentPlaces, "keep the folders you have been in, for \"Recent places\"; off also forgets them"),
-        flag("general", "new_tab_in_front", \.newTabInFront, "go to a folder that is opened in a new tab"),
-        text("general", "terminal", \.terminal, accepts: "the name of a program", "the terminal for \"Terminal here\", by its name") { !$0.isEmpty },
+        choice("general", "keys", \.keyStyle, "shortcut style; normal: typing letters finds files; vim: letters are commands, as in Vim"),
+        choice("general", "typing", \.typing, "what typing letters does with keys = \"normal\": filter this folder, search its subfolders, or jump to the first name that starts with them"),
+        flag("general", "single_click", \.singleClick, "open with a single click instead of a double-click"),
+        choice("general", "double_click", \.doubleClick, "a double-click opens a folder here or in a new tab"),
+        choice("general", "return_key", \.returnKey, "what Return does: open the file, or rename it as in Finder (needs file_changes)"),
+        flag("general", "file_changes", \.fileChanges, "allow file changes: copy, move, rename, Trash, undo; when off, files are read-only"),
+        flag("general", "ask_before_trash", \.askBeforeTrash, "ask before moving items to the Trash"),
+        flag("general", "recent_places", \.recentPlaces, "remember recent folders and files; turning it off also clears them"),
+        flag("general", "new_tab_in_front", \.newTabInFront, "switch to new tabs when they open"),
+        text("general", "terminal", \.terminal, accepts: "the name of an app", "the app used by \"Open in Terminal\"") { !$0.isEmpty },
         list("general", "terminal_command", \.terminalCommand, accepts: "a list of words",
-             "for terminals that need a command, such as [\"/opt/homebrew/bin/kitty\", \"--directory\", \"{folder}\"]; wins over terminal"),
+             "custom command for terminals that need one, such as [\"/opt/homebrew/bin/kitty\", \"--directory\", \"{folder}\"]; used instead of terminal"),
 
-        choice("look", "appearance", \.appearance, "auto follows macOS"),
-        text("look", "palette", \.palette, accepts: "\"auto\", \"\(Product.command)\" or the name of a palette",
-             "auto: the colours of Kalon if it is there, or else \(Product.name)'s own; or \(PalettePair.names.map(quoted).joined(separator: ", ")); or the name of a file in palettes beside config.toml, without .json") {
+        choice("look", "appearance", \.appearance, "light or dark; auto follows macOS"),
+        text("look", "palette", \.palette, accepts: "\"auto\", \"\(Product.command)\" or the name of a theme",
+             "color theme; auto: the colors of Kalon if it is installed, otherwise those of \(Product.name); or \(PalettePair.names.map(quoted).joined(separator: ", ")); or the name of a file in the folder palettes next to config.toml, without .json") {
             !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("/")
         },
-        text("look", "accent", \.accent, accepts: "a colour such as \"#8fb8a8\"", "another accent for any palette, also for folders and what is selected; empty means its own") { $0.isEmpty || RGBA(hex: $0) != nil },
-        text("look", "font", \.font, accepts: "the name of a font", "empty means the font of macOS") { _ in true },
-        number("look", "font_size", \.fontSize, 9...24, "in points"),
-        text("look", "mono_font", \.monoFont, accepts: "the name of a font", "for the preview of texts; empty means the one of macOS") { _ in true },
-        choice("look", "icons", \.icons, "simple icons in your colours, or the icons of macOS"),
-        number("look", "corner_radius", \.cornerRadius, 0...24, "how round the panels are; 0 is square"),
-        number("look", "spacing", \.spacing, 0...24, "the space around the panel with the files, in points"),
-        number("look", "transparency", \.transparency, 0...60, "how much of what is behind shines through the window around the files, in percent"),
-        flag("look", "tabs_always", \.tabsAlways, "show the row of tabs even with one tab"),
-        flag("look", "status_line", \.statusLine, "show the line at the bottom"),
-        flag("look", "path_in_full", \.pathInFull, "show the whole path from the disk on, not from Home"),
-        flag("look", "motion", \.motion, "questions and lists fade in, for an eighth of a second; never when macOS is set to reduce motion"),
+        text("look", "accent", \.accent, accepts: "a color such as \"#8fb8a8\"", "accent color, also for folders and the selection; empty uses the one of the theme") { $0.isEmpty || RGBA(hex: $0) != nil },
+        text("look", "font", \.font, accepts: "the name of a font", "empty uses the system font") { _ in true },
+        number("look", "font_size", \.fontSize, 9...24, "font size in points"),
+        text("look", "mono_font", \.monoFont, accepts: "the name of a font", "monospaced font for text previews; empty uses the one of macOS") { _ in true },
+        choice("look", "icons", \.icons, "simple: icons in the theme colors; system: the icons of macOS"),
+        number("look", "corner_radius", \.cornerRadius, 0...24, "corner radius of the panels; 0 is square"),
+        number("look", "spacing", \.spacing, 0...24, "space around the files, in points"),
+        number("look", "transparency", \.transparency, 0...60, "transparency of the window around the files, in percent"),
+        flag("look", "tabs_always", \.tabsAlways, "show the tab bar even with one tab"),
+        flag("look", "status_line", \.statusLine, "show the status bar"),
+        flag("look", "path_in_full", \.pathInFull, "show the full path from the disk instead of from Home"),
+        flag("look", "motion", \.motion, "animations: dialogs and lists fade in briefly; always off when macOS is set to reduce motion"),
 
-        choice("list", "view", \.view, "how a new window shows folders"),
-        number("list", "row_height", \.rowHeight, 18...80, "in points"),
-        number("list", "icon_size", \.iconSize, 10...64, "in points"),
+        choice("list", "view", \.view, "default view"),
+        number("list", "row_height", \.rowHeight, 18...80, "row height in points"),
+        number("list", "icon_size", \.iconSize, 10...64, "icon size in points"),
         SettingRow(section: "list", name: "columns", accepts: "a list out of " + Settings.Column.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", "),
-                   help: "what stands beside the name, in this order", read: { value, settings in
+                   help: "visible columns, in this order", read: { value, settings in
                        guard let columns = value.array?.map({ $0.string.flatMap(Settings.Column.init(rawValue:)) }), !columns.contains(nil),
                              Set(columns).count == columns.count else { return false }
                        settings.columns = columns.compactMap { $0 }
                        return true
                    }, write: { write($0.columns.map(\.rawValue)) }, control: .list(Settings.Column.allCases.map(\.rawValue))),
         width(.kind), width(.size), width(.changed), width(.created), width(.added), width(.items), width(.tags), width(.permissions), width(.owner),
-        choice("list", "sort", \.sortBy, "the usual order"),
-        flag("list", "reverse", \.sortReversed, "turn the order around"),
-        choice("list", "group", \.group, "headings in list and grid: by kind, by date changed or by size"),
-        flag("list", "folders_first", \.foldersFirst, "folders before files"),
-        flag("list", "hidden_last", \.hiddenLast, "hidden files after all others"),
+        choice("list", "sort", \.sortBy, "sort by"),
+        flag("list", "reverse", \.sortReversed, "reverse the sort order"),
+        choice("list", "group", \.group, "group items in list and grid view by kind, date modified or size"),
+        flag("list", "folders_first", \.foldersFirst, "show folders first"),
+        flag("list", "hidden_last", \.hiddenLast, "show hidden files last"),
         flag("list", "show_hidden", \.showHidden, "show hidden files"),
-        flag("list", "remember_per_folder", \.rememberPerFolder, "each folder keeps the view, order and grouping chosen in it"),
-        choice("list", "long_names", \.longNames, "where a name that is too long is cut"),
-        choice("list", "dates", \.dates, "\"Yesterday 19:34\", \"2026-12-03 19:34\" or \"3 weeks ago\""),
-        choice("list", "clock", \.clock, "\"19:34\" or \"7:34 pm\""),
-        choice("list", "sizes", \.sizes, "1 MB as 1000 KB, as macOS counts, or 1 MiB as 1024 KiB"),
-        flag("list", "pictures", \.listPictures, "show small pictures of images, films and PDFs instead of their icons"),
+        flag("list", "remember_per_folder", \.rememberPerFolder, "remember view, sort order and groups for each folder"),
+        choice("list", "long_names", \.longNames, "where long names are truncated"),
+        choice("list", "dates", \.dates, "date format: \"Yesterday 19:34\", \"2026-12-03 19:34\" or \"3 weeks ago\""),
+        choice("list", "clock", \.clock, "time format: \"19:34\" or \"7:34 pm\""),
+        choice("list", "sizes", \.sizes, "size units: 1 MB is 1000 KB, as in macOS, or 1 MiB is 1024 KiB"),
+        flag("list", "pictures", \.listPictures, "show thumbnails of images, movies and PDFs instead of icons"),
 
-        number("grid", "size", \.gridSize, 32...256, "of the pictures, in points; \"Bigger\" and \"Smaller\" change it"),
+        number("grid", "size", \.gridSize, 32...256, "thumbnail size in points; \"Zoom In\" and \"Zoom Out\" change it"),
 
-        number("columns", "width", \.millerWidth, 120...800, "of each column, in points; they are made to fill the window, so it is about this"),
-        number("columns", "row_height", \.millerRowHeight, 18...80, "in points"),
-        flag("columns", "show_parents", \.millerParents, "begin with the folders above the one you are in"),
+        number("columns", "width", \.millerWidth, 120...800, "column width in points; approximate, because the columns fill the window"),
+        number("columns", "row_height", \.millerRowHeight, 18...80, "row height in points"),
+        flag("columns", "show_parents", \.millerParents, "also show the parent folders"),
 
         flag("sidebar", "show", \.sidebar, "show the sidebar"),
-        number("sidebar", "width", \.sidebarWidth, 140...400, "in points"),
+        number("sidebar", "width", \.sidebarWidth, 140...400, "sidebar width in points"),
         list("sidebar", "places", \.places, accepts: "a list of folders",
              known: ["home", "desktop", "documents", "downloads", "pictures", "music", "movies", "applications", "icloud", "trash"],
-             "\"home\", \"desktop\", \"documents\", \"downloads\", \"pictures\", \"music\", \"movies\", \"applications\", \"icloud\", \"trash\" or any path"),
+             "\"home\", \"desktop\", \"documents\", \"downloads\", \"pictures\", \"music\", \"movies\", \"applications\", \"icloud\", \"trash\" or any folder path"),
         flag("sidebar", "disks", \.disks, "show the disks"),
-        choice("sidebar", "disk_images", \.diskImages, "mounted disk images such as installers: several folded into one row, all of them, or none"),
+        choice("sidebar", "disk_images", \.diskImages, "mounted disk images, such as installers: several folded into one row, all of them, or none"),
 
-        flag("preview", "show", \.preview, "show the preview when there is room"),
-        number("preview", "width", \.previewWidth, 200...800, "in points"),
-        choice("preview", "side", \.previewSide, "of the files on which it stands"),
-        flag("preview", "text", \.previewText, "show the beginning of texts"),
-        flag("preview", "pictures", \.previewPictures, "show small pictures of files"),
+        flag("preview", "show", \.preview, "show the preview when the window is wide enough"),
+        number("preview", "width", \.previewWidth, 200...800, "preview width in points"),
+        choice("preview", "side", \.previewSide, "position beside the files"),
+        flag("preview", "text", \.previewText, "show the contents of text files"),
+        flag("preview", "pictures", \.previewPictures, "show thumbnails"),
 
-        number("search", "limit", \.searchLimit, 100...100_000, "a search stops after this many finds"),
+        number("search", "limit", \.searchLimit, 100...100_000, "maximum number of search results"),
     ]
 
     // MARK: Kinds of rows
@@ -158,7 +158,7 @@ public struct SettingRow: Sendable {
     }
 
     private static func width(_ column: Settings.Column) -> SettingRow {
-        SettingRow(section: "list", name: column.rawValue + "_width", accepts: "a number from 40 to 600", help: "of the column, in points", read: { value, settings in
+        SettingRow(section: "list", name: column.rawValue + "_width", accepts: "a number from 40 to 600", help: "width of the column \(column.title), in points", read: { value, settings in
             guard let number = value.double, (40...600).contains(number) else { return false }
             settings.widths[column] = number
             return true

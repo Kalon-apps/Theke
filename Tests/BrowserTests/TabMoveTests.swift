@@ -21,7 +21,7 @@ import Testing
         s.home.file("Documents/late.txt")
         #expect(await s.until { new.pane.shown.count == s.pane.shown.count && s.rows.contains("late.txt") })
         new.run(.tab_to_window)
-        #expect(s.app.windows.count == 2 && new.status.content.left.contains("no other tab"))
+        #expect(s.app.windows.count == 2 && new.status.content.left.contains("only one tab"))
     }
     @Test func bothSidesGoAlong() async {
         let s = await Stage(.ordinary(), at: "Documents", vim: false)
@@ -39,11 +39,11 @@ import Testing
             try #require(NSEvent.mouseEvent(with: kind, location: tabs.convert(CGPoint(x: tab.midX, y: y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: tabs.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         }
         tabs.mouseDown(with: try event(.leftMouseDown, tab.midY)); tabs.mouseDragged(with: try event(.leftMouseDragged, 150))
-        #expect(s.status == "Let go to give “Documents” a window of its own")
+        #expect(s.status == "Release to move “Documents” to a new window")
         s.picture("tab-away")
         // Back in the row nothing happens.
         tabs.mouseDragged(with: try event(.leftMouseDragged, tab.midY)); tabs.mouseUp(with: try event(.leftMouseUp, tab.midY)); await s.settle()
-        #expect(s.app.windows.count == 1 && !s.status.contains("Let go"))
+        #expect(s.app.windows.count == 1 && !s.status.contains("Release"))
         tabs.mouseDown(with: try event(.leftMouseDown, tab.midY)); tabs.mouseDragged(with: try event(.leftMouseDragged, 150)); tabs.mouseUp(with: try event(.leftMouseUp, 150)); await s.settle()
         let new = try #require(s.app.windows.last)
         #expect(s.app.windows.count == 2 && titles(new) == ["Documents"] && titles(s.window) == ["Home"])
@@ -67,15 +67,15 @@ import Testing
         let s = await Stage(.ordinary(), at: "Downloads", vim: false)
         await s.press("return down return")
         s.window.go(s.home.path); await s.settle(); s.window.run(.recent_files); await s.settle()
-        #expect(s.window.palette?.found.map(\.title) == ["three.jpg", "one.jpg", "Forget all recent files and places"])
+        #expect(s.window.palette?.found.map(\.title) == ["three.jpg", "one.jpg", "Clear Recent Files and Folders"])
         s.picture("recent-files")
         await s.press("o n e return")
         #expect(s.outside.notes.last == "open \(s.home.path)/Downloads/one.jpg" && s.app.recentFiles.first?.hasSuffix("/one.jpg") == true)
         s.home.remove("Downloads/one.jpg"); s.window.run(.recent_files); await s.settle(); await s.press("return")
-        #expect(s.status.contains("not there any more"))
+        #expect(s.status.contains("no longer exists"))
         s.window.run(.recent_files); await s.settle(); await s.press("cmd+return")
         #expect(s.folder == "/Downloads" && s.window.panes.count == 2)
-        s.window.run(.recent_files); await s.settle(); await s.press("f o r g e t return")
+        s.window.run(.recent_files); await s.settle(); await s.press("c l e a r return")
         #expect(s.app.recentFiles.isEmpty && s.app.recent.isEmpty)
     }
     @Test func nothingIsKeptWhenItIsOff() async {
@@ -89,7 +89,7 @@ import Testing
         s.pane.shown.setCursor(s.rows.firstIndex(of: "way")); s.window.run(.show_original); await s.settle()
         #expect(s.folder == "/Documents" && s.cursor == "Notes")
         s.window.go(t.path); await s.settle(); s.pane.shown.setCursor(s.rows.firstIndex(of: "Empty")); s.window.run(.show_original); await s.settle()
-        #expect(s.folder == "" && s.status.contains("no link and no alias"))
+        #expect(s.folder == "" && s.status.contains("not a link or an alias"))
     }
     /// At the next start one of the folders is gone, and there are many of them.
     @Test func manyTabsComeBackAndAFolderThatIsGoneDoesNoHarm() async {

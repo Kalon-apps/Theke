@@ -36,19 +36,19 @@ public struct Palette: Equatable, Sendable {
 
         public var help: String {
             switch self {
-            case .window: return "behind the sidebar and the top row"
-            case .panel: return "behind the files"
-            case .field: return "behind the path, the search, the tab in front and the preview of a text"
-            case .line: return "thin lines, and the empty part of a disk's bar"
-            case .text: return "names"
-            case .muted: return "everything less important than a name"
-            case .accent: return "where you are: the place, the view, the frame around the cursor"
-            case .on_accent: return "text and icons on the accent"
-            case .selection: return "behind selected files"
+            case .window: return "background of the sidebar and the toolbar"
+            case .panel: return "background of the files"
+            case .field: return "background of the path, the search field, the current tab and text previews"
+            case .line: return "separators, and the free part of a disk's bar"
+            case .text: return "file names and other text"
+            case .muted: return "secondary text"
+            case .accent: return "accent color: the current location and view, and the frame around the marked item"
+            case .on_accent: return "text and icons on the accent color"
+            case .selection: return "background of selected files"
             case .on_selection: return "text on selected files"
             case .folder: return "folder icons"
             case .file: return "file icons"
-            case .warning: return "mistakes, and disks that are nearly full"
+            case .warning: return "errors, and disks that are nearly full"
             }
         }
     }
@@ -91,16 +91,16 @@ public struct ColorChoice: Equatable, Sendable {
             for (name, value) in table {
                 let key = parent.isEmpty ? name : parent + "." + name
                 if into == \.always, name == "light" || name == "dark" {
-                    guard let sub = value.table else { mistakes.append((key, "\"\(name)\" must be a table of colours")); continue }
+                    guard let sub = value.table else { mistakes.append((key, "\"\(name)\" must be a table of colors")); continue }
                     read(sub, key, name == "light" ? \.light : \.dark)
                 } else if let role = Palette.Role(rawValue: name) {
                     guard let color = value.string.flatMap(RGBA.init(hex:)) else {
-                        mistakes.append((key, "\"\(name)\" must be a colour such as \"#d8b4a0\""))
+                        mistakes.append((key, "\"\(name)\" must be a color such as \"#d8b4a0\""))
                         continue
                     }
                     self[keyPath: into][role] = color
                 } else {
-                    mistakes.append((key, "\"\(name)\" is not a colour" + Nearest.hint(name, Palette.Role.allCases.map(\.rawValue))))
+                    mistakes.append((key, "\"\(name)\" is not a color" + Nearest.hint(name, Palette.Role.allCases.map(\.rawValue))))
                 }
             }
         }

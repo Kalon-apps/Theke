@@ -23,12 +23,12 @@ extension BrowserController {
         guard offer(info, on: folder) != [] else { return false }
         let promises = app.outside.promises(on: board)
         if promises.isEmpty {
-            guard let clip = Clip(board) else { say("What was dropped can't be kept as a file"); return false }
+            guard let clip = Clip(board) else { say("The dropped content can't be saved as a file"); return false }
             spring.dropped()
             write(clip, in: folder)
             return true
         }
-        guard let landing = Landing(in: app.outside.landingPlace) else { say("There is no place for passing files"); return false }
+        guard let landing = Landing(in: app.outside.landingPlace) else { say("Temporary files can't be created"); return false }
         spring.dropped()
         awaited += promises.count
         app.passing[landing.folder] = landing
@@ -44,10 +44,10 @@ extension BrowserController {
             guard let self, !self.isClosed, !files.isEmpty else {
                 landing.takeAway()
                 let window = self.flatMap { $0.isClosed ? nil : $0 } ?? app?.frontWindow
-                window?.say(files.isEmpty ? "The other program did not hand anything over" : "The window was closed before the files came; nothing was copied")
+                window?.say(files.isEmpty ? "The other app didn't send any files" : "The window was closed before the files arrived. Nothing was copied")
                 return
             }
-            start(.copy(files, to: folder), note: isWhole ? nil : "Not everything was handed over") { _ in landing.takeAway() }
+            start(.copy(files, to: folder), note: isWhole ? nil : "Some files were not received") { _ in landing.takeAway() }
         }
         let soFar = app.outside.receive(promises, into: landing.folder) { files, isWhole in end(files, isWhole) }
         // A long film may take its time, but it grows.

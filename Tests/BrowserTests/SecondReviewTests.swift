@@ -75,7 +75,7 @@ import Testing
         s.pane.shown.setCursor(s.pane.shown.row(named: "link")); s.window.pane(s.pane, changed: .selection); await s.settle()
         #expect(!s.window.columns.shownFolders.contains { $0.hasSuffix("/link") })
         await s.press("F plan return")
-        #expect(s.rows.isEmpty && s.status.contains("without Documents, Downloads"), "\(s.status)")
+        #expect(s.rows.isEmpty && s.status.contains("not searched: Documents, Downloads"), "\(s.status)")
         await s.press("escape")
         s.window.go(home.path + "/Documents"); await s.settle()
         s.window.go(home.path); await s.settle()
@@ -99,7 +99,7 @@ import Testing
         let s = await Stage(.ordinary(), at: "Downloads")
         await s.press("cmd+a")
         s.pane.shown.invert()
-        #expect(s.pane.shown.selectedCount == 0 && s.window.openWithMenu().items.first?.title == "Nothing is selected")
+        #expect(s.pane.shown.selectedCount == 0 && s.window.openWithMenu().items.first?.title == "No Items Selected")
     }
 
     @Test func theTabInFrontAndTheButtonAreAlwaysThere() async {

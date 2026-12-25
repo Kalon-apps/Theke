@@ -46,14 +46,14 @@ private final class Giver: NSObject, NSFilePromiseProviderDelegate {
         let s = await stage(), drag = promise(s, [("gone.txt", nil)])
         #expect(s.window.list.draggingUpdated(over(s, "Empty", drag)) == .copy)
         #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
-        #expect(await s.until { s.status.contains("did not hand anything over") }, "\(s.status)")
+        #expect(await s.until { s.status.contains("didn't send any files") }, "\(s.status)")
         #expect(!s.has("Empty/gone.txt"))
     }
     @Test func aPartThatIsMissingIsSaid() async {
         let s = await stage(), drag = promise(s, [("one.txt", "one"), ("gone.txt", nil)])
         _ = s.window.list.draggingUpdated(over(s, "Empty", drag))
         #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
-        #expect(await s.until { s.has("Empty/one.txt") && s.status.contains("Not everything was handed over") }, "\(s.status)")
+        #expect(await s.until { s.has("Empty/one.txt") && s.status.contains("Some files were not received") }, "\(s.status)")
     }
     /// One sees that it still waits, and is told when nothing comes. No half file stays, neither here nor on the way.
     @Test func anOtherProgramThatNeverAnswers() async {
@@ -62,12 +62,12 @@ private final class Giver: NSObject, NSFilePromiseProviderDelegate {
         let hand = s.outside.handOver
         s.outside.handOver = { folder in try! Data("half".utf8).write(to: URL(fileURLWithPath: folder + "/slow.bin")); return hand(folder) }
         #expect(s.window.list.draggingUpdated(over(s, "Empty", drag)) == .copy && s.window.list.performDragOperation(over(s, "Empty", drag)))
-        #expect(s.status == "Waiting for a file from the other program…")
+        #expect(s.status == "Waiting for a file from the other app…")
         // As long as something comes, one goes on waiting.
         let way = s.home.path + "/passing", folder = try! FileManager.default.contentsOfDirectory(atPath: way)[0]
         for n in 1...4 { try? await Task.sleep(for: .milliseconds(500)); try? Data(String(repeating: "x", count: n * 100).utf8).write(to: URL(fileURLWithPath: way + "/" + folder + "/slow.bin")) }
         #expect(s.status.hasPrefix("Waiting"))
-        #expect(await s.until { s.status.contains("did not hand anything over") }, "\(s.status)")
+        #expect(await s.until { s.status.contains("didn't send any files") }, "\(s.status)")
         #expect((try? FileManager.default.contentsOfDirectory(atPath: s.home.path + "/Empty")) == [] && (try? FileManager.default.contentsOfDirectory(atPath: s.home.path + "/passing")) == [])
     }
     @Test func aTextAndAPictureBecomeFiles() async {
@@ -105,14 +105,14 @@ private final class Giver: NSObject, NSFilePromiseProviderDelegate {
         let s = await stage(), drag = promise(s, [("one.txt", "one"), ("two.txt", "two"), ("never.txt", nil)])
         (s.outside.isHandingOver, s.outside.handingOver) = (false, 0.4)
         _ = s.window.list.draggingUpdated(over(s, "Empty", drag)); #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
-        #expect(await s.until { s.has("Empty/one.txt") && s.has("Empty/two.txt") && s.status.contains("Not everything was handed over") }, "\(s.status)")
+        #expect(await s.until { s.has("Empty/one.txt") && s.has("Empty/two.txt") && s.status.contains("Some files were not received") }, "\(s.status)")
     }
     /// Closing asks once, as with a copy, and the half file goes with the program.
     @Test func leavingWhileItWaits() async {
         let s = await stage(), drag = promise(s, [("half.txt", "half")])
         (s.outside.isHandingOver, s.outside.handingOver) = (false, 1)
         _ = s.window.list.draggingUpdated(over(s, "Empty", drag)); #expect(s.window.list.performDragOperation(over(s, "Empty", drag)))
-        #expect(!s.window.windowShouldClose(s.window.window) && s.status.contains("still hands something over"), "\(s.status)")
+        #expect(!s.window.windowShouldClose(s.window.window) && s.status.contains("still sending files"), "\(s.status)")
         #expect(s.app.applicationShouldTerminate(.shared) == .terminateNow, "asked again, it goes")
         s.app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
         #expect((try? FileManager.default.contentsOfDirectory(atPath: s.home.path + "/passing")) == [])

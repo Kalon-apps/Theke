@@ -26,7 +26,7 @@ import Testing
         await s.press("cmd+left")
         #expect(s.cursor == "Notes" && paths(s) == ["Notes", "plan.txt"] && s.selected == ["Notes"])
         await s.press("down cmd+right")
-        #expect(s.status == "Only a folder can be opened in the list")
+        #expect(s.status == "Only a folder can be expanded")
     }
     @Test func inLight() async {
         let s = await documents(dark: false)
@@ -78,7 +78,7 @@ import Testing
         s.window.run(.view_grid); await s.settle()
         #expect(paths(s) == ["Notes", "plan.txt"] && s.cursor == "Notes" && s.pane.opened.isEmpty)
         await s.press("cmd+right")
-        #expect(s.status == "Folders open inside the list only")
+        #expect(s.status == "Folders can only be expanded in List view")
         s.window.run(.view_list); await s.settle()
         await s.press("cmd+right down down return")
         await s.press("cmd+up cmd+down")

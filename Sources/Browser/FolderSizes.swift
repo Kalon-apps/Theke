@@ -31,7 +31,7 @@ extension BrowserController {
     func measureFolders() {
         let pane = pane, shown = pane.shown, chosen = shown.selectedCount > 1 ? shown.selectedRows : Array(shown.rows.indices)
         let rows = chosen.filter { shown.entry($0).flags.contains(.folder) }
-        guard !rows.isEmpty else { return say("There are no folders here to measure") }
+        guard !rows.isEmpty else { return say("There are no folders here") }
         let names = Dictionary(uniqueKeysWithValues: rows.map { (pane.path($0), shown.relativePath($0)) }), stop = StopSign()
         pane.stopMeasuring()
         pane.measuring = (stop, 0)
@@ -44,8 +44,8 @@ extension BrowserController {
             pane.measuring = isLast ? nil : (stop, all.bytes)
             self.pane(pane, changed: .rows)
             guard isLast else { return }
-            self.pane(pane, says: "Measured \(Wording.count(known.count, "folder")), \(look.settings.wording.size(all.bytes))"
-                + (all.leftOut > 0 ? ". \(Wording.count(all.leftOut, "folder")) could not be looked into" : ""))
+            self.pane(pane, says: "Calculated \(Wording.count(known.count, "folder")), \(look.settings.wording.size(all.bytes))"
+                + (all.leftOut > 0 ? ". \(Wording.count(all.leftOut, "folder")) could not be opened" : ""))
         }
     }
 }

@@ -26,12 +26,12 @@ extension BrowserController {
         let folders = app.outside.files(on: info.draggingPasteboard), home = app.surroundings.home
         spring.dropped()
         let isWritten = app.changePins { pins in for folder in folders { pins.put(folder, before: before, home: home) } }
-        say(!isWritten ? "The file with the pins can't be written" : folders.count == 1 ? "“\(Paths.name(folders[0]))” is pinned" : "\(folders.count) folders are pinned")
+        say(!isWritten ? "The pinned folders can't be saved" : folders.count == 1 ? "“\(Paths.name(folders[0]))” pinned to the sidebar" : "\(folders.count) folders pinned to the sidebar")
         return isWritten
     }
 
     func movePin(_ folder: String, before: String?) {
         let home = app.surroundings.home
-        if !app.changePins({ $0.put(folder, before: before, home: home) }) { say("The file with the pins can't be written") }
+        if !app.changePins({ $0.put(folder, before: before, home: home) }) { say("The pinned folders can't be saved") }
     }
 }

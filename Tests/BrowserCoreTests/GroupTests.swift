@@ -37,7 +37,7 @@ import Testing
     }
     @Test func kindsWithFoldersFirst() {
         let l = listing([("a.txt", Date(), 1, []), ("b.jpg", Date(), 1, []), ("z", Date(), 1, .folder), ("c.qq", Date(), 1, []), ("d", Date(), 1, [])])
-        #expect(Grouping.kind.groups(l).titles == ["Folders", "Other files", "Pictures", "QQ files", "Texts"])
+        #expect(Grouping.kind.groups(l).titles == ["Folders", "Images", "Other files", "QQ files", "Texts"])
     }
 
     @Test func theModelShowsGroupAfterGroupAndKeepsTheOrderWithin() {
@@ -46,7 +46,7 @@ import Testing
         m.setCursor(m.row(named: "c.txt"))
         m.setGrouping(.kind)
         #expect((0..<m.count).map(m.name) == ["e", "b.jpg", "d.jpg", "a.txt", "c.txt"])
-        #expect(m.headings.map(\.title) == ["Folders", "Pictures", "Texts"] && m.headings.map(\.row) == [0, 1, 3])
+        #expect(m.headings.map(\.title) == ["Folders", "Images", "Texts"] && m.headings.map(\.row) == [0, 1, 3])
         #expect(m.cursor == 4, "the cursor stays on its item")
         m.setSort(Sort(key: .name, reversed: true))
         #expect((0..<m.count).map(m.name) == ["e", "d.jpg", "b.jpg", "c.txt", "a.txt"])

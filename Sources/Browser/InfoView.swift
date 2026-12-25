@@ -104,9 +104,9 @@ import FileWorker
     }
     private func compare(_ sum: String) {
         switch clipboard().flatMap({ Checksum.isNamed(sum, in: $0) }) {
-        case true?: compared = ("The same as on the clipboard", true)
-        case false?: compared = ("Not the same as on the clipboard", false)
-        case nil: compared = ("There is no SHA-256 on the clipboard", false)
+        case true?: compared = ("Matches the clipboard", true)
+        case false?: compared = ("Does not match the clipboard", false)
+        case nil: compared = ("The clipboard has no SHA-256 checksum", false)
         }
         rebuild()
     }
@@ -124,19 +124,19 @@ import FileWorker
 
     private func lines() -> [Line] {
         guard let i = info else { return [] }
-        guard i.count > 0 else { return [Line(label: "Where", text: "It is no longer there", role: .muted)] }
+        guard i.count > 0 else { return [Line(label: "Location", text: "It no longer exists", role: .muted)] }
         let w = look.settings.wording, isOne = subject.paths.count == 1
         var all: [Line] = []
         if i.folders > 0 { all.append(folderSize(i, w)) } else if i.files > 0 { all.append(Line(label: "Size", text: w.size(i.bytes))) }
-        if let pixels { all.append(Line(label: "Pixels", text: pixels)) }
-        if let goal = i.goal { all.append(Line(label: "Leads to", text: goal)) }
-        all.append(Line(label: "Where", text: subject.place))
+        if let pixels { all.append(Line(label: "Dimensions", text: pixels)) }
+        if let goal = i.goal { all.append(Line(label: "Original", text: goal)) }
+        all.append(Line(label: "Location", text: subject.place))
         if isOne {
-            for (name, date) in [("Created", i.created), ("Changed", i.changed), ("Added", i.added), ("Opened", i.opened)] where date > 0 { all.append(Line(label: name, text: w.exactDate(date))) }
+            for (name, date) in [("Created", i.created), ("Modified", i.changed), ("Added", i.added), ("Opened", i.opened)] where date > 0 { all.append(Line(label: name, text: w.exactDate(date))) }
         }
         let mayChange = i.locked != .all
         let tags = i.tags.map(\.tag)
-        all.append(Line(label: "Tags", text: tags.isEmpty ? "None" : "", role: .muted, tags: tags, isNew: true, controls: [(.button("Edit"), "Edit the tags", mayChange, { [weak self] in self?.editTags() })]))
+        all.append(Line(label: "Tags", text: tags.isEmpty ? "None" : "", role: .muted, tags: tags, isNew: true, controls: [(.button("Edit"), "Edit Tags", mayChange, { [weak self] in self?.editTags() })]))
         all.append(Line(label: "Locked", controls: [(.flag(i.locked), "Locked, \(word(i.locked))", true, { [weak self] in self?.change(.lock(i.locked != .all)) })]))
         if i.hasPermissions { all += permissions(i, mayChange) }
         if isOne, i.hasContent {
@@ -154,22 +154,22 @@ import FileWorker
 
     private func folderSize(_ i: FileInfo, _ w: Wording) -> Line {
         switch size {
-        case .unknown: return Line(label: "Size", controls: [(.button("Measure"), "Measure the size", true, { [weak self] in self?.measure() })])
+        case .unknown: return Line(label: "Size", controls: [(.button("Calculate"), "Calculate the size", true, { [weak self] in self?.measure() })])
         case .working(let s):
-            return Line(label: "Size", text: "\(w.size(s.bytes + i.bytes)) so far", controls: [(.button("Stop"), "Stop measuring", true, { [weak self] in self?.measuring?.raise(); self?.size = .unknown; self?.rebuild() })])
+            return Line(label: "Size", text: "\(w.size(s.bytes + i.bytes)) so far", controls: [(.button("Stop"), "Stop calculating", true, { [weak self] in self?.measuring?.raise(); self?.size = .unknown; self?.rebuild() })])
         case .known(let s):
-            return Line(label: "Size", text: w.size(s.bytes + i.bytes) + (subject.paths.count == 1 ? ", \(Wording.count(s.items, "item"))" : "") + (s.leftOut > 0 ? ", without \(Wording.count(s.leftOut, "closed folder"))" : ""))
+            return Line(label: "Size", text: w.size(s.bytes + i.bytes) + (subject.paths.count == 1 ? ", \(Wording.count(s.items, "item"))" : "") + (s.leftOut > 0 ? ", without \(Wording.count(s.leftOut, "inaccessible folder"))" : ""))
         }
     }
 
     private func permissions(_ i: FileInfo, _ mayChange: Bool) -> [Line] {
-        let run = i.files == 0 ? "Open" : i.folders == 0 ? "Run" : "Run, open"
-        var all = [Line(label: "Who may", isHeading: true, isNew: true, controls: ["Read", "Write", run].map { (.button($0), $0, false, {}) })]
+        let run = i.files == 0 ? "Open" : i.folders == 0 ? "Run" : "Run/Open"
+        var all = [Line(label: "Permissions", isHeading: true, isNew: true, controls: ["Read", "Write", run].map { (.button($0), $0, false, {}) })]
         let mine = i.isMine ? "You" : i.owner ?? "Owners"
         for (who, shift) in [(mine, 6), ("Group" + (i.group.map { " “\($0)”" } ?? ""), 3), ("Everyone", 0)] as [(String, UInt16)] {
             all.append(Line(label: who, controls: zip([4, 2, 1] as [UInt16], ["read", "write", run.lowercased()]).map { bit, what in
                 let bit = bit << shift, now = i.has(bit)
-                return (.box(now), "\(who) may \(what), \(word(now))", mayChange && i.isMine, { [weak self] in self?.change(now == .all ? .permissions(deny: bit) : .permissions(allow: bit)) })
+                return (.box(now), "\(who), \(what), \(word(now))", mayChange && i.isMine, { [weak self] in self?.change(now == .all ? .permissions(deny: bit) : .permissions(allow: bit)) })
             }))
         }
         return all
@@ -178,8 +178,8 @@ import FileWorker
     private func checksum() -> [Line] {
         let start: @MainActor () -> Void = { [weak self] in self?.workOutSum() }
         switch sum {
-        case .unknown: return [Line(label: "SHA-256", controls: [(.button("Work out"), "Work out the SHA-256 checksum", true, start)])]
-        case .failed: return [Line(label: "SHA-256", text: "It can't be read", role: .muted, controls: [(.button("Again"), "Try again", true, start)])]
+        case .unknown: return [Line(label: "SHA-256", controls: [(.button("Calculate"), "Calculate the SHA-256 checksum", true, start)])]
+        case .failed: return [Line(label: "SHA-256", text: "It can't be read", role: .muted, controls: [(.button("Try Again"), "Try again", true, start)])]
         case .working(let part):
             return [Line(label: "SHA-256", text: "\(Int(part * 100)) %", controls: [(.button("Stop"), "Stop the checksum", true, { [weak self] in self?.summing?.raise(); self?.sum = .unknown; self?.rebuild() })])]
         case .known(let sum):

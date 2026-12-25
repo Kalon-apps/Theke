@@ -58,7 +58,7 @@ import Testing
     @Test func aSentenceBeginsWithACapitalLetter() async {
         let s = await Stage.changing(at: "Documents")
         s.window.finished(Outcome(title: "Compress", problems: [.init(name: "", trouble: .colon)]), "", isAlone: false, since: .now()); await s.settle()
-        #expect((s.status + (s.question ?? []).joined()).contains("Not done. The Finder"), "\(s.status)")
+        #expect((s.status + (s.question ?? []).joined()).contains("Failed. A name"), "\(s.status)")
     }
     @Test func nothingNewIsMadeInTheTrash() async {
         let s = await Stage.changing(at: "Downloads", vim: false)
@@ -103,7 +103,7 @@ import Testing
         rule.isPattern = true; rule.find = #"(\w+\s?)+:"#
         let items = (0..<50).map { RenameRule.Item(name: "Rechnung Dezember Nachtrag Muster GmbH \($0).pdf", ending: ".pdf", changed: 1) }, began = Date()
         let preview = rule.preview(items, others: [], ignoresCase: true) { _, _ in nil }
-        #expect(preview.mistake == "This pattern takes too long" && !preview.isReady && Date().timeIntervalSince(began) < 5)
+        #expect(preview.mistake == "The regular expression takes too long" && !preview.isReady && Date().timeIntervalSince(began) < 5)
     }
     @Test func aPatternOvertakenByTypingEnds() {
         var rule = RenameRule()

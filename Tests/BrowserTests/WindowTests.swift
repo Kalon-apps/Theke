@@ -235,7 +235,7 @@ import Testing
         let s = await Stage(.ordinary())
         s.haveBeen(in: "Documents")
         await s.press("cmd+f plan")
-        #expect(s.rows.isEmpty && s.window.message.content?.button == "Search below this folder")
+        #expect(s.rows.isEmpty && s.window.message.content?.button == "Search Subfolders")
         await s.press("cmd+f")
         #expect(s.rows == ["plan.txt"])
     }
@@ -293,7 +293,7 @@ import Testing
     }
     @Test func anEmptyFolder() async {
         let s = await Stage(.ordinary(), at: "Empty")
-        #expect(s.window.message.content?.title == "Empty")
+        #expect(s.window.message.content?.title == "Folder Is Empty")
         for key in ["j", "k", "G", "l", "return", "s", "v", "shift+down", "cmd+a", "*", "cmd+c", "c", "O", "space", "ctrl+d", "T", "escape"] { await s.press(key) }
         #expect(s.folder == "/Empty")
     }
@@ -349,7 +349,7 @@ import Testing
         #expect(s.cursor == "Downloads" && s.folder == "")
         await click(s.window.list, s.window.list.rect(1), 2)
         #expect(s.folder == "/Downloads")
-        await click(s.window.header, "Sort by size")
+        await click(s.window.header, "Sort by Size")
         #expect(s.rows.first == "three.jpg")
         await click(s.window.sidebar, "Documents")
         #expect(s.folder == "/Documents")
@@ -359,7 +359,7 @@ import Testing
         #expect(s.pane.view == .columns)
         await click(s.window.tabs, s.window.tabs.zones.last!.rect)
         #expect(s.window.panes.count == 2)
-        await click(s.window.top, "Filter this folder")
+        await click(s.window.top, "Filter This Folder")
         #expect(s.window.top.editing == .find)
     }
     @Test func thePreviewShowsText() async {
@@ -390,7 +390,7 @@ import Testing
         let path = s.home.path + "/Documents"
         await s.press("c p c n g f ! O ctrl+return cmd+q")
         #expect(s.outside.notes.prefix(4) == ["copy \(path)/Notes", "copy Notes", "reveal \(path)/Notes", "terminal \(path)"])
-        #expect(s.outside.notes[5].hasPrefix("menu Open,Open in a new tab,Open in a new window"))
+        #expect(s.outside.notes[5].hasPrefix("menu Open,Open in New Tab,Open in New Window"))
         #expect(s.outside.notes.last == "quit")
     }
     @Test func aNameCannotBecomeACommand() {
@@ -402,7 +402,7 @@ import Testing
         for i in 0..<31 { home.file("\(i).txt") }
         let s = await Stage(home)
         await s.press("cmd+a return")
-        #expect(s.outside.notes.isEmpty && s.status.contains("30 is the most"))
+        #expect(s.outside.notes.isEmpty && s.status.contains("The limit is 30"))
     }
 }
 
@@ -433,7 +433,7 @@ import Testing
         s.home.file(config, "[list]\nrow_hight = 20")
         s.app.filesChanged()
         #expect(s.window.list.rowHeight == 40)
-        #expect(s.status.hasPrefix("config.toml, line 2") && s.status.contains("row_height"))
+        #expect(s.status.hasPrefix("config.toml: line 2") && s.status.contains("row_height"))
         s.home.file(config, "[list]\nrow_height = 24")
         s.app.filesChanged()
         #expect(s.window.list.rowHeight == 24 && s.app.warning == nil)
