@@ -338,13 +338,21 @@ import Testing
     }
     @Test func aQuestionDoesNotTakeLettersMeantForSomethingElse() async {
         let s = await clash()
-        s.outside.patience = 3
+        s.outside.patience = 600
         await s.press("p")
         #expect(s.question != nil)
         await s.press("r")
         #expect(s.question != nil && s.home.text("Empty/one.jpg") == "mine")
-        try? await Task.sleep(for: .milliseconds(3100))
-        await s.press("r")
+        // Pressed before the question came, but the program was busy and gets it only now.
+        func r(ago: Double) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime - ago, windowNumber: 0, context: nil, characters: "r", charactersIgnoringModifiers: "r", isARepeat: false, keyCode: 15)!
+        }
+        s.outside.patience = 0
+        s.window.ignoreLetters()
+        #expect(s.window.handle(r(ago: 30)))
+        await s.settle()
+        #expect(s.question != nil && s.home.text("Empty/one.jpg") == "mine")
+        #expect(s.window.handle(r(ago: 0)))
         #expect(await s.until { s.home.text("Empty/one.jpg") == "1" })
         await s.press("escape")
     }
