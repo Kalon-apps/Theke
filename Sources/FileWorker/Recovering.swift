@@ -118,11 +118,25 @@ extension Worker {
         }
         return open
     }
+    /// Noted in a group, but nothing by itself. Its own notes may be lost.
+    private static func unheard(_ lines: [Line]) -> [Plan] {
+        var all: [Plan] = [], begun: Set<String> = []
+        for line in lines { switch line { case .coming(let plans, _): all += plans; case .begin(let plan): begun.insert(plan.target); default: break } }
+        return all.filter { !begun.contains($0.target) }
+    }
     private func sortOut(_ lines: [Line]) throws {
         for case .workFolder(let path, let disk, let number) in lines { workFolders[path] = Hidden(name: Worker.name(path), parent: Worker.split(path).folder, number: number, disk: disk) }
         var late: Trouble?
         try takeBackRenaming(lines)
         for (plan, reached) in Worker.open(lines).reversed() { try journal.add(.done(try settle(plan, reached, isAfterCrash: true, late: &late))) }
+        // Two can have wanted the same name; it belongs to one of them.
+        var found: Set<String> = []
+        for plan in Worker.unheard(lines) where !found.contains(plan.target) {
+            let steps = try settle(plan, Reached(), isAfterCrash: true, late: &late)
+            guard !steps.isEmpty else { continue }
+            found.insert(plan.target)
+            try journal.add(.begin(plan)); try journal.add(.done(steps))
+        }
         guard cleanWorkFolders() else { throw Trouble.notThere }
     }
 }

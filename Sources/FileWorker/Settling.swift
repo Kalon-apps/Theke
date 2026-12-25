@@ -169,6 +169,7 @@ extension Worker {
 
     /// The note of it is missing, but what it replaces waits in its hidden folder already. So the new one was whole and has got the place, if it is still the same.
     private func unnoted(_ places: Places) throws -> (mark: Mark, print: UInt64)? {
+        if places.plan.kind == .copy, places.plan.old == nil { return try unnotedCopy(places) }
         guard let old = places.plan.old, let target = try places.target(), let there = try target.facts(), try old.fits(places.work()?.facts()) else { return nil }
         if places.plan.kind == .move { return places.plan.mark.fits(there) ? (Mark(there), 0) : nil }
         for spot in [try places.source(), try places.leaving()] {
@@ -177,6 +178,17 @@ extension Worker {
             return (Mark(there), try hand.fingerprint(target.folder, target.name))
         }
         return nil
+    }
+
+    /// The same for a copy to another disk that replaced nothing. A copy has the date of its original, and it has left the hidden folder.
+    /// Whether it is whole is looked at later.
+    private func unnotedCopy(_ places: Places) throws -> (mark: Mark, print: UInt64)? {
+        guard places.plan.targetDisk != journal.disk, try places.work()?.facts() == nil, let target = try places.target(), let there = try target.facts(),
+              let original = try places.source()?.facts(), places.plan.mark.fits(original), there.kind == original.kind else { return nil }
+        // FAT rounds to two seconds.
+        let (a, b) = (there.created, original.created)
+        guard a.tv_sec == b.tv_sec && a.tv_nsec == b.tv_nsec || a.tv_nsec % 10_000_000 == 0 && abs(a.tv_sec - b.tv_sec) <= 2 else { return nil }
+        return (Mark(there), try hand.fingerprint(target.folder, target.name))
     }
 
     /// Not in its place, or no longer: back with it.

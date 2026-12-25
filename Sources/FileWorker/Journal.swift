@@ -78,6 +78,9 @@ enum Line: Codable {
     /// Its path, with the number of the folder it is in.
     case workFolder(String, disk: String, number: UInt64)
     case begin(Plan)
+    /// These copies to another disk are made next, from then on. One wait on the disk is enough for all of them: should the power take the notes of a
+    /// single one, the next start still knows what to look for.
+    case coming([Plan], at: Int64)
     /// The name that something new gets, known only when it is whole.
     case naming(String)
     /// It is whole and gets its place now.
@@ -231,7 +234,8 @@ final class Journal {
         // Nothing of the item follows these. The next note takes them along to the disk before anything else is done, and should the power fail
         // in between, the item is found as after a crash just before them. That halves the waiting for many small items.
         case .done, .turned, .written: return
-        case .placing where isElsewhere, .removing where isElsewhere: try wait(F_FULLFSYNC)
+        case .workFolder(_, let there, _) where there != disk: try wait(F_FULLFSYNC)
+        case .coming, .placing where isElsewhere, .removing where isElsewhere: try wait(F_FULLFSYNC)
         default: try wait()
         }
     }
@@ -339,10 +343,11 @@ final class Journal {
     }
     /// What was copied by writing bytes, with what it was copied from.
     func written(_ number: Int) -> [(path: String, twin: String, mark: Mark, at: Int64)] {
-        var all: [(path: String, twin: String, mark: Mark, at: Int64)] = [], written: Int64?, mark: Mark?
+        var all: [(path: String, twin: String, mark: Mark, at: Int64)] = [], written: Int64?, mark: Mark?, coming: [String: Int64] = [:]
         for line in lines(number) {
             switch line {
-            case .begin(let plan): (written, mark) = (nil, plan.mark)
+            case .coming(let plans, let at): for plan in plans { coming[plan.target] = at }
+            case .begin(let plan): (written, mark) = (plan.kind == .copy ? coming[plan.target] : nil, plan.mark)
             case .written(let at): written = at
             case .done(let steps): if let written, let mark { for case .made(let path, _, let twin?) in steps { all.append((path, twin, mark, written)) } }; written = nil
             default: break

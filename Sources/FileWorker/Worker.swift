@@ -112,6 +112,8 @@ public final class Worker: @unchecked Sendable {
     /// A hidden folder: its name, and the folder it is in, by path and number. That one is open unless the note of it was read after a crash.
     struct Hidden { let name: String, parent: String, number: UInt64, disk: String; var folder: Folder? }
     var workFolders: [String: Hidden] = [:]
+    /// The copies to another disk that were noted together.
+    private var coming: [String: Plan] = [:]
     /// The open folders of the item at hand, by the paths in its plan. They stay the right ones when somebody renames them.
     var held: [String: Folder] = [:]
     /// What `settle` found gone in part after a crash.
@@ -328,7 +330,10 @@ public final class Worker: @unchecked Sendable {
         let target = try Folder(folder)
         outcome.places[target.path] = folder
         try measure(paths, target, isCopy: isCopy)
+        var noted = 0
+        defer { coming = [:] }
         for (i, path) in paths.enumerated() {
+            if isCopy, i == noted { noted = try announce(paths, from: i, target) }
             answers.toCome = paths.count - 1 - i
             try bring(path, target, isCopy: isCopy, &answers, &outcome)
         }
@@ -402,13 +407,37 @@ public final class Worker: @unchecked Sendable {
         }
     }
 
+    /// Notes the next copies to another disk as a group. The first one is alone, so that it starts at once, and each group is twice as large.
+    /// One that turns out otherwise, such as with another name, becomes a group of its own. Returns where the next group begins.
+    private func announce(_ paths: [String], from start: Int, _ target: Folder) throws -> Int {
+        let end = min(paths.count, start + min(start + 1, 128)), disk = target.volume
+        guard disk != journal.disk else { return paths.count }
+        var plans: [Plan] = [], folders: [String: Folder] = [:], names: Set<String> = []
+        for path in paths[start..<end] {
+            let (parent, given) = Worker.split(path)
+            guard let source = try? folders[parent] ?? Folder(parent) else { continue }
+            folders[parent] = source
+            let name = source.stored(given)
+            // Two whose names differ only in their case may be one name there.
+            guard let facts = try? source.facts(name), target.facts(orNil: name) == nil, names.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else { continue }
+            plans.append(Plan(kind: .copy, source: source.path(name), target: target.path(name), work: try workFolder(in: target).path(name), mark: Mark(facts),
+                              sourceDisk: source.volume, targetDisk: disk, sourceFolder: source.number, targetFolder: target.number))
+        }
+        if !plans.isEmpty { try journal.add(.coming(plans, at: Worker.now())) }
+        for plan in plans { coming[plan.target] = plan }
+        return end
+    }
+
     /// The items of one folder go into another, one by one. What was not taken stays where it was.
     private func merge(_ parent: Folder, _ name: String, into target: Folder, isCopy: Bool, _ answers: inout Answers, _ outcome: inout Outcome) throws {
         let source = try Folder(name, in: parent), before = outcome.count
         let children = try source.items().filter { $0 != ".DS_Store" }.sorted { $0.precomposedStringWithCanonicalMapping < $1.precomposedStringWithCanonicalMapping }, after = answers.toCome
-        for (i, child) in children.enumerated() {
+        let paths = children.map(source.path)
+        var noted = 0
+        for (i, path) in paths.enumerated() {
+            if isCopy, i == noted { noted = try announce(paths, from: i, target) }
             answers.toCome = after + children.count - 1 - i
-            try bring(source.path(child), target, isCopy: isCopy, isMerging: true, &answers, &outcome)
+            try bring(path, target, isCopy: isCopy, isMerging: true, &answers, &outcome)
         }
         // An emptied folder goes to the Trash and is not removed, so that it comes back as it was.
         cleanWorkFolder(in: source)
@@ -444,7 +473,7 @@ public final class Worker: @unchecked Sendable {
         if let target { held[Worker.split(plan.target).folder] = target }
         hand.onHolding = { [journal] in try journal.add(.holding($0, from: $1)) }
         defer { held = [:]; hand.onHolding = nil }
-        journal.isElsewhere = (plan.kind == .cross || plan.kind == .copy || plan.old != nil) && (plan.sourceDisk != journal.disk || plan.targetDisk != journal.disk)
+        journal.isElsewhere = (plan.kind == .cross || plan.old != nil) && (plan.sourceDisk != journal.disk || plan.targetDisk != journal.disk)
         defer { journal.isElsewhere = false }
         try journal.add(.begin(plan))
         var trouble: Trouble?
@@ -512,6 +541,7 @@ public final class Worker: @unchecked Sendable {
         course.isCareful = isCareful
         course.dropsLocks = !isCareful
         clean(in: source.path(name))
+        if kind == .copy, old == nil, target.volume != journal.disk, coming[plan.target] != plan { try journal.add(.coming([plan], at: Worker.now())) }
         try item(plan, source, target) { reached in
             try hand.copy(source, name, to: work, new, course)
             // A locked item can't be put into its place, so its copy isn't locked.
