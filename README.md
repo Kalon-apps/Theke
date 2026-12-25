@@ -12,6 +12,15 @@ A quick file manager for the Mac, for the keyboard and for the mouse. *Theke* (Î
 - Rename many files at once and see every new name first
 - The Mac shortcuts you know, or Vim if you prefer
 
+## What it looks like
+
+<table>
+<tr><td width="50%"><img src="docs/pictures/grid.jpg" alt="Grid"><br>Grid</td><td width="50%"><img src="docs/pictures/list.jpg" alt="List"><br>List</td></tr>
+<tr><td width="50%"><img src="docs/pictures/columns.jpg" alt="Columns"><br>Columns</td><td width="50%"><img src="docs/pictures/split.jpg" alt="Two folders side by side"><br>Two folders side by side</td></tr>
+<tr><td width="50%"><img src="docs/pictures/find.jpg" alt="Search in names and in contents"><br>Search in names and in contents</td><td width="50%"><img src="docs/pictures/rename.jpg" alt="Rename many files, and see it first"><br>Rename many files, and see it first</td></tr>
+<tr><td width="50%"><img src="docs/pictures/commands.jpg" alt="Every command, with its shortcut"><br>Every command, with its shortcut</td><td width="50%"></td></tr>
+</table>
+
 ## Install
 
 You need a Mac with Apple Silicon and macOS 14 or later.
