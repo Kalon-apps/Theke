@@ -386,7 +386,7 @@ public final class Worker: @unchecked Sendable {
         }
         mutating func answer(_ conflict: Conflict) -> Conflict.Answer {
             let kinds = [conflict.sourceFacts, conflict.targetFacts].map { $0.kind == .folder }
-            if let known = kept[kinds], known != .replace || conflict.canReplace && !hasArrived(conflict.target) { return known }
+            if let known = kept[kinds], known != .merge || conflict.canMerge, known != .replace || conflict.canReplace && !hasArrived(conflict.target) { return known }
             let (answer, forAll) = ask(conflict)
             if forAll { kept[kinds] = answer }
             return answer

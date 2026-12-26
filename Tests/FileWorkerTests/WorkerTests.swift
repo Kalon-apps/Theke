@@ -65,6 +65,16 @@ import Testing
         ok(b.worker.perform(.deleteForGood([b.p("in/dir")])))
     }
 
+    @Test func mergeForAllStillAsksAboutAFolderThatCannotBeMerged() {
+        for name in ["from/d/x", "from/a/y", "out/a/b/a/z", "out/d/w"] { b.folder.file(name) }
+        var asked: [String] = []
+        let o = b.worker.perform(.copy([b.p("from/d"), b.p("out/a/b/a")], to: b.p("out")), ask: { c in
+            asked.append((c.target as NSString).lastPathComponent)
+            return c.canMerge ? (.merge, true) : (.keepBoth, false)
+        })
+        #expect(o.problems.isEmpty && asked == ["d", "a"], "\(asked) \(o.problems)")
+    }
+
     @Test func aTakenNameIsNeverOverwritten() throws {
         b.folder.file("out/a.txt", "mine")
         let hand = b.worker.hand, from = try Folder(b.p("in")), to = try Folder(b.p("out"))
