@@ -234,6 +234,13 @@ extension BrowserController {
         if let row = pane.shown.row(startingWith: text) { moveTo(row) } else { say("No item starts with “\(text)”") }
     }
 
+    /// Gives what is open over the files the new colours. The page of shortcuts has nothing to lose and is closed.
+    func colourOverlays() {
+        for view in [renameSheet, palette, info, about] as [ZonedView?] { view?.look = look }
+        keysView?.removeFromSuperview()
+        keysView = nil
+    }
+
     func closeOverlays() {
         keysView?.removeFromSuperview()
         about?.removeFromSuperview()

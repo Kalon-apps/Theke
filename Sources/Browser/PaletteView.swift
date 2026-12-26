@@ -90,6 +90,7 @@ struct Choice {
         find()
     }
     required init?(coder: NSCoder) { nil }
+    override var look: Look { didSet { field.wear(look, hint: field.accessibilityLabel() ?? "") } }
     func takeKeys() { field.takeKeys(look) }
 
     /// What begins with the text comes first.

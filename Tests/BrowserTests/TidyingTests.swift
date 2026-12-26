@@ -75,6 +75,20 @@ import Testing
         await s.press("u")
         #expect(s.has("Photos/IMG_2041.jpg") && !s.has("Photos/Lake_2041.jpg"), "\(s.rows)")
     }
+    /// macOS turns dark, or the colours change, while something is being typed.
+    @Test(arguments: ["cmd+a c r", "cmd+shift+p", "cmd+i"]) func newColoursLeaveOpenSheetsAsTheyAre(keys: String) async throws {
+        let s = await Stage.changing(photos(), at: "Photos")
+        await s.press(keys)
+        let sheet = try #require((s.window.renameSheet ?? s.window.palette ?? s.window.info) as ZonedView?)
+        if sheet !== s.window.info { await type(s, "IMG") }
+        let keyboard = s.window.window.firstResponder
+        s.home.file(".config/\(Product.command)/colors.toml", "[dark]\ntext = \"#123456\"\n")
+        s.app.filesChanged()
+        await s.settle()
+        #expect(sheet.superview != nil && (s.window.renameSheet ?? s.window.palette ?? s.window.info) as ZonedView? === sheet)
+        #expect(sheet.look.palette == s.app.look.palette && s.window.window.firstResponder === keyboard)
+        for field in sheet.subviews.compactMap({ $0 as? NSTextField }) { #expect(field.textColor == s.app.look.palette[.text].nsColor) }
+    }
     @Test func aClashIsShownAndNothingCanBeDone() async throws {
         let s = await Stage.changing(photos(), at: "Photos")
         await s.press("cmd+a c r cmd+p")

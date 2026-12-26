@@ -215,8 +215,8 @@ import FileWorker
         self.glass = glass
     }
 
-    /// After a change of the settings or the colours.
-    func apply(_ before: Settings) {
+    /// After a change of the settings or the colours. `keepsSheets`: only the colours are new.
+    func apply(_ before: Settings, keepsSheets: Bool = false) {
         let now = app.settings
         if now.sidebar != before.sidebar { showsSidebar = now.sidebar }
         if now.preview != before.preview { showsPreview = now.preview }
@@ -241,7 +241,8 @@ import FileWorker
         area.apply(look)
         otherArea?.apply(look)
         reader.reset()
-        closeOverlays()
+        // What is open with things typed into it stays if it only has to wear other colours.
+        if keepsSheets { colourOverlays() } else { closeOverlays() }
         updatePlaces()
         showPane()
         layout()

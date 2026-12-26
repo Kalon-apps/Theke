@@ -231,7 +231,7 @@ import FileWorker
             if before.3 != warning { windows.forEach { $0.layout(); $0.showStatus() } }
         } else {
             NSApp.mainMenu = makeMainMenu()
-            windows.forEach { $0.apply(before.0) }
+            windows.forEach { $0.apply(before.0, keepsSheets: before.0 == settings) }
         }
         settingsWindow?.show()
         if watcher != nil, watched != self.watched { watchFiles() }
@@ -243,7 +243,7 @@ import FileWorker
         let new = makeLook()
         guard new.palette != look.palette else { return }
         look = new
-        windows.forEach { $0.apply(settings) }
+        windows.forEach { $0.apply(settings, keepsSheets: true) }
         settingsWindow?.show()
     }
 

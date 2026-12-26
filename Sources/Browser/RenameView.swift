@@ -56,6 +56,7 @@ struct RenameItems: Sendable {
         compute()
     }
     required init?(coder: NSCoder) { nil }
+    override var look: Look { didSet { for field in [find, with, added, base, start, width] { field.wear(look, hint: field.accessibilityLabel() ?? "") } } }
 
     // MARK: What is wanted
 
