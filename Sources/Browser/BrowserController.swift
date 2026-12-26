@@ -44,7 +44,7 @@ import FileWorker
     /// This window's own; new windows begin with what was chosen last.
     var showsSidebar: Bool
     var showsPreview: Bool
-    var isInSidebar = false
+    var isInSidebar = false { didSet { if !isInSidebar { sidebar.cursor = nil } } }
     /// The key that is being handled comes from macOS repeating it.
     var isKeyHeld = false
     var question: QuestionView?

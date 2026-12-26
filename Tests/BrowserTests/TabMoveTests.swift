@@ -158,4 +158,11 @@ import Testing
         await s.settle()
         #expect(s.window.panes.count == 32 && s.app.closedTabs.count == 1, "\(s.status)")
     }
+    @Test func aClickInTheSidebarTakesTheFrameOfTheKeysAway() async throws {
+        let s = await Stage(.ordinary(), vim: false)
+        await s.press("tab")
+        #expect(s.window.sidebar.cursor != nil)
+        s.window.sidebar.onOpen(try #require(s.window.sidebar.rows.last { $0.isFolder }).place)
+        #expect(s.window.sidebar.cursor == nil)
+    }
 }
