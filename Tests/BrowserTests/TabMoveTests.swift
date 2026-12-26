@@ -165,4 +165,18 @@ import Testing
         s.window.sidebar.onOpen(try #require(s.window.sidebar.rows.last { $0.isFolder }).place)
         #expect(s.window.sidebar.cursor == nil)
     }
+    @Test func closingATabBehindLeavesTheListWhereItIs() async {
+        let home = TestFolder.ordinary()
+        for i in 0..<100 { home.file("Long/file \(i)") }
+        let s = await Stage(home, at: "Long", vim: false)
+        s.window.openTab(home.path + "/Empty", inFront: false)
+        await s.settle()
+        let clip = s.window.list.scroll.contentView
+        clip.scroll(to: NSPoint(x: 0, y: 400))
+        s.window.list.scroll.reflectScrolledClipView(clip)
+        let y = clip.bounds.minY
+        s.window.closeTab(1)
+        await s.settle()
+        #expect(y > 0 && clip.bounds.minY == y)
+    }
 }

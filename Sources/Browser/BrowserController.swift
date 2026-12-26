@@ -573,9 +573,12 @@ import FileWorker
         app.closedTabs.append(.init(panes[i].folder, item: panes[i].model.cursor.map(panes[i].model.name)))
         guard panes.count > 1 else { window.close(); return }
         top.stopEditing()
+        let isBehind = i != front
         panes[i].close()
         panes.remove(at: i)
         if i < front || front == panes.count { front -= 1 }
+        // The list in front stays as it is scrolled.
+        if isBehind { updateTabs(); return layout() }
         if pane.isUnread { pane.go(pane.folder) }
         showPane()
     }
