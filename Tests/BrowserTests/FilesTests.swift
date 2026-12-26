@@ -285,6 +285,31 @@ import Testing
         #expect(s.window.renaming == nil && s.has("Documents/plan.txt") && s.rows.count == 3)
     }
 
+    @Test(arguments: ["row", "free space", "sidebar", "path", "button", "tab", "close tab", "new tab"]) func aClickSomewhereElseTakesTheNewName(place: String) async throws {
+        let s = await Stage.changing(at: "Documents", vim: false)
+        await s.press("cmd+t cmd+2")
+        await s.press("down down f2")
+        let old = try #require(s.cursor)
+        for key in ["z", "z"] { await s.press(key) }
+        let renamed = "zz" + (old.contains(".") ? "." + (old as NSString).pathExtension : "")
+        #expect(s.window.renaming != nil)
+        switch place {
+        case "row": s.window.rows(s.window.list, pressed: 0, [])
+        case "free space": s.window.rows(s.window.list, dragged: [])
+        case "sidebar": s.window.sidebar.onOpen(try #require(s.window.sidebar.rows.first).place)
+        case "path": s.window.top.onCrumb(s.home.path)
+        case "button": s.window.top.run(.parent_folder)
+        case "tab": s.window.tabs.onSelect(0)
+        case "close tab": s.window.tabs.onClose(1)
+        default: s.window.tabs.onNew()
+        }
+        await s.settle()
+        #expect(s.window.renaming == nil)
+        #expect(await s.until { s.has("Documents/" + renamed) }, "\(old) → \(renamed)")
+        #expect(!s.has("Documents/" + old))
+        if place == "row" { #expect(s.cursor != renamed, "the click stays where it was made") }
+    }
+
     // MARK: While something else is being done
 
     /// Holds the worker before its first step until `go`.

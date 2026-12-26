@@ -118,15 +118,15 @@ import FileWorker
     }
 
     private func connect() {
-        top.run = { [weak self] in self?.run($0) }
-        top.onCrumb = { [weak self] path in self?.go(path) }
-        top.onCrumbTab = { [weak self] in self?.openTab($0) }
+        top.run = { [weak self] in self?.takeName(); self?.run($0) }
+        top.onCrumb = { [weak self] path in self?.takeName(); self?.go(path) }
+        top.onCrumbTab = { [weak self] in self?.takeName(); self?.openTab($0) }
         top.onText = { [weak self] in self?.typed($0, $1) }
         top.onLeave = { [weak self] in self?.leftField($0, $1, $2) }
         top.onPathKey = { [weak self] in self?.pathKey($0) ?? false }
         suggestions.onChoose = { [weak self] in self?.leftField(.path, $0, .enter) }
-        sidebar.onOpen = { [weak self] in self?.isInSidebar = false; self?.go($0.path) }
-        sidebar.onOpenTab = { [weak self] in self?.openTab($0.path) }
+        sidebar.onOpen = { [weak self] in self?.takeName(); self?.isInSidebar = false; self?.go($0.path) }
+        sidebar.onOpenTab = { [weak self] in self?.takeName(); self?.openTab($0.path) }
         sidebar.onDragOver = { [weak self] place, info in self?.dragOver(place?.path, info) ?? [] }
         sidebar.onDrop = { [weak self] place, info in self?.dropped(on: place.path, info) ?? false }
         sidebar.onDragLeft = { [weak self] in self?.dragLeft() }
@@ -142,9 +142,9 @@ import FileWorker
         sidebar.onFold = { [weak self] in self?.foldImages() }
         sidebar.onEject = { [weak self] in self?.eject($0.path, $0.title) }
         sidebar.onMenu = { [weak self] in self?.menu(for: $0) }
-        tabs.onSelect = { [weak self] in self?.selectTab($0) }
-        tabs.onClose = { [weak self] in self?.closeTab($0) }
-        tabs.onNew = { [weak self] in self?.run(.new_tab) }
+        tabs.onSelect = { [weak self] in self?.takeName(); self?.selectTab($0) }
+        tabs.onClose = { [weak self] in self?.takeName(); self?.closeTab($0) }
+        tabs.onNew = { [weak self] in self?.takeName(); self?.run(.new_tab) }
         tabs.onAway = { [weak self] i in self.map { me in i.map { me.say(me.panes.count > 1 ? "Release to move “\(me.panes[$0].title)” to a new window" : "Release over another window to move the tab there") } ?? me.unsay() } }
         tabs.onLetGo = { [weak self] in self?.letGo($0, at: $1) }
         tabs.onMove = { [weak self] in self?.moveTab($0, $1) }

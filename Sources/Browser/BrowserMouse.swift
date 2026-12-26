@@ -48,12 +48,16 @@ extension BrowserController {
     // MARK: Mouse in the rows
 
     private func leaveOtherAreas() {
+        unsay()
+        // Before the click is counted: the arrival of the renamed item then leaves the selection where the click put it.
+        takeName()
         acts += 1
         top.stopEditing()
         suggestions.isHidden = true
         if isInSidebar { isInSidebar = false; sidebar.cursor = nil }
-        unsay()
     }
+    /// A click somewhere else takes the name that is being typed. macOS leaves the keyboard in the field, so it is done by hand.
+    func takeName() { renaming?.field.finish() }
     /// A column that isn't the tab's own folder becomes it.
     func other(_ view: RowsView) -> String? {
         turn(to: view)
@@ -98,6 +102,7 @@ extension BrowserController {
     }
     private var opensTab: Bool { look.settings.doubleClick == .tab }
     func rows(_ view: RowsView, middleClicked row: Int) {
+        takeName()
         let path = other(view).map { Paths.join($0, view.model.name(row)) } ?? pane.path(row)
         if opensHere(view.model, row) { openTab(path) }
     }
