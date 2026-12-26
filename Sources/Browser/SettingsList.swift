@@ -251,7 +251,8 @@ import BrowserCore
     // MARK: Typing
 
     private func edit(_ line: String, _ part: Int) {
-        finishEditing()
+        // A field with something that can't be used stays the one that is open.
+        guard finishEditing() else { return }
         guard let (one, _) = find(line, part), case .field(let text, let hint, _) = one.kind else { return }
         let field = NSTextField.plain(look, text, hint: hint)
         field.delegate = self

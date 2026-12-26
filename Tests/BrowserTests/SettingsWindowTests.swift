@@ -267,3 +267,16 @@ extension Stage {
         }
     }
 }
+
+@Suite(.serialized) @MainActor struct SettingsFieldTests {
+    @Test func aRefusedFieldStaysTheOnlyOneThatIsOpen() async {
+        let s = await Stage(.ordinary(), vim: false)
+        s.openSettings("look")
+        func pressNumber() { s.settings.list.press("look.font_size", s.settings.list.parts(of: "look.font_size").firstIndex { if case .field = $0.part.kind { true } else { false } } ?? -1) }
+        pressNumber()
+        let fields = { s.settings.list.subviews.compactMap { $0 as? NSTextField }.filter(\.isEditable) }
+        fields().first?.stringValue = "abc"
+        pressNumber()
+        #expect(fields().count == 1)
+    }
+}
