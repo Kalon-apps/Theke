@@ -98,7 +98,7 @@ extension BrowserController {
 
         case .new_tab: openTab(pane.folder, inFront: true)
         case .close_tab: closeTab(front)
-        case .reopen_tab: if let last = app.closedTabs.popLast() { openTab(last.folder, inFront: true, visit: last) }
+        case .reopen_tab: if panes.count >= 32 { say("The limit is 32 tabs") } else if let last = app.closedTabs.popLast() { openTab(last.folder, inFront: true, visit: last) }
         case .next_tab: selectTab((front + 1) % panes.count)
         case .previous_tab: selectTab((front + panes.count - 1) % panes.count)
         case .open_in_tab: folderHere().map { openTab($0) }

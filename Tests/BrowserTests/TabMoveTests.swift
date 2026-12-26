@@ -147,3 +147,15 @@ import Testing
         #expect(s.window.pane.beside == nil && s.status.contains("Only a folder"), "\(s.status)")
     }
 }
+
+/// Small things with tabs and the sidebar.
+@Suite(.serialized) @MainActor struct SmallThingsTests {
+    @Test func aClosedTabIsKeptWhileThereIsNoRoomForIt() async {
+        let s = await Stage(.ordinary(), vim: false)
+        s.window.openTab(s.home.path + "/Empty"); s.window.closeTab(1)
+        for _ in 0..<31 { s.window.openTab(s.home.path + "/Empty") }
+        s.window.run(.reopen_tab)
+        await s.settle()
+        #expect(s.window.panes.count == 32 && s.app.closedTabs.count == 1, "\(s.status)")
+    }
+}
