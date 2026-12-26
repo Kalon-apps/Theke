@@ -67,13 +67,19 @@ extension BrowserController {
     func rows(_ view: RowsView, pressed row: Int, _ modifiers: NSEvent.ModifierFlags) {
         turn(to: view)
         leaveOtherAreas()
+        toDeselect = nil
         if let folder = other(view) { go(folder, item: view.model.name(row)); return }
         let shown = pane.shown
         pane.moving = .plain
-        if modifiers.contains(.shift) { shown.setCursor(row, extending: true) } else if modifiers.contains(.command) { shown.toggle(row) } else if !shown.isSelected(row) { shown.setCursor(row) }
+        if modifiers.contains(.shift) { shown.setCursor(row, extending: true) } else if modifiers.contains(.command) { if shown.isSelected(row) { toDeselect = row } else { shown.toggle(row) } } else if !shown.isSelected(row) { shown.setCursor(row) }
         showSelection()
     }
     func rows(_ view: RowsView, released row: Int, _ modifiers: NSEvent.ModifierFlags) {
+        if toDeselect == row, other(view) == nil {
+            toDeselect = nil
+            pane.shown.toggle(row)
+            return showSelection()
+        }
         guard modifiers.isDisjoint(with: [.shift, .command]), other(view) == nil else { return }
         pane.shown.setCursor(row)
         showSelection()

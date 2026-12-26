@@ -5,6 +5,28 @@ import Testing
 @testable import Browser
 
 /// Mouse buttons as macOS sends them, given to the window itself. Nothing goes to the rest of the system.
+@Suite(.serialized) @MainActor struct CommandPressTests {
+    @Test(arguments: [Command.view_list, .view_grid]) func commandHeldTheWholeSelectionIsDraggedAndAClickStillTakesOneOut(view: Command) async throws {
+        let s = await Stage.changing(at: "Downloads", vim: false)
+        s.window.run(view); await s.settle()
+        let rows = try #require(s.window.active)
+        let event = try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: s.window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        s.window.rows(rows, pressed: 0, [])
+        s.window.rows(rows, released: 0, [])
+        s.window.rows(rows, pressed: 1, .command)
+        s.window.rows(rows, released: 1, .command)
+        let both = s.selected
+        #expect(both.count == 2)
+        s.window.rows(rows, pressed: 1, .command)
+        s.window.rows(rows, drag: 1, event)
+        #expect(s.selected == both, "the drag takes all of them")
+        // Without a drag, the click takes the item out, when the button is let go.
+        s.window.rows(rows, pressed: 1, .command)
+        s.window.rows(rows, released: 1, .command)
+        #expect(s.selected == [both[0]])
+    }
+}
+
 @Suite(.serialized) @MainActor struct MouseTests {
     /// A mouse button at a point of a view. Two buttons at the side of a mouse are 3 and 4, the wheel is 2.
     private func event(_ kind: NSEvent.EventType, _ at: CGPoint, in view: NSView, button: Int = 0) throws -> NSEvent {

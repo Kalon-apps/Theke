@@ -415,7 +415,7 @@ import BrowserCore
         areaStart = nil
         if area != nil { area = nil; needsDisplay = true }
         let point = convert(event.locationInWindow, from: nil)
-        if let row = pressed?.row(in: model), row == self.row(at: point), event.clickCount == 1 { owner?.rows(self, released: row, event.modifierFlags) }
+        if let row = pressed?.row(in: model), row == self.row(at: point), event.clickCount == 1 || event.modifierFlags.contains(.command) { owner?.rows(self, released: row, event.modifierFlags) }
         pressed = nil
     }
 

@@ -400,6 +400,7 @@ extension BrowserController {
     }
 
     func rows(_ view: RowsView, drag row: Int, _ event: NSEvent) {
+        toDeselect = nil
         let rows: [Int], paths: [String]
         if view === active {
             if !pane.shown.isSelected(row) { pane.shown.setCursor(row); showSelection() }

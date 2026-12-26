@@ -59,6 +59,8 @@ import FileWorker
     func ignoreLetters() { deafUntil = .now() + app.outside.patience }
     /// The name that is being changed in its row, with the row's name and path.
     var renaming: (field: NameField, name: String, path: String)?
+    /// A selected row pressed with Command: it is taken out when the button is let go, unless it was dragged.
+    var toDeselect: Int?
     private(set) var isClosed = false
     var reader = KeyReader()
     /// -1 or 1 while the key that is being handled points left or right.
