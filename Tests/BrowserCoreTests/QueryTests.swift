@@ -23,6 +23,11 @@ import Testing
             #expect(q.names.accepts(text) && !q.names.accepts("a") && !q.hasConditions, "\(text)")
         }
     }
+    @Test func wordsInQuotesAreOneText() {
+        let q = query("\"annual report\" kind:pdf")
+        #expect(q.names.accepts("annual report 2025.pdf") && !q.names.accepts("report annual.pdf") && q.kinds == [.pdf])
+        #expect(query("5\" kind:picture").kinds == [.picture] && query("5\" kind:picture").names.accepts("5\" lens.jpg"))
+    }
     @Test func sizes() {
         #expect(query("size:10kb").size == 10_000...Int64.max && query("size:<1gb").size == 0...999_999_999 && query("size:>5").size == 5...Int64.max && query("size:<0").size == 0...0)
         #expect(query("size:99999999999999tb").size == nil)

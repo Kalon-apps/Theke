@@ -21,7 +21,11 @@ public struct Query: Sendable {
         var words: [String] = [], kinds: Set<Kind.Family> = [], size: ClosedRange<Int64>?, changed: Range<Int64>?, tag: String?, inside: String?
         for part in Query.parts(text) {
             // One that is only begun looks for nothing yet.
-            guard let (key, value) = Query.condition(part) else { words.append(part); continue }
+            guard let (key, value) = Query.condition(part) else {
+                // What is in quotes is one text, spaces and all.
+                if part.count > 1, part.hasPrefix("\""), part.hasSuffix("\"") { words.append(String(part.dropFirst().dropLast())) } else { words += part.split(separator: " ").map(String.init) }
+                continue
+            }
             if value.isEmpty { continue }
             switch key {
             case .kind:
@@ -33,7 +37,7 @@ public struct Query: Sendable {
             case .inside: inside = value
             }
         }
-        names = NameTest(words: words.joined(separator: " "))
+        names = NameTest(all: words)
         (self.kinds, self.size, self.changed, self.tag, self.inside) = (kinds, size, changed, tag, inside)
     }
 
@@ -58,7 +62,8 @@ public struct Query: Sendable {
     static func parts(_ text: String) -> [String] {
         var all: [String] = [], part = "", isQuoted = false
         for c in text {
-            if c == "\"" { isQuoted.toggle() }
+            // A quote within a word, as for inches, is a sign like any other.
+            if c == "\"", isQuoted || part.isEmpty || part.hasSuffix(":") { isQuoted.toggle() }
             if c == " ", !isQuoted { if !part.isEmpty { all.append(part) }; part = "" } else { part.append(c) }
         }
         return part.isEmpty ? all : all + [part]

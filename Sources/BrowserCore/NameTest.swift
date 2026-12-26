@@ -10,6 +10,9 @@ public struct NameTest: Sendable {
         rule = .words(Folding.fold(words).split(separator: " ").map { Array($0.utf8) })
     }
 
+    /// The same with the texts already taken apart; one may have spaces in it.
+    public init(all words: [String]) { rule = .words(words.map { Array(Folding.fold($0).utf8) }.filter { !$0.isEmpty }) }
+
     /// "*" stands for anything, "?" for one character. The whole name must fit.
     public init(pattern: String) { rule = .pattern(Array(Folding.fold(pattern).utf8)) }
 
