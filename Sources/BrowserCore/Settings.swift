@@ -13,7 +13,7 @@ public struct Settings: Equatable, Sendable {
     public enum View: String, CaseIterable, Codable, Sendable { case list, columns, grid }
     public enum Cut: String, CaseIterable, Sendable { case middle, end }
     public enum Clock: String, CaseIterable, Sendable { case h24 = "24h", h12 = "12h" }
-    public enum Column: String, CaseIterable, Sendable {
+    public enum Column: String, CaseIterable, Codable, Sendable {
         case kind, size, changed, created, added, items, tags, permissions, owner
         /// These are not in what is read of a folder, so each item is asked for them when it is first seen; and nothing is sorted by them.
         public var isAsked: Bool { [.items, .tags, .permissions, .owner].contains(self) }

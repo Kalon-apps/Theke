@@ -51,6 +51,30 @@ import Testing
         press("Items"); #expect(s.app.settings.columns == before + [.items])
         press("Items"); #expect(s.app.settings.columns == before)
     }
+    @Test func theChoiceOfColumnsStaysWhenTheFilesAreReadAgainAndAtTheNextStart() async {
+        let home = TestFolder.ordinary()
+        let s = await Stage(home, at: "Documents", size: NSSize(width: 1300, height: 600), vim: false)
+        s.window.area.header.onSwitch(.tags)
+        s.window.area.header.onMove(.size, .kind)
+        let chosen = s.app.settings.columns
+        #expect(chosen == [.size, .kind, .changed, .tags])
+        // As when a pin is added or Kalon changes its colours, right after the click.
+        s.app.filesChanged()
+        #expect(s.app.settings.columns == chosen)
+        s.app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        #expect(App(Surroundings(["HOME": home.path]), Outside()).settings.columns == chosen)
+        // A new line in config.toml wins again.
+        home.file(".config/\(Product.command)/config.toml", "[list]\ncolumns = [\"owner\"]\n")
+        s.app.filesChanged()
+        #expect(s.app.settings.columns == [.owner])
+    }
+    @Test func aChoiceMadeAMomentAgoIsNotTakenBackByReadingTheFiles() async {
+        let s = await Stage(.ordinary(), at: "Documents", vim: false)
+        let before = s.app.settings.sidebarWidth
+        s.app.change { $0.sidebarWidth = before + 30 }
+        s.app.filesChanged()
+        #expect(s.app.settings.sidebarWidth == before + 30)
+    }
     /// Without such a column nothing more is asked of the disk than before.
     @Test func nothingIsAskedWithoutThem() async {
         let s = await Stage(.ordinary(), at: "Documents"); s.draw(); await s.settle()

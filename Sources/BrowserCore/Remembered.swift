@@ -59,6 +59,7 @@ public struct Remembered: Codable, Equatable, Sendable {
     private var sort: Kept<Sort>?
     private var group: Kept<Grouping>?
     private var numbers: [String: Kept<Double>] = [:]
+    private var columns: Kept<[Settings.Column]>?
 
     public init() {}
 
@@ -86,6 +87,7 @@ public struct Remembered: Codable, Equatable, Sendable {
         s.millerWidth = now(numbers["columns"], s.millerWidth)
         s.gridSize = now(numbers["grid"], s.gridSize)
         s.fontSize = now(numbers["font"], s.fontSize)
+        s.columns = now(columns, s.columns)
         for (column, width) in s.widths { s.widths[column] = now(numbers[column.rawValue], width) }
         return s
     }
@@ -99,6 +101,7 @@ public struct Remembered: Codable, Equatable, Sendable {
         view = kept(shown.view, file.view)
         sort = kept(shown.sort, file.sort)
         group = kept(shown.group, file.group)
+        columns = kept(shown.columns, file.columns)
         numbers = [:]
         numbers["sidebar"] = kept(shown.sidebarWidth, file.sidebarWidth)
         numbers["preview"] = kept(shown.previewWidth, file.previewWidth)

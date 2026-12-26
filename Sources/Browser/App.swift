@@ -313,7 +313,7 @@ import FileWorker
         change(&settings)
         look.settings = settings
         windows.forEach { $0.applyWidths() }
-        saveSoon()
+        keepByHand()
     }
 
     /// The size of the text was changed by hand: all windows are drawn again with it.
@@ -321,7 +321,7 @@ import FileWorker
         let before = settings
         change(&settings)
         look = makeLook()
-        saveSoon()
+        keepByHand()
         windows.forEach { $0.apply(before) }
     }
 
@@ -329,7 +329,7 @@ import FileWorker
     func prefer(_ change: (inout Settings) -> Void) {
         change(&settings)
         look.settings = settings
-        saveSoon()
+        keepByHand()
     }
 
     /// How a folder is shown: its own way or else the usual one. Nil while folders keep no views of their own.
@@ -460,6 +460,11 @@ import FileWorker
     private func keepTabs(_ controller: BrowserController) {
         remembered.tabs = controller.panes.map(\.folder)
         remembered.frontTab = controller.front
+    }
+    /// A choice made by hand is noted at once: reading the files again within the next second would take it back.
+    private func keepByHand() {
+        if isFileKnown { remembered.keep(settings, over: file) }
+        saveSoon()
     }
     private func saveSoon() {
         guard keepsState, saveTimer == nil else { return }
