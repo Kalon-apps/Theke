@@ -121,6 +121,18 @@ import Testing
         s.window.layout()
         #expect(s.window.otherArea != nil && s.window.otherArea!.list.model === s.pane.beside!.shown)
     }
+    @Test(arguments: [Command.copy_to_other, .move_to_other]) func nothingGoesToASideThatIsNotShown(command: Command) async {
+        let s = await two(changing: true)
+        await s.press("cmd+up down tab")
+        s.window.window.setContentSize(NSSize(width: 480, height: 500))
+        s.window.layout()
+        #expect(s.window.otherArea == nil && s.pane.beside != nil)
+        await s.press("tab down")
+        s.window.run(command)
+        await s.settle()
+        #expect(s.status.contains("too narrow"), "\(s.status)")
+        #expect(s.has("Downloads/one.jpg") && s.has("Downloads/three.jpg") && s.has("Downloads/two.zip") && !s.has("one.jpg") && !s.has("two.zip"))
+    }
     @Test func ejectingADiskLeavesItOnBothSides() async {
         let s = await two()
         await s.press("cmd+up")

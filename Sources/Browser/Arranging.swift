@@ -164,6 +164,7 @@ extension BrowserController {
     /// Copies or moves what is chosen into the folder of the other side.
     private func sendOver(_ command: Command) {
         guard let other = pane.beside else { return say("Split View is off. \(app.keyMap.keys(for: .two_panes).first?.spelled ?? "View menu > Split View") turns it on") }
+        guard otherArea != nil else { return say("The window is too narrow for the other pane") }
         guard question == nil, !isKeyHeld, let paths = chosen() else { return }
         guard other.folder != pane.folder else { return say("Both panes show the same folder") }
         guard other.archive == nil else { return say("The other pane shows an archive. Files can't be added to it") }
