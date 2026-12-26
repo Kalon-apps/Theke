@@ -181,8 +181,11 @@ final class Connection {
         if let trouble = source.trouble { return trouble }
         let text = library.errorText(archive).map { String(cString: $0).lowercased() } ?? ""
         if text.contains("incorrect passphrase") { return ArchiveTrouble.wrongPassword }
+        let isMissing = text.contains("unsupported") || text.contains("not supported") || text.contains("unavailable")
+        // For 7z and rar macOS has no way to decrypt, and says so: no password would help.
+        if isMissing, text.contains("encrypt") { return ArchiveTrouble.unknownPacking }
         if text.contains("passphrase") || text.contains("encrypt") { return ArchiveTrouble.needsPassword }
-        if text.contains("unsupported") || text.contains("not supported") || text.contains("unavailable") { return ArchiveTrouble.unknownPacking }
+        if isMissing { return ArchiveTrouble.unknownPacking }
         return ArchiveTrouble.damaged
     }
 }

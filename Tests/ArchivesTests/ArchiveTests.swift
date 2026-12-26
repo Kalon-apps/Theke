@@ -106,6 +106,14 @@ import Testing
         #expect(try all(data, password: "right").map(\.text) == ["hello"])
     }
 
+    /// macOS decrypts zip only. Asking for a password that it can't use would call the right one wrong.
+    @Test(arguments: [nil, "right"]) func anEncryptedRarIsNotAskedForAPassword(password: String?) {
+        // The head of a rar 4 that says that its names are encrypted.
+        let head: [UInt8] = [0x73, 0x80, 0x00, 13, 0, 0, 0, 0, 0, 0, 0], sum = MadeZip.sum(head)
+        let rar = Data(Array("Rar!".utf8) + [0x1a, 0x07, 0x00, UInt8(sum & 0xff), UInt8(sum >> 8 & 0xff)] + head + [UInt8](repeating: 0x5a, count: 32))
+        #expect(trouble(rar, password: password) == .unknownPacking)
+    }
+
     @Test func aWrongSumIsDamage() throws {
         var zip = MadeZip()
         zip.add("a", "hello")
