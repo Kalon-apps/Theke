@@ -130,6 +130,36 @@ import Testing
         s.window.go(t.path + "/pictures.tar.gz/Pictures"); await s.settle()
         #expect(s.rows == ["red.png"] && s.window.preview.preview?.picture?.width == 60, "\(s.rows) \(s.status)")
     }
+    /// A tar is updated by adding the new version at its end: the last one counts.
+    @Test(arguments: ["cf", "czf"]) func ofAnUpdatedFileTheNewestVersionIsShown(way: String) async throws {
+        let t = home()
+        var tar = MadeTar()
+        tar.add("a.txt", "only"); tar.add("d/", kind: "5", time: 1_600_000_000)
+        for (i, text) in ["v1", "second", "the third"].enumerated() { tar.add("d/r.txt", text, time: 1_600_000_000 + i * 86400) }
+        tar.add("d/", kind: "5", time: 1_700_000_000); tar.add("z.txt", "last")
+        // A link that came first stays what is seen: nothing takes its place when it is extracted.
+        tar.add("l", kind: "2", link: "a.txt"); tar.add("l", "a file")
+        t.data("Documents/old.tar", way == "cf" ? tar.whole : packed(tar.whole, in: t))
+        let s = await Stage.changing(t, config: "", at: "Documents/old.tar", vim: false)
+        #expect(s.rows == ["d", "a.txt", "l", "z.txt"], "\(s.rows) \(s.status)")
+        #expect(s.pane.model.listing.entries.first { $0.flags.contains(.folder) }?.modified == 1_700_000_000)
+        for (item, text) in [("a.txt", "only"), ("z.txt", "last")] {
+            s.window.moveTo(s.rows.firstIndex(of: item)!); await s.settle()
+            #expect(s.window.preview.preview?.text == [text], "\(String(describing: s.window.preview.preview))")
+        }
+        s.window.moveTo(0); await s.press("return")
+        #expect(s.rows == ["r.txt"])
+        let preview = try #require(s.window.preview.preview)
+        #expect(preview.text == ["the third"] && preview.facts.contains { $0 == ("Size", "9 bytes") }, "\(preview)")
+        await s.press("cmd+alt+x")
+        #expect(s.home.text("Documents/old/r.txt") == "the third" && s.has("Documents/old/r 2.txt") && s.has("Documents/old/r 3.txt"), "\(s.status)")
+    }
+    private func packed(_ tar: Data, in t: TestFolder) -> Data {
+        t.data("packing", tar)
+        runTool("/usr/bin/gzip", ["packing"], in: t.path)
+        defer { t.remove("packing.gz") }
+        return FileManager.default.contents(atPath: t.path + "/packing.gz")!
+    }
     @Test func aLockedFileSaysSo() async {
         let t = home()
         runTool("/usr/bin/zip", ["-q", "-P", "geheim", "locked.zip", "plan.txt"], in: t.path + "/Documents")

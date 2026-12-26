@@ -129,15 +129,15 @@ enum Inside {
         } else if e.isReadableFile, !e.flags.contains(.link) {
             p.facts.append(("Size", wording.size(e.size)))
             let folder = Paths.parent("/" + way).map { String($0.dropFirst()) } ?? "", child = all?.children(of: folder)?.first { $0.name == item.name }
-            if child?.isSecret == true { p.note = "Password-protected." } else if let child, child.before < mostBefore { look(item, way, archive, &p, settings, side, goOn) }
+            if child?.isSecret == true { p.note = "Password-protected." } else if let child, child.before < mostBefore { look(item, way, child.older, archive, &p, settings, side, goOn) }
         }
         if e.modified > 0 { p.facts.append(("Modified", wording.exactDate(e.modified))) }
         if e.created > 0 { p.facts.append(("Created", wording.exactDate(e.created))) }
         return p
     }
     /// The picture or the text of a file, which is unpacked into memory for it.
-    private static func look(_ item: PreviewLoader.Item, _ way: String, _ archive: String, _ p: inout Preview, _ settings: Settings, _ side: CGFloat, _ goOn: @escaping () -> Bool) {
-        func bytes(_ most: Int) -> [UInt8]? { try? open(archive) { file, _ in try ArchiveContents.read(way, from: file, name: Paths.name(archive), most: most, goOn: goOn) } }
+    private static func look(_ item: PreviewLoader.Item, _ way: String, _ older: Int, _ archive: String, _ p: inout Preview, _ settings: Settings, _ side: CGFloat, _ goOn: @escaping () -> Bool) {
+        func bytes(_ most: Int) -> [UInt8]? { try? open(archive) { file, _ in try ArchiveContents.read(way, after: older, from: file, name: Paths.name(archive), most: most, goOn: goOn) } }
         if settings.previewPictures, item.kind.family == .picture, item.entry.size <= mostPicture {
             guard let bytes = bytes(mostPicture), let source = CGImageSourceCreateWithData(Data(bytes) as CFData, nil) else { return }
             p.picture = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: Int(side * 2.7)] as CFDictionary)

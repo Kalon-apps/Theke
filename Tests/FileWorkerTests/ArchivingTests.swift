@@ -100,6 +100,48 @@ import Testing
         #expect(b.folder.text("out/Archive/a.txt") == "1" && b.folder.text("out/Archive/A 2.txt") == "2")
     }
 
+    /// The last version counts in a tar, so it gets the name. The others are kept beside it.
+    @Test func theNewestVersionInAnUpdatedTarHasTheName() {
+        let b = Bench(), tag = "org.example.version"
+        func version(_ n: String) {
+            b.folder.file("in/dir/r.txt", n); b.folder.file("in/dir/twin a", n)
+            unlink(b.p("in/dir/twin b"))
+            link(b.p("in/dir/twin a"), b.p("in/dir/twin b"))
+            ArchivingTests.set(b.p("in/dir/r.txt"), tag, n)
+        }
+        b.folder.file("in/dir/other", "o"); b.folder.folder("out"); b.folder.folder("one")
+        version("v1"); runTool("/usr/bin/tar", ["-cf", "x.tar", "dir"], in: b.p("in"))
+        version("v2"); runTool("/usr/bin/tar", ["-rf", "x.tar", "dir"], in: b.p("in"))
+        version("newest"); runTool("/usr/bin/tar", ["-rf", "x.tar", "dir"], in: b.p("in"))
+        let outcome = b.worker.perform(.extract([b.p("in/x.tar")], to: b.p("out")))
+        ok(outcome)
+        for (name, ending) in [("r", ".txt"), ("twin a", ""), ("twin b", "")] {
+            #expect(b.folder.text("out/dir/" + name + ending) == "newest", "\(name)")
+            #expect(Set(["2", "3"].map { b.folder.text("out/dir/\(name) \($0)\(ending)") }) == ["v1", "v2"], "\(name)")
+        }
+        // Each version has its own tags and other marks.
+        for name in ["r.txt", "r 2.txt", "r 3.txt"] {
+            #expect(ArchivingTests.get(b.p("out/dir/" + name), tag) == b.folder.text("out/dir/" + name), "\(name)")
+        }
+        // The same if only this file is wanted.
+        ok(b.worker.perform(.extract([b.p("in/x.tar")], to: b.p("one"), only: ["dir/r.txt"])))
+        #expect(Bench.tree(b.p("one")).filter { $0.key.hasSuffix("/r.txt") }.values.allSatisfy { $0.hasPrefix("file newest") })
+        #expect(b.worker.undo()?.problems == [] && b.worker.undo()?.problems == [] && b.tree("out") == ["": "folder"] && b.leftovers.isEmpty)
+    }
+    /// Only a version of the same file gives its name away, not a file from another folder and not a link.
+    @Test func whatIsNoOlderVersionKeepsItsName() {
+        let b = Bench()
+        var tar = MadeTar()
+        tar.add("x/a", "1"); tar.add("y/a", "2"); tar.add("L", kind: "2", link: "x"); tar.add("L", "3"); tar.add("L", "4"); tar.add("B", "5"); tar.add("b", "6"); tar.add("self", "7"); tar.add("self", kind: "1", link: "self")
+        b.folder.data("x.tar", tar.whole); b.folder.folder("out"); b.folder.folder("all")
+        _ = b.worker.perform(.extract([b.p("x.tar")], to: b.p("out"), only: ["x/a", "y/a"]))
+        #expect(b.folder.text("out/x/a") == "1" && b.folder.text("out/x/a 2") == "2", "\(b.tree("out"))")
+        ok(b.worker.perform(.extract([b.p("x.tar")], to: b.p("all"))))
+        let tree = Bench.tree(b.p("all/x"))
+        #expect(tree["/L"] == "link x" && b.folder.text("all/x/L 2") == "3" && b.folder.text("all/x/L 3") == "4" && b.folder.text("all/x/B") == "5" && b.folder.text("all/x/b 2") == "6", "\(tree)")
+        #expect(b.folder.text("all/x/self") == "7" && b.folder.text("all/x/self 2") == "7", "\(tree)")
+    }
+
     @Test func onlyWhatWasChosen() {
         let b = Bench()
         ArchivingTests.fill(b)

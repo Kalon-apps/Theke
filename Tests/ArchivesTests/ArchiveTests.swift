@@ -178,6 +178,18 @@ import Testing
             _ = try? all(bad)
         }
     }
+    /// To show one file, nothing behind it is unpacked, also if there are versions of it.
+    @Test func oneFileIsReadWithoutTheRest() throws {
+        let t = TestFolder()
+        var tar = MadeTar()
+        tar.add("a", "one"); tar.add("b", "old"); tar.add("./b", "new"); tar.add("damaged", "x", size: 1 << 30)
+        tar.isCut = true
+        let file = open(t.data("x.tar", tar.whole), O_RDONLY)
+        defer { close(file) }
+        func read(_ path: String, _ older: Int) throws -> String? { try ArchiveContents.read(path, after: older, from: file, name: "x.tar", most: 100) { true }.map { String(decoding: $0, as: UTF8.self) } }
+        #expect(try read("a", 0) == "one" && read("b", 0) == "old" && read("b", 1) == "new")
+        #expect(throws: (any Error).self) { try read("b", 2) }
+    }
     @Test func whoReadsCanEndIt() throws {
         struct Enough: Error {}
         let path = folder.data("x", try ArchiveTests.made(isZip: false, .gzip)), file = open(path, O_RDONLY)
