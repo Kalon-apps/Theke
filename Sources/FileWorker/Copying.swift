@@ -217,7 +217,9 @@ extension Hand {
         case .link, .special: return (false, false)
         case .file:
             // FAT rounds to two seconds, exFAT to hundredths of one.
-            guard abs(x.modified - y.modified) <= (x.modified % 10_000_000 == 0 ? 2_000_000_000 : 0) else { return (false, true) }
+            // Two dates far apart differ by more than Int64 holds.
+            let apart = UInt64(bitPattern: max(x.modified, y.modified) &- min(x.modified, y.modified))
+            guard apart <= (x.modified % 10_000_000 == 0 ? 2_000_000_000 : 0) else { return (false, true) }
             guard x.size == y.size else { return (true, false) }
             do { try compare(copy, name, original, other, course); return (false, false) } catch Trouble.differs { return (true, false) } catch Trouble.losesMarks { return (false, false) }
         case .folder:
@@ -228,7 +230,7 @@ extension Hand {
             for child in try a.items() where child != ".DS_Store" { let one = try isCutShort(a, child, b, child, at: at, course); all = (all.isCut || one.isCut, all.isMore || one.isMore) }
             // What is missing says nothing when either of the two was changed by somebody.
             if !isLater(x), !isLater(y) { for child in try b.items() where child != ".DS_Store" {
-                guard try a.facts(child) == nil, let missed = try b.facts(child), Int64(missed.created.tv_sec) * 1_000_000_000 + Int64(missed.created.tv_nsec) <= at else { continue }
+                guard try a.facts(child) == nil, let missed = try b.facts(child), missed.created.nanoseconds <= at else { continue }
                 all.isCut = true
             } }
             return all

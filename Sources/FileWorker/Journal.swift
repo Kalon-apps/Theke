@@ -303,7 +303,7 @@ final class Journal {
     /// When something was last written into it.
     func date(_ number: Int) -> Int64? {
         var s = stat()
-        return stat(path(number), &s) == 0 ? Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec) : nil
+        return stat(path(number), &s) == 0 ? s.st_mtimespec.nanoseconds : nil
     }
     func forget(_ number: Int) { end(); unlink(path(number)); known[number] = nil; load() }
     private func isEnded(_ number: Int) -> Bool { if case .end? = lines(number).last { return true }; return false }

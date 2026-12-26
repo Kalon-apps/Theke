@@ -1,6 +1,11 @@
 import Darwin
 import Foundation
 
+extension timespec {
+    /// In nanoseconds since 1970. A date before 1677 or after 2262 counts as the first or last that fits.
+    var nanoseconds: Int64 { min(max(Int64(tv_sec), -9_223_372_036), 9_223_372_035) * 1_000_000_000 + Int64(tv_nsec) }
+}
+
 /// What an item is, as far as it matters here. Links are never followed.
 public struct Facts: Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case file, folder, link, special }
@@ -26,7 +31,7 @@ public struct Facts: Equatable, Sendable {
         }
         size = Int64(s.st_size)
         room = s.st_flags & UInt32(UF_COMPRESSED) != 0 ? size : min(size, Int64(s.st_blocks) * 512)
-        modified = Int64(s.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(s.st_mtimespec.tv_nsec)
+        modified = s.st_mtimespec.nanoseconds
         (number, device, flags, mode, owner) = (s.st_ino, s.st_dev, s.st_flags, s.st_mode & 0o7777, s.st_uid)
         (created, changed) = (s.st_birthtimespec, s.st_mtimespec)
     }

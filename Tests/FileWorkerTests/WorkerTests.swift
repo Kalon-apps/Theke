@@ -54,6 +54,17 @@ import Testing
         #expect(b.worker.canRedo)
     }
 
+    /// "No date" of .NET, the zero of Windows, and a day after 2262: all beyond what nanoseconds since 1970 can count.
+    @Test(arguments: [-62_135_596_800, -11_644_473_600, 10_000_000_000]) func datesFarAway(seconds: Int) throws {
+        b.folder.file("in/dir/old.txt", "old", changed: seconds)
+        b.folder.file("out/dir/old.txt", "new", changed: -seconds)
+        ok(b.worker.perform(.copy([b.p("in/dir")], to: b.folder.folder("copies"))))
+        _ = try b.worker.hand.isCutShort(try Folder(b.p("out")), "dir", try Folder(b.p("in")), "dir", at: 0)
+        ok(b.worker.perform(.trash([b.p("in/dir")])))
+        ok(b.worker.undo())
+        ok(b.worker.perform(.deleteForGood([b.p("in/dir")])))
+    }
+
     @Test func aTakenNameIsNeverOverwritten() throws {
         b.folder.file("out/a.txt", "mine")
         let hand = b.worker.hand, from = try Folder(b.p("in")), to = try Folder(b.p("out"))
