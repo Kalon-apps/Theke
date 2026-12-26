@@ -32,7 +32,8 @@ extension BrowserController {
         let pane = pane, shown = pane.shown, chosen = shown.selectedCount > 1 ? shown.selectedRows : Array(shown.rows.indices)
         let rows = chosen.filter { shown.entry($0).flags.contains(.folder) }
         guard !rows.isEmpty else { return say("There are no folders here") }
-        let names = Dictionary(uniqueKeysWithValues: rows.map { (pane.path($0), shown.relativePath($0)) }), stop = StopSign()
+        // Two names that read the same are one key to Swift; a disk of a Linux server can hold both.
+        let names = Dictionary(rows.map { (pane.path($0), shown.relativePath($0)) }, uniquingKeysWith: { first, _ in first }), stop = StopSign()
         pane.stopMeasuring()
         pane.measuring = (stop, 0)
         showStatus()
@@ -40,7 +41,7 @@ extension BrowserController {
             guard let self, let pane else { return }
             // Nothing is said of a folder that could not even be opened.
             let known = done.filter { $0.value.items > 0 || $0.value.leftOut == 0 }, all = done.values.reduce(soFar, +)
-            shown.addSizes(Dictionary(uniqueKeysWithValues: known.map { (names[$0.key]!, $0.value.bytes) }), sorts: isLast)
+            shown.addSizes(Dictionary(known.map { (names[$0.key]!, $0.value.bytes) }, uniquingKeysWith: { first, _ in first }), sorts: isLast)
             pane.measuring = isLast ? nil : (stop, all.bytes)
             self.pane(pane, changed: .rows)
             guard isLast else { return }

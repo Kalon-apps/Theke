@@ -55,3 +55,16 @@ import Testing
         #expect(s.pane.view == .list)
     }
 }
+
+/// A disk of a Linux server can hold "é" as one sign and as e with an accent, side by side. APFS can't, so the list is made up.
+@Suite(.serialized) @MainActor struct TwinNameTests {
+    @Test func theSizesOfFoldersWithNamesThatReadTheSameAreCalculated() async {
+        let s = await Stage(.ordinary(), at: "Empty", vim: false)
+        var list = Listing()
+        for name in ["\u{e9}", "e\u{301}"] { list.append(Entry(id: UInt64(list.count + 1), size: 0, modified: 0, created: 0, flags: .folder), name: name) }
+        s.pane.shown.replace(list)
+        s.window.measureFolders()
+        await s.settle()
+        #expect(s.status.contains("Calculated"), "\(s.status)")
+    }
+}
