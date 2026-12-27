@@ -37,6 +37,8 @@ import Testing
         #expect(query("changed:week").changed?.lowerBound == day(2026, 12, 19) && query("changed:2025").changed == day(2025, 1, 1)..<day(2026, 1, 1))
         #expect(query("changed:2024-02").changed == day(2024, 2, 1)..<day(2024, 3, 1) && query("changed:2024-02-29").changed == day(2024, 2, 29)..<day(2024, 3, 1))
         #expect(query("changed:<2024").changed == 1..<day(2024, 1, 1) && query("changed:>2024-06").changed?.lowerBound == day(2024, 6, 1))
+        // A year mistyped, which no date reaches: nothing is found, and nothing breaks.
+        #expect(query("changed:>6000").changed?.isEmpty == true && query("changed:>9999-12-31").changed?.isEmpty == true)
     }
     @Test func writing() {
         #expect(Query.with("tax", .kind, "pdf") == "tax kind:pdf" && Query.with("kind:pdf tax", .kind, "film") == "tax kind:film" && Query.with("kind:pdf tax", .kind, nil) == "tax")

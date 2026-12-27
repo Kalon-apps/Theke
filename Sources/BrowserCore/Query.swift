@@ -121,7 +121,8 @@ public struct Query: Sendable {
         }
         switch sign {
         case "<": return 1..<max(2, seconds(from))
-        case ">": return seconds(from)..<Int64(1e11)
+        // From the year 5139 on, the beginning lies after the end that stands for "no end".
+        case ">": return seconds(from)..<max(seconds(from), Int64(1e11))
         default: return seconds(from)..<seconds(to)
         }
     }
